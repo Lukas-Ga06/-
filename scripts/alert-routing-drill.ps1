@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 # 注意：本文件必须以 **UTF-8 with BOM** 保存。Windows PowerShell 5.1 对无 BOM 的文件按系统 ANSI（本机 GBK）
 # 解码，中文注释会被拆成非法字节并吞掉换行，报出一堆与真正原因无关的 ParseError（2026-11-25 踩过）。
 <#
