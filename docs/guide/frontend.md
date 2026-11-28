@@ -767,7 +767,7 @@ return undefined;
   `e2e/support-amap.ts` 的替身 SDK 在第三方边界上提供，点击链路仍是应用真实代码。
 
 另有**独立的视觉回归套件**（不在此列，因为不需要后端与登录）：`npm run test:visual`，
-`playwright.visual.config.ts` + `e2e/visual/`，10 张关键页面截图基线，说明见 [frontend-quality.md §6](frontend-quality.md#6-视觉回归截图基线)。
+`playwright.visual.config.ts` + `e2e/visual/`，10 张关键页面截图基线（规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
 
 ---
 
@@ -888,7 +888,7 @@ const ITINERARY_API_PATTERN =
 | --- | --- |
 | 加一个页面 | `pages/<Name>/index.tsx` + `App.tsx` 加 lazy 与 `<Protected>` 路由 + `AppShell` 的 `NavModule` / `GROUPS` |
 | 改聊天阶段文案 / SSE 事件处理 | `store/agentStore.ts` 的 `STAGE_TEXT` / `api/agent.ts` 的 `EVENT_NAMES` 与 handlers |
-| 统一运行状态 / 文案映射 | `src/lib/runState.ts` + [运行状态映射（RunState 七态）](run-state-mapping.md) |
+| 统一运行状态 / 文案映射 | `src/lib/runState.ts`（RunState 七态的唯一来源） |
 | 页面加载 / 空 / 失败 / 部分成功态 | `components/RunStatus`（图标 + 文案 + 下一步操作）；后端运行态徽标走 `src/lib/agentRunBadge.ts` 的 `agentRunBadge()`，不要另写 `switch` |
 | 改确认弹窗 | `components/PlanDiff/index.tsx` |
 | 改列表分页 | `api/client.ts` 的 `getPage` / `DEFAULT_PAGE_SIZE` + `components/PaginationBar` |

@@ -1,7 +1,7 @@
 ##############################################################################
 # travel-agent-server 告警规则（PrometheusRule / Prometheus 2.x rule_files）
 #
-# 指标契约与 SLO 定义见：docs/guide/observability.md
+# 指标契约与 SLO 定义见：docs/operations/runbook.md（原 observability.md 已随文档精简移除，见 git 历史）
 # 处置手册见：docs/operations/runbook.md（每条规则通过 runbook_url 定位到小节）
 #
 # 部署：

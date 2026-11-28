@@ -2,7 +2,7 @@
 
 > 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-11-25 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
 
-一句话导读：`mvn -B verify` 是后端唯一的发布门禁——单元/集成测试 + JaCoCo 覆盖率门槛 + Checkstyle + SpotBugs，任一不过即 BUILD FAILURE；真实 MySQL 迁移与前端门禁见 [mysql-migration.md](mysql-migration.md)、[frontend-quality.md](frontend-quality.md)，CI 编排见 [ci.md](ci.md)。
+一句话导读：`mvn -B verify` 是后端唯一的发布门禁——单元/集成测试 + JaCoCo 覆盖率门槛 + Checkstyle + SpotBugs，任一不过即 BUILD FAILURE；真实 MySQL 迁移规则见 [data-model.md](data-model.md)，前端门禁命令见 AGENTS.md §3，CI 编排见 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)。
 
 ## 1. 门禁清单与本地命令
 
@@ -91,7 +91,7 @@
   实测：`mvn -B verify` 日志中该字符串 **0 次**（改动前约 266 条）。
 - **PDF 依赖坐标迁移**：`flying-saucer-pdf-openpdf:9.4.0` → 官方合并后的 `flying-saucer-pdf:9.13.0`（OpenPDF 内核，实际传递依赖 `com.github.librepdf:openpdf:2.0.5`）。实测 `mvn -B verify` 无 `has been relocated` 警告（0 次），`ITextRenderer` / `ITextFontResolver` API 未变，`TripGuidebookService` **无需改动**。
   PDF 内容实测：`GuidebookPdfTest` 导出 60 KB / 1 页 / 1 个内嵌字体，用 PDFBox 抽取文本得到「北京三日游…目的地 北京 状态 已结束…」，中文未乱码——证明 CJK 字体已内嵌且 `IDENTITY_H` 编码正确。
-- **MySQL 8.4 下的 Flyway WARN**（"MySQL 8.4 is newer than this version of Flyway"）属预期提示，BOM 实际 Flyway 11.7.2，迁移与 validate 全部通过，见 [mysql-migration.md](mysql-migration.md)。这条是外部事实，不由本门禁消音。
+- **MySQL 8.4 下的 Flyway WARN**（"MySQL 8.4 is newer than this version of Flyway"）属预期提示，BOM 实际 Flyway 11.7.2，迁移与 validate 全部通过（实测记录见 git 历史中的 mysql-migration 文档）。这条是外部事实，不由本门禁消音。
 
 ## 7. 遗留与后续
 

@@ -11,8 +11,9 @@
  *   2) `npm run <script>` / `npm --prefix <dir> run <script>` / `npm test` 的 script
  *      必须存在于对应 package.json（无 --prefix 时默认 travel-agent-web/package.json）。
  *   3) `mvn <goal>` 的 goal 必须在白名单内；未知 goal 只记 warning，不让进程失败。
+ *   4) docs/ 下每篇必须有「最后验证：YYYY-MM-DD」，缺失或超过 30 天未验证即失败（README.md 不在此列）。
  *
- * 退出码：0 = 无断链且无失效脚本；1 = 存在断链或失效脚本引用。
+ * 退出码：0 = 无断链且无失效脚本且无过期文档；1 = 任一不满足。
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -61,12 +62,17 @@ const MD_LINK_RE = /!?\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\
 const INLINE_CODE_RE = /`([^`\n]+)`/g;
 const FENCE_RE = /^\s*(```|~~~)/;
 
+/** 「最后验证」日期过期阈值（天）。docs/ 是「当前事实」文档，超过即视为漂移。 */
+const STALENESS_DAYS = 30;
+const VERIFIED_RE = /最后验证\*{0,2}[：:]\s*(\d{4})-(\d{2})-(\d{2})/;
+
 const filesScanned = [];
 const linksChecked = [];
 const commandsChecked = [];
 const brokenLinks = [];
 const invalidCommands = [];
 const warnings = [];
+const staleDocs = [];
 
 function toPosix(p) {
   return p.split(sep).join('/');
@@ -308,6 +314,26 @@ function checkCommandsInFile(file) {
   });
 }
 
+function checkVerificationDate(file) {
+  const rel = toPosix(relative(ROOT, file));
+  if (!rel.startsWith('docs/')) return; // 只管 docs/，README.md 是项目入口不在此列
+  const content = readFileSync(file, 'utf8');
+  const m = VERIFIED_RE.exec(content);
+  if (!m) {
+    staleDocs.push({ file: rel, reason: '缺少「最后验证：YYYY-MM-DD」头部' });
+    return;
+  }
+  const verified = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(verified)) {
+    staleDocs.push({ file: rel, reason: `无法解析的验证日期：${m[0]}` });
+    return;
+  }
+  const ageDays = Math.floor((Date.now() - verified) / 86400000);
+  if (ageDays > STALENESS_DAYS) {
+    staleDocs.push({ file: rel, reason: `最后验证 ${m[1]}-${m[2]}-${m[3]}，已 ${ageDays} 天未验证（阈值 ${STALENESS_DAYS} 天）` });
+  }
+}
+
 function summarize() {
   const pkgScripts = loadScripts(DEFAULT_NPM_PACKAGE);
   return {
@@ -322,6 +348,7 @@ function summarize() {
       mvnCommands: commandsChecked.filter((c) => c.type === 'mvn').length,
       brokenLinks: brokenLinks.length,
       invalidCommands: invalidCommands.length,
+      staleDocs: staleDocs.length,
       warnings: warnings.length,
     },
     packageJson: {
@@ -330,6 +357,7 @@ function summarize() {
     },
     brokenLinks,
     invalidCommands,
+    staleDocs,
     warnings,
     linksChecked,
     commandsChecked,
@@ -360,6 +388,14 @@ function printHuman(report) {
     out.push('');
   }
 
+  if (report.staleDocs.length > 0) {
+    out.push(`✗ 文档过期 / 缺验证日期 ${report.staleDocs.length} 篇`);
+    for (const item of report.staleDocs) {
+      out.push(`  ${item.file}  ${item.reason}`);
+    }
+    out.push('');
+  }
+
   if (report.warnings.length > 0) {
     out.push(`! 警告 ${report.warnings.length} 条（不导致失败）`);
     for (const item of report.warnings) {
@@ -368,12 +404,12 @@ function printHuman(report) {
     out.push('');
   }
 
-  if (report.brokenLinks.length === 0 && report.invalidCommands.length === 0) {
-    out.push('✓ 所有相对链接与命令引用均有效');
+  if (report.brokenLinks.length === 0 && report.invalidCommands.length === 0 && report.staleDocs.length === 0) {
+    out.push('✓ 所有相对链接与命令引用均有效，文档验证日期均在有效期内');
   } else {
-    out.push('修复方式：改链接指向真实文件，或把命令改成 package.json / pom.xml 中真实存在的目标。');
+    out.push('修复方式：改链接指向真实文件；把命令改成 package.json / pom.xml 中真实存在的目标；重验过期文档并刷新「最后验证」日期。');
   }
-  out.push('文档生命周期规范见 docs/guide/documentation.md。');
+  out.push('文档生命周期规范见 AGENTS.md §2（docs/ 仅保留 10 篇当前事实文档）。');
   process.stdout.write(`${out.join('\n')}\n`);
 }
 
@@ -382,6 +418,7 @@ function main() {
   for (const file of filesScanned) {
     checkLinksInFile(file);
     checkCommandsInFile(file);
+    checkVerificationDate(file);
   }
   const report = summarize();
   if (JSON_MODE) {
@@ -389,7 +426,10 @@ function main() {
   } else {
     printHuman(report);
   }
-  const failed = report.brokenLinks.length > 0 || report.invalidCommands.length > 0;
+  const failed =
+    report.brokenLinks.length > 0 ||
+    report.invalidCommands.length > 0 ||
+    report.staleDocs.length > 0;
   process.exit(failed ? 1 : 0);
 }
 

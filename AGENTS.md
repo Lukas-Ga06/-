@@ -11,15 +11,18 @@
 
 ## 2. 开工必读（按任务类型挑，别全读）
 
+> docs/ 只保留 10 篇「当前事实」文档（README 有入口表），每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对缺日期 / 过期（>30 天）的文档报警。历史评审快照、方案契约、legal/ 均已删除，查 git 历史。
+
 | 任务 | 先读 |
 | --- | --- |
 | 任何改动 | `docs/guide/code-structure.md`（分层、17 个包职责、「我要加 X 放哪」） |
 | 能力与数据口径 | `docs/guide/capability-boundaries.md`（哪些是真数据、哪些是估算） |
-| 改表 / 写迁移 | `docs/guide/data-model.md` · `docs/guide/mysql-migration.md` |
+| 改表 / 写迁移 | `docs/guide/data-model.md`（含 MySQL 迁移规则；原 mysql-migration.md 已并入口径、细节见 git 历史） |
 | 改后端链路 | `docs/guide/architecture.md` · `docs/DEVELOPMENT.md`（关键约定，逐条都是评审依据） |
-| 改前端 | `docs/guide/frontend.md` · `docs/guide/frontend-quality.md` · `docs/DEVELOPMENT.md` §设计系统 |
-| 改接口 / 前端类型 | `docs/guide/api-contract.md`（`npm run api:generate` 与快照测试联动） |
+| 改前端 | `docs/guide/frontend.md` · `docs/DEVELOPMENT.md` §设计系统 |
+| 改接口 / 前端类型 | `docs/guide/api-contract.md`（`npm run api:generate` 与快照测试联动；字段口径以 `docs/api/openapi.json` 为准） |
 | 提交前 | `docs/guide/quality-gates.md`（门禁清单与阈值） |
+| 真实外部验收 | `docs/ACCEPTANCE.md`（S3 / 告警真实渠道 / 真实 Embedding 的状态与一条命令重跑） |
 
 ## 3. 门禁（按改动面选最小证据链）
 

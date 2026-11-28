@@ -1,0 +1,55 @@
+# 真实外部验收（ACCEPTANCE）
+
+> 状态：当前事实 | 最后验证：2026-11-28 | 事实来源：本机 `.evidence/`（已 gitignore）与 `scripts/` 实跑读数
+
+本文是「真实外部服务验收」的唯一入口。历史快照见 git 历史（`docs/review/2026-11-28-real-provider-acceptance.md` 等，已随文档精简删除）。
+**口径铁律**：降级路径跑出的绿色不算真实通过；未拿到真实读数就写 BLOCKED，不许写「看起来可用」。
+
+## 0. 当前状态（2026-11-28 快照）
+
+| 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
+| --- | --- | --- | --- |
+| 真实 S3 兼容存储 | **BLOCKED** | `.env.local` 的 `S3_ENDPOINT`/`S3_BUCKET`/`S3_ACCESS_KEY`/`S3_SECRET_KEY` 全为空 | 真实 MinIO/AWS/OSS 的端点、桶、AK/SK |
+| 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
+| 真实 Embedding + RAG 质量 | **BLOCKED** | SiliconFlow `/embeddings` 返回 HTTP 401「Token is invalid」，服务按设计锁存降级为本地哈希 | 有效 `EMBEDDING_API_KEY` |
+
+## 1. 真实 S3 兼容存储
+
+前置：在 `travel-agent-server/.env.local` 填入 `S3_ENDPOINT` / `S3_BUCKET` / `S3_ACCESS_KEY` / `S3_SECRET_KEY`。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\s3-real-e2e.ps1 -Endpoint $env:S3_ENDPOINT -Bucket $env:S3_BUCKET
+```
+
+通过标准：退出码 0，完成签名上传 → HTTPS 读回 → 删除，产出 `.evidence/s3-real-*`。
+备注：`S3_ENDPOINT` 为 localhost 时脚本视为本机桩，须显式 `-AllowLocalStub` 且结论只能标 `STUB-ONLY`。
+
+## 2. 告警真实渠道送达
+
+前置：在 `.env.local` 填入三个 `ALERT_WEBHOOK_*` 真实 URL。
+
+```powershell
+node scripts/render-alertmanager-config.mjs -Out .evidence\_tmp-alertmanager-rendered.yml --check   # 须无未渲染占位符
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -Mode synthetic
+```
+
+通过标准：真实端点返回 2xx，且值班人在真实渠道**亲眼确认**收到 firing 与 resolved 后回填。
+注意：`-Mode synthetic` 含 resolved 等待，约 5–6 分钟；脚本必须以 UTF-8 with BOM 保存（PS 5.1 无 BOM 会解析失败）。
+
+## 3. 真实 Embedding + RAG 质量
+
+前置：在 `.env.local` 填入有效 `EMBEDDING_API_KEY`（当前 Key 已失效，401，code=30014）。
+
+```powershell
+$env:EMBEDDING_LIVE='true'; $env:EMBEDDING_ENABLED='true'
+cd travel-agent-server
+mvn -B -Dtest=EmbeddingLiveTest -DfailIfNoTests=false test
+mvn -B -Dtest=RagEvaluationTest -DfailIfNoTests=false test
+```
+
+通过标准：`EmbeddingLiveTest` 全程未发生降级（测试已断言，降级即失败）；`RagEvaluationTest` 在真实向量上重跑 Recall@5 / MRR，**不得**与哈希基线（0.857 / 0.714）雷同——雷同即说明仍在降级。
+通过后动作：重建知识库（真实向量），再评估是否上调检索阈值。
+
+## 4. 已知测试缺陷修复记录
+
+- 2026-11-28 快照发现 `EmbeddingLiveTest.realProviderIsActive` 在 401 降级后仍假绿、`RagEvaluationTest` 不区分哈希/真实向量；本轮已在测试中把「降级锁存」显式判失败（见对应测试源码）。

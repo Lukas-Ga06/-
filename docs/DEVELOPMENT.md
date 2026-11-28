@@ -1,5 +1,7 @@
 # 开发与配置指南
 
+> 状态：当前事实 | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
+
 ## 环境变量
 
 仓库内不保存任何密钥，以下变量一律通过环境变量注入，未配置时的降级行为一并说明。
@@ -342,7 +344,7 @@ antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
 
 ## 待办清单（按优先级）
 
-1. **P0 真实数据源联调**：高德 MCP 通道已接通（见 [guide/mcp-amap.md](guide/mcp-amap.md)），
+1. **P0 真实数据源联调**：高德 MCP 通道已接通（接入细节见 git 历史中的 mcp-amap 文档），
    还差后端「Web 服务」Key（`AMAP_MAPS_API_KEY`）做真实 POI/路径/天气与 GCJ-02 坐标联调；
    酒店/餐厅开放平台同理由 `travel.mcp.servers` 扩展；
 2. **P1 MySQL 8.4 实机回归（已完成 2026-11-19，验收基线 V1..V18）**：便携版 8.4.10 实例（独立 datadir / `:3307`）上，

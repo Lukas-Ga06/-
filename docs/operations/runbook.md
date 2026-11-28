@@ -2,8 +2,8 @@
 
 - **文档性质**：On-call 处置手册，与 `docs/operations/alerts.yml` 一一对应
 - **适用版本**：`travel-agent-server` 0.1.0（Spring Boot 3.5.16，V2.2 HEAD）
-- **最后更新**：2026-11-22（新增附录 A/B/C：日志脱敏、限流与配额验证、告警矩阵补充）
-- **关联**：[可观测性/SLO](../guide/observability.md) ｜ [告警规则](alerts.yml) ｜ [Dashboard](grafana-travel-agent.json)
+- **最后验证**：2026-11-22（新增附录 A/B/C：日志脱敏、限流与配额验证、告警矩阵补充）
+- **关联**：[告警规则](alerts.yml) ｜ [Dashboard](grafana-travel-agent.json)
 - **对应关系**：每个 `## N. AlertName` 就是 `alerts.yml` 里 `runbook_url` 的小节锚点（`#N-alertname-pX`），改标题必须同步改 YAML。
 
 处置原则（比任何单条排查步骤都重要）：
@@ -42,7 +42,7 @@ journalctl -u travel-agent-server -n 500 -f
 tail -f logs/travel-agent-server.log
 ```
 
-日志检索约定见 [observability.md §7](../guide/observability.md)：按 `traceId` / `runId` / `provider` / `degraded` 过滤，**不要**按明文 userId 搜。
+日志检索约定：按 `traceId` / `runId` / `provider` / `degraded` 过滤，**不要**按明文 userId 搜。
 
 严重度与响应时限：`critical`(P0) 15 分钟内响应、1 小时内恢复或给出明确 ETA；`warning`(P1) 当天；`info`(P2) 周会处理。
 
@@ -199,7 +199,7 @@ tail -f logs/travel-agent-server.log
 
 ## 7. TravelExternalDegradedHigh (P1)
 
-> 已实跑（2026-11-24）：高德持续 `connection_error` 下 `TravelExternalDegradedHigh`（`for: 10m`）与 `TravelExternalProviderDegraded{provider="amap"}`（`for: 15m`）均真实 firing 并在降级停止后恢复，见[演练快照](../review/2026-11-24-amap-degradation-alert-drill.md)。单 provider 那条从降级开始到 firing 实测 ≈16 分钟（`rate[15m]` + `for: 15m`），是「已持续降级」而非早期预警。
+> 已实跑（2026-11-24）：高德持续 `connection_error` 下 `TravelExternalDegradedHigh`（`for: 10m`）与 `TravelExternalProviderDegraded{provider="amap"}`（`for: 15m`）均真实 firing 并在降级停止后恢复（演练快照见 git 历史）。单 provider 那条从降级开始到 firing 实测 ≈16 分钟（`rate[15m]` + `for: 15m`），是「已持续降级」而非早期预警。
 
 **现象**：外部依赖降级率 > 5%（每次 HTTP 请求的降级次数），或单 provider 持续 > 0.2 次/秒。用户表现：天气/路线/POI 变成估算值，方案质量下降但请求仍成功。
 
@@ -344,7 +344,7 @@ tail -f logs/travel-agent-server.log
 **排查**：
 1. 查该行证据：`SELECT plan_id, module, attempts, last_error, updated_at FROM plan_outbox WHERE status='DEAD' ORDER BY updated_at DESC;`
 2. 按 `module` 定位下游：`schedule` / `budget` / `footprint` 各自失败原因不同（幂等冲突、外键数据缺失、下游异常）。
-3. 修复根因（数据问题或代码 bug）后再补投；补投入口：`POST /api/agent/executions/{id}/retry`，或按 [`backup-restore`](backup-restore.md) 同风格的人工 SQL 复核。
+3. 修复根因（数据问题或代码 bug）后再补投；补投入口：`POST /api/agent/executions/{id}/retry`，或人工 SQL 复核（先备份、双人复核）。
 
 **止血**：先修复根因再重排；**不要**直接 `UPDATE status='PENDING'` 掩盖 `last_error` 与 `attempts` 证据。
 **回滚**：无需回滚业务；若根因是本次发布引入，按发布回滚流程处理。**升级**：同步模块 owner。
@@ -538,7 +538,7 @@ curl -sS -D - -o /dev/null -X POST "$BASE/api/auth/login" \
 
 - [ ] `RATE_LIMIT_AUTH` 次之后出现 `429`，`Retry-After` ≥ 1。
 - [ ] `/api/system/status` 的 `rateLimitEnabled=true`。
-- [ ] 反代部署时 `RATE_LIMIT_TRUSTED_PROXIES` 命中真实反代网段；未配置时会出现“所有用户共用一个桶”的 429（见 [生产配置清单](production-config.md) §4）。
+- [ ] 反代部署时 `RATE_LIMIT_TRUSTED_PROXIES` 命中真实反代网段；未配置时会出现“所有用户共用一个桶”的 429。
 - [ ] `RATE_LIMIT_STORE=redis` 时，重启一个实例后计数仍共享；Redis 断开时 `ratelimit_failopen_total` 增长且请求被放行（fail-open 是预期）。
 
 ### B.2 LLM 每日配额（`LLM_DAILY_QUOTA`）
@@ -582,10 +582,10 @@ curl -sS -b cookies.txt http://127.0.0.1:8081/api/system/status \
 | LLM 失败率 | `llm_calls_total{result="failed"}` / `TravelLlmFailureHigh` | ✅ 已覆盖 | — |
 | LLM 配额拒绝 | `llm_calls_total{result="quota"}` / `TravelLlmQuotaRejectedHigh` | ✅ 已覆盖 | — |
 | 外部依赖降级 | `external_degraded_total{provider,reason}` / `TravelExternalDegradedHigh`、`TravelExternalProviderDegraded` | ✅ 已覆盖 | `10021` 被归到 `reason="bad_response"`，与无效 Key 混在一起 |
-| **MCP 工具数为 0 / 接入失败 / 配额压力** | `mcp_server_tools{server}`、`mcp_server_connected{server}`、`mcp_server_circuit{server,state}`、`mcp_server_calls_this_minute{server}`、`mcp_server_quota{server}` / `TravelMcpCircuitOpen`（§20）、`TravelMcpServerFailureRateHigh`（§21）、`TravelMcpQuotaPressureHigh`（§22） | ✅ 已覆盖（2026-11-26） | 见 [可观测性 §2.1](../guide/observability.md)。配额窗口两条序列在「未配置 `max-calls-per-minute`」时是 NaN（不是 0 次/分钟）；`/api/system/status` 的 `mcpServers[]` 同步给 `callsThisMinute`/`maxCallsPerMinute`（未配置为 null） |
+| **MCP 工具数为 0 / 接入失败 / 配额压力** | `mcp_server_tools{server}`、`mcp_server_connected{server}`、`mcp_server_circuit{server,state}`、`mcp_server_calls_this_minute{server}`、`mcp_server_quota{server}` / `TravelMcpCircuitOpen`（§20）、`TravelMcpServerFailureRateHigh`（§21）、`TravelMcpQuotaPressureHigh`（§22） | ✅ 已覆盖（2026-11-26） | 配额窗口两条序列在「未配置 `max-calls-per-minute`」时是 NaN（不是 0 次/分钟）；`/api/system/status` 的 `mcpServers[]` 同步给 `callsThisMinute`/`maxCallsPerMinute`（未配置为 null） |
 | **高德 10021 比例** | `external_degraded_total{provider="amap"}` **只覆盖地理编码**（`AmapGeocodeClient`）；POI/路线走 `AmapDataService`，只打 WARN 日志、不记该指标 | ⚠️ **待补指标** | 10021 在 geocode 侧被归到 `reason="bad_response"`，无法与无效 Key 区分；建议单独记 `amap.qps_limited`（POI/路线/REST/MCP 统一），阈值参考：5 分钟比例 > 1% 告警 |
 | **备份失败** | 无指标 | ⚠️ **待补** | `scripts/backup-drill.ps1` 退出码可接 cron/systemd；建议外部监控记录“最近成功时间”，超过 26 小时告警 |
-| **磁盘容量** | 无应用指标 | ⚠️ **待补/外部** | 用 node_exporter `node_filesystem_avail_bytes` 或宿主监控；阈值参考 [部署与运维 §11.2](../guide/deployment.md)（磁盘 > 80%） |
+| **磁盘容量** | 无应用指标 | ⚠️ **待补/外部** | 用 node_exporter `node_filesystem_avail_bytes` 或宿主监控；阈值参考：磁盘使用率 > 80% 告警 |
 | **照片容量** | 无指标；可查 `SELECT SUM(size_bytes) FROM trip_photo` | ⚠️ **待补指标** | 建议加 gauge（按用户/全局），或在备份巡检里顺带查；接近 `PHOTO_MAX_BYTES_PER_USER` 时提醒 |
 | **账号注销失败/残留** | 无指标；日志 `账号删除完成`、`账号注销照片文件清理失败` | ⚠️ **待补指标** | 建议 counter（按结果/表失败数）；补指标前按附录 D 人工核对。照片清理失败只 WARN，必须巡检 |
 | **Outbox 积压 / DEAD** | `outbox_status{status}` / `TravelOutboxBacklogHigh`、`TravelOutboxDeadPresent` | ✅ 已覆盖（2026-11-25） | 抓取时现查库；DB 不可用时序列缺失而非 0 |
@@ -596,11 +596,11 @@ curl -sS -b cookies.txt http://127.0.0.1:8081/api/system/status \
 ### C.1 告警落地检查（Prometheus Operator / 裸 Prometheus 通用）
 
 - [ ] `alerts.yml` 里 `runbook_url` 的 `OWNER` 占位已替换为真实组织名。
-- [ ] Prometheus 抓取目标 `job="travel-agent-server"` 能抓到 `/actuator/prometheus`（需登录；抓取凭证见 [可观测性](../guide/observability.md)）。
+- [ ] Prometheus 抓取目标 `job="travel-agent-server"` 能抓到 `/actuator/prometheus`（需登录；抓取凭证按本环境密钥约定注入）。
 - [ ] `TravelLowHistogramMissing` 未触发（否则 P95 类告警静默失效）。
 - [ ] 裸 Prometheus 不是直接加载 `alerts.yml`（它是 PrometheusRule CRD）：用
       `node scripts/alerts-rules-extract.mjs -Out alerts-rules.yml` 抽出 `groups:` 后再 `promtool check rules`。
-- [ ] 路由按 severity 落到真实渠道：`alertmanager.yml` 渲染后 `amtool check-config` 通过（见[告警路由](alert-routing.md) §3.2）。
+- [ ] 路由按 severity 落到真实渠道：`node scripts/render-alertmanager-config.mjs --check` 无未渲染占位符后 `amtool check-config` 通过（验收口径见 [ACCEPTANCE](../ACCEPTANCE.md) §2）。
 - [ ] 每条 P0 规则都有值班接收人；用一次演练告警确认能送达（不要只配规则不验证）：
       `scripts/alert-routing-drill.ps1`（本地链路）→ 真实渠道用 `-Mode synthetic`，人工确认后回填证据 summary。
 
@@ -639,7 +639,7 @@ UNION ALL SELECT 'llm_quota_usage', COUNT(*) FROM llm_quota_usage WHERE user_nam
 UNION ALL SELECT 'rag_document', COUNT(*) FROM rag_document WHERE user_id=<userId>;
 ```
 
-- 若 `users` 已 0 但子表 >0：记录表名/行数，按 [数据删除流程](../legal/data-deletion.md) §4 **只补删残留**（先备份、双人复核），不要重跑整笔注销。
+- 若 `users` 已 0 但子表 >0：记录表名/行数，**只补删残留**（先备份、双人复核），不要重跑整笔注销。
 - 若 `users` 仍存在：注销未成功（回到 D.1），不要手工删一半。
 
 ### D.3 照片 / S3 / 内存 RAG / Redis

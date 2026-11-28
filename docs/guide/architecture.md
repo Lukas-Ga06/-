@@ -327,7 +327,7 @@ public IntentResult detect(AgentContext ctx, Trip trip) {
 | 旅行关联计数 | `memo.tripId` / `schedule_item.tripId` | P1 的 `trip_id` 关联 |
 | AI 总结 | LLM 可用时按真实数据生成 | 不可用为确定性规则文案，**不编造事实** |
 
-数据入口是 `GET /api/trips/{id}/review`；详情字段见 [API 参考](api-reference.md) §3.13。
+数据入口是 `GET /api/trips/{id}/review`；字段口径见 `docs/api/openapi.json` 与 `TravelReviewDtos`。
 
 ---
 
@@ -456,7 +456,7 @@ public interface AgentTool {
 
 ### 6.4 MCP 工具生态：高德地图作为第一个真实数据源
 
-工具层是**唯一可以外接真实数据的入口**，高德 MCP 就是按这个契约接进来的（细节见 [高德 MCP 接入](mcp-amap.md)）：
+工具层是**唯一可以外接真实数据的入口**，高德 MCP 就是按这个契约接进来的（接入细节文档已随 2026-11-28 文档精简删除，历史版本见 git）：
 
 | 环节 | 实现 | 要点 |
 | --- | --- | --- |
@@ -473,8 +473,7 @@ public interface AgentTool {
 仍只来自 `CityCatalog`（内置/联网目录），坐标与价格一律取目录值。P1 的 `query_travel_knowledge` 是**内置只读工具**：
 它把 RAG 命中作为规划证据（`citations`），但不改变候选实体与价格校验。所以「行程里出现真实 POI 与真实票价」不在当前范围内，
 这也是为什么 6.2 的目录类工具仍标注「静态数据 / 模拟」。另有一个**已写好但没接线**的消费方
-`service/AmapDataService`（POI/路径按「MCP 工具 → REST → 降级」三级取数，当前只有单测引用），接线前要先核对 MCP 返回体，
-细节见 [高德 MCP 接入](mcp-amap.md) §3.4。
+`service/AmapDataService`（POI/路径按「MCP 工具 → REST → 降级」三级取数，当前只有单测引用），接线前要先核对 MCP 返回体。
 
 ---
 

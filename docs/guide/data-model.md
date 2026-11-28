@@ -1626,7 +1626,7 @@ spring:
 
 3. **千万不要删 `flyway_schema_history` 来"修"**（删了等于让 Flyway 把全部迁移重放一遍）；
 
-4. 工具与完整命令见 [部署与运维](deployment.md) §6.3：`.tools/flyway-repair/`（`FlywayRepair.java` + `run.ps1` + `README.md`，
+4. 工具与完整命令：`.tools/flyway-repair/`（`FlywayRepair.java` + `run.ps1` + `README.md`，
 
    在 `src/main` 之外、不参与 mvn 构建），子命令 `info|validate|repair|migrate`。
 
@@ -1710,7 +1710,7 @@ V13 负责补齐，脚本都写成幂等，存量库上逐条空转。
 
 存量库若历史上被 `ddl-auto=update` 建过「类型与实体不一致」的列，也会在这里暴露——极端旧库若
 
-`health_record.weight` 还是 `DECIMAL(5,1)`、`operation_history.*_state` 还是 `JSON`，需手工 `MODIFY`（清单见 [部署与运维](deployment.md) §6.3）。
+`health_record.weight` 还是 `DECIMAL(5,1)`、`operation_history.*_state` 还是 `JSON`，需手工 `MODIFY`（类型以 entity 注解为准）。
 
 
 
