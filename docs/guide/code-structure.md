@@ -1,6 +1,6 @@
 # 代码结构手册（Code Structure）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-25 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
 
 > 目的：让「新功能该放哪个包、哪个类」有唯一答案，让新接手的同学 10 分钟建立代码地图。
 > 本手册随「代码框架整理」引入，与源码同步维护；与代码不一致时**以代码为准**，并在同一次改动里修文档。
@@ -12,7 +12,7 @@
 ```
 travel-agent/
 ├── travel-agent-server/          # 后端：Spring Boot 3 / Java 17
-│   ├── src/main/java/com/travel/agent/   # 业务代码（251 个文件，17 个包）
+│   ├── src/main/java/com/travel/agent/   # 业务代码（280 个文件，17 个包）
 │   ├── src/main/resources/                # application*.yml、RAG 知识库、Flyway 迁移
 │   ├── src/test/java/com/travel/agent/    # JUnit + MockMvc（157 个文件，内存 H2）
 │   ├── data/                              # 本地 H2 库 + 联网城市缓存（gitignore）
@@ -64,27 +64,27 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 
 ---
 
-## 3. 包职责（后端 251 个主代码文件 / 17 个包）
+## 3. 包职责（后端 280 个主代码文件 / 17 个包）
 
 | 包 | 文件数 | 职责 | 关键类 |
 | --- | --- | --- | --- |
-| `agent` | 30 | Agent 引擎：状态机、四个 Agent、任务图调度、上下文、计划、会话记忆、待确认方案 | `AgentEngine`、`Coordinator`、`PlanReviewLoop`、`PlannerAgent`、`StructuredPlanner`、`PlanConfirmationService`、`ScheduleCommandHandler`、`InvoiceCommandHandler` |
-| `controller` | 12 | REST API + SSE 流式接口 | `AgentController`、`TripController`、`TravelKnowledgeController`、`SystemController` |
-| `service` | 47 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复；发票识别在子包 `service/ocr` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties` |
-| `tool` | 15 | `AgentTool` 契约、只读注册表、风险分级、调用入口、内置只读工具（含 `ocr_invoice`） | `ToolRegistry`、`ToolInvoker`、`SafetyInterceptor`、`QueryTravelKnowledgeTool` |
+| `agent` | 36 | Agent 引擎：状态机、四个 Agent、任务图调度、上下文、计划、会话记忆、待确认方案、对话式日程/攻略命令 | `AgentEngine`、`Coordinator`、`PlanReviewLoop`、`PlannerAgent`、`StructuredPlanner`、`PlanConfirmationService`、`ScheduleCommandHandler`、`ScheduleCommandParser`、`KnowledgeCommandHandler`、`InvoiceCommandHandler` |
+| `controller` | 13 | REST API + SSE 流式接口 | `AgentController`、`TripController`、`TravelKnowledgeController`、`CityController`、`SystemController` |
+| `service` | 58 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复 / 城市补全；发票识别在子包 `service/ocr` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`CitySearchService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties` |
+| `tool` | 16 | `AgentTool` 契约、只读注册表、风险分级、调用入口、内置只读工具（含 `ocr_invoice`） | `ToolRegistry`、`ToolInvoker`、`SafetyInterceptor`、`QueryTravelKnowledgeTool` |
 | `rag` | 15 | Embedding（本地哈希 / OpenAI 兼容）、向量库、检索、引用、知识库引导与版本化 | `RagService`、`RagCitation`、`InMemoryVectorStore`、`RagBootstrap` |
-| `repository` | 24 | Spring Data JPA 仓储 | — |
-| `entity` | 24 | JPA 实体（表结构以 Flyway 迁移为准） | `Trip`、`ItineraryItem`、`TripEvent`、`AgentTask`、`AgentRunEvent`、`PlanOutbox` |
-| `mcp` | 7 | MCP 外部工具桥接（streamable HTTP / 本机 stdio） | `McpToolBridge`、`StdioMcpTransport` |
+| `repository` | 25 | Spring Data JPA 仓储 | — |
+| `entity` | 25 | JPA 实体（表结构以 Flyway 迁移为准） | `Trip`、`ItineraryItem`、`TripEvent`、`AgentTask`、`AgentRunEvent`、`PlanOutbox` |
+| `mcp` | 8 | MCP 外部工具桥接（streamable HTTP / 本机 stdio） | `McpToolBridge`、`StdioMcpTransport` |
 | `config` | 15 | 配置属性、安全/异步/时区/追踪、引导数据 | `AmapProperties`、`SecurityConfig`、`DataInitializer` |
 | `security` | 11 | JWT、Cookie、访问票据、限流、用户上下文 | `JwtService`、`RateLimitFilter`、`AccessTicketService` |
-| `dto` | 13 | 传输对象（请求/响应），按业务模块聚合 | `AgentDtos`、`AgentTraceDtos`、`TripDtos`、`TravelReviewDtos`、`ApiResponse` |
+| `dto` | 16 | 传输对象（请求/响应），按业务模块聚合 | `AgentDtos`、`AgentTraceDtos`、`TripDtos`、`TravelReviewDtos`、`CityDtos`、`ApiResponse` |
 | `model` | 9 | 领域模型（不落库的只读数据） | `CityCatalog`、`Attraction`、`WeatherInfo` |
 | `channel` | 7 | 多渠道入口：Telegram / 微信公众号 / 通用 Webhook | `TelegramBotService`、`WebhookChannelController` |
-| `llm` | 7 | 统一 LLM 接口（OpenAI-compatible）+ 规则实现 + 委派降级 | `LlmClient`、`DelegatingLlmClient` |
-| `util` | 9 | 通用工具（城市名、坐标、日期、分页、重复规则） | `CityNames`、`CoordinateTransform`、`Paging` |
+| `llm` | 9 | 统一 LLM 接口（OpenAI-compatible）+ 规则实现 + 委派降级 | `LlmClient`、`DelegatingLlmClient` |
+| `util` | 10 | 通用工具（城市名、坐标、日期、分页、重复规则） | `CityNames`、`CoordinateTransform`、`Paging` |
 | `exception` | 3 | 业务异常 + 任务依赖异常 + 全局异常处理 | `BusinessException`、`TaskDependencyException`、`GlobalExceptionHandler` |
-| `observability` | 1 | 业务指标（规划/确认/RAG/LLM 成本） | `TravelMetrics` |
+| `observability` | 3 | 业务指标（规划/确认/RAG/LLM 成本） | `TravelMetrics` |
 
 ---
 

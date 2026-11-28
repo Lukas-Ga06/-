@@ -1,6 +1,6 @@
 # REST API 参考
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-25 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/controller/`、`dto/`、`docs/api/openapi.json`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/controller/`、`dto/`、`docs/api/openapi.json`
 
 > **机器契约入口**：`GET /v3/api-docs` 是字段/类型/必填约束的事实来源，入库快照为 [`docs/api/openapi.json`](../api/openapi.json)，前端类型由它生成。快照的生成、校验与破坏性变更流程见 [api-contract.md](api-contract.md)。本文负责人读语义（业务规则、字段口径、错误码、示例）；两者冲突时，字段类型以 OpenAPI 快照为准，业务语义以本文为准。
 
@@ -8,7 +8,7 @@
 所有接口、字段、校验规则和错误码均取自 `travel-agent-server` 源码，未使用推测内容。
 
 - 源码根：`travel-agent-server/src/main/java/com/travel/agent/`
-- 接口总数：**70 个**（12 个业务 Controller 的 67 个 + 渠道包 3 个），清单见第 14、15 章
+- 接口总数：**71 个**（13 个业务 Controller 的 68 个 + 渠道包 3 个），清单见第 14、15 章
 - 已退役：`/api/office/**`、`/api/report/**`、`/api/health/**`、`/api/learning/**`（Controller 与实体已删除，调用 404）
 - 每个接口标注 `类名#方法名:行号`，可直接回源码核对
 
@@ -92,10 +92,11 @@ GET /api/agent/stream?message=你好&ticket=...        # 只能用 agent-stream 
 GET /api/photos/12/raw?ticket=...                    # 只能用 media-read 票据
 ```
 
-**仅凭票据认证（没有 Cookie / `Authorization`）的请求 = 只读会话**：记账 / 备忘 / 日程三类直接写入意图被拒绝，
-`message` 为 `当前连接为只读票据会话，记账/备忘/日程请在网页端操作。`（`status` 仍是 `COMPLETED`，不按错误处理；
-拦截集合见 `AgentEngine.TICKET_READONLY_BLOCKED_INTENTS`）；规划与改行程仍可用（只产出待确认方案，提交需
-`POST /api/agent/confirm`，而 POST 不接受票据）。批量清空日程（`CLEAR_SCHEDULE`）与发票报销（`RECORD_INVOICE`）
+**仅凭票据认证（没有 Cookie / `Authorization`）的请求 = 只读会话**：记账 / 备忘 / 日程（新增、改期、删除单条）/
+保存攻略五类直接写入意图被拒绝，`message` 为 `当前连接为只读票据会话，记账/备忘/日程/攻略保存请在网页端操作。`
+（`status` 仍是 `COMPLETED`，不按错误处理；拦截集合见 `AgentEngine.TICKET_READONLY_BLOCKED_INTENTS`）；
+规划与改行程仍可用（只产出待确认方案，提交需 `POST /api/agent/confirm`，而 POST 不接受票据）。
+批量清空日程（`CLEAR_SCHEDULE`）与发票报销（`RECORD_INVOICE`）
 同属「只产出待确认方案」的一类，同样不受票据只读拦截（报销的 OCR 识别只读、不落库），确认提交仍需登录。
 带 Cookie 的浏览器请求行为不变。
 
@@ -301,7 +302,7 @@ GET /api/photos/12/raw?ticket=...                    # 只能用 media-read 票�
 
 ---
 
-## 3. 行程（14 个）
+## 3. 行程（15 个）
 
 ### 3.1 GET /api/trips — 行程列表
 鉴权：登录 ｜ 源码：`TripController#list:40` ｜ 错误：`401`
@@ -527,6 +528,28 @@ P1 新增字段（口径见 `TripDtos.TripMapPoint`）：
 当前实际写入 `WEATHER` / `AGENT_ADJUST` / `CHECK_IN` / `MANUAL_EDIT`；`CONGESTION` / `CLOSURE` 为预留类型，尚无自动写入方。
 事件表只追加，按 `occurredAt` 倒序；错误：`401`；`404`。
 
+### 3.15 GET /api/cities/search — 目的地补全
+鉴权：登录 ｜ 源码：`CityController#search` ｜ 错误：`401`（未登录）；`limit` 非数字为 `400`
+参数：`q`（关键词，trim + 归一去「市/地区/特别行政区」等后缀后不足 2 字符返回空数组）、
+`limit`（默认 8，收敛到 1..20）
+```json
+{"code":0,"message":"success","data":[{"name":"石家庄","lat":null,"lng":null,"source":"builtin"}]}
+```
+| 字段 | 说明 |
+| --- | --- |
+| `name` | 城市名（已归一，可直接写回行程目的地） |
+| `lat` / `lng` | WGS-84 坐标；内置候选不带坐标，为 `null` |
+| `source` | `builtin`（内置城市目录 + 城市图集）/ `amap`（高德地理编码补充，仅内置未命中且配置了 `AMAP_KEY` 时出现） |
+
+<details><summary>排序、联网与缓存口径</summary>
+
+- 内置匹配：前缀命中排在包含命中之前，同档按名字长度、字典序稳定排序；按归一化名去重。
+- 在线补充：内置候选已达到 `limit`、或已有同名候选、或 `AmapProperties#usable()==false` 时不外呼；
+  只走高德地理编码（不落 Nominatim），独立守护线程池 + 2 秒等待预算，超时/失败只降级为内置结果。
+- 结果按「归一化 q + limit」缓存 10 分钟（上限 512 条，只含公共地理数据）。
+
+</details>
+
 ---
 
 ## 4. 行程项（3 个）
@@ -593,7 +616,7 @@ P1 新增字段（口径见 `TripDtos.TripMapPoint`）：
 | `planId` | `String` | 待确认方案 ID（`NEED_CONFIRMATION` 时非空） |
 | `tripId` | `Long` | 关联行程 ID |
 | `message` | `String` | 可直接展示的回复文本 |
-| `intent` | `String` | `PLAN_TRIP` / `MODIFY_ITINERARY` / `QUERY_BUDGET` / `RECORD_EXPENSE` / `RECORD_INVOICE` / `ADD_MEMO` / `ADD_SCHEDULE` / `CLEAR_SCHEDULE` / `CHITCHAT` / `REJECTED` / `ERROR` 等 |
+| `intent` | `String` | `PLAN_TRIP` / `MODIFY_ITINERARY` / `QUERY_BUDGET` / `RECORD_EXPENSE` / `RECORD_INVOICE` / `ADD_MEMO` / `ADD_SCHEDULE` / `UPDATE_SCHEDULE` / `DELETE_SCHEDULE` / `ADD_KNOWLEDGE` / `CLEAR_SCHEDULE` / `CHITCHAT` / `REJECTED` / `ERROR` 等 |
 | `status` | `String` | `COMPLETED` / `NEED_CONFIRMATION` / `FAILED` |
 | `focus` | `Object` | `{type:itinerary\|map\|budget\|schedule, tripId, day, itemId, latitude, longitude}`；批量清空日程时 `type=schedule`、`tripId` 为空；发票报销确认后 `type=budget`（`tripId` 是被关联的行程，未关联为 `null`） |
 | `diff` | `Object` | `{changes:[{type:ADD\|REMOVE\|MODIFY,itemId,itemType,title,detail,cost,dayIndex,startTime}], budgetBefore, budgetAfter}`；日程操作用 `type=REMOVE` + `itemType=schedule`（`itemId` 是 `schedule_item.id`）；发票报销用 `type=ADD` + `itemType=expense`（`cost` 恒为 `null`、`startTime` 是账单日期） |
@@ -634,6 +657,15 @@ P1 新增字段（口径见 `TripDtos.TripMapPoint`）：
 // 缺信息时（FR-01）：不规划，只追问
 {"code":0,"message":"success","data":{"message":"开始规划前，还需要确认：\n· 去哪里？\n· 玩几天？\n· 几个人一起（儿童也算人数）？\n预算和出发日期也可以顺手说；不说的话我按 ¥5000、明天出发估算。","intent":"PLAN_TRIP","status":"COMPLETED","missingSlots":["destination","days","partySize"]}}
 ```
+**对话内直接写库的新命令**（与 `ADD_MEMO` / `ADD_SCHEDULE` 同一口径：立即落库、带 `requestId` 时幂等、
+票据只读会话拒绝）：
+- `UPDATE_SCHEDULE`：改期/改时间/改名/标记完成（「取消完成」置未完成）。先按「标题片段出现在消息里」定位本人日程，
+  命中多条时用明确说出的日期再筛一次；仍为 0 条或多条时只列候选追问，**不写库**。只更新解析到的字段，
+  回复回显「旧 → 新」。
+- `DELETE_SCHEDULE`：删除单条日程，定位规则同上；0 条/多条同样只追问。**立即生效、无撤销**；
+  批量清空仍走 `CLEAR_SCHEDULE` 的确认门（见下方）。
+- `ADD_KNOWLEDGE`：把消息里的攻略正文写入本人 RAG 知识库（支持 `标题｜正文`、`标题 正文`、纯正文），
+  缺正文时追问示例；保存后立即重建索引，后续规划与知识问答都能检索到。`杭州有哪些攻略` 仍是 `QUERY_KNOWLEDGE`。
 错误：`400` 校验失败；`401`；`429` 限流
 
 **批量清空日程（`CLEAR_SCHEDULE`）走确认门**：消息里出现「清空类动词 + 日程」，或「清空类动词 + 所有/全部 + 提醒」
@@ -1100,6 +1132,10 @@ data:{"planId":"plan-8f3c","tripId":null,"message":"…","intent":"PLAN_TRIP","s
 
 ## 10. 日程（4 个）
 
+对话内也可以管理日程（`POST /api/agent/chat`）：`ADD_SCHEDULE` 新增、`UPDATE_SCHEDULE` 改期/改名/标记完成、
+`DELETE_SCHEDULE` 删单条、`CLEAR_SCHEDULE` 批量清空（确认门）。单条改/删立即生效、无撤销；定位不到或
+命中多条时只列候选追问。REST 接口仍是页面直接操作与批量导入的入口。
+
 ### 10.1 GET /api/schedule — 日程列表
 鉴权：登录 ｜ 源码：`ScheduleController#list:39` ｜ 参数：`limit`、`offset`（按日期、时间升序）
 ```json
@@ -1144,6 +1180,9 @@ data:{"planId":"plan-8f3c","tripId":null,"message":"…","intent":"PLAN_TRIP","s
 ## 11. 旅行知识库（5 个）
 
 RAG 文档接口在 P0 从原 `LearningController` 拆出，迁入 `TravelKnowledgeController`（`/api/knowledge`）。它只服务旅行知识管理与 Planner 研究，不再提供「学习产物」业务。
+
+「攻略库」页面已从一级导航移除：保存攻略的主入口改为 AI 对话（`ADD_KNOWLEDGE`，§5.2），检索仍走
+`POST /api/knowledge/search` 与 RAG 问答。下面五个 REST 接口保留，供页面直达与历史版本管理。
 
 ### 11.1 POST /api/knowledge/add — 旅行知识库录入
 鉴权：登录 ｜ 源码：`TravelKnowledgeController#addKnowledge`
@@ -1347,6 +1386,7 @@ V32 的发票 OCR 是可选的百度云增强项（`OCR_PROVIDER` / `OCR_BAIDU_*
 | 68 | POST | `/api/channels/webhook` | 渠道密钥 | 通用 Webhook | `WebhookChannelController#handle:43` |
 | 69 | GET | `/api/channels/wechat` | 微信签名 | 公众号接入验证 | `WeChatOfficialAccountController#verify:66` |
 | 70 | POST | `/api/channels/wechat` | 微信平台 | 公众号消息推送 | `WeChatOfficialAccountController#receive:85` |
+| 71 | GET | `/api/cities/search` | 登录 | 目的地补全（内置 + 高德） | `CityController#search` |
 
 ---
 
@@ -1366,18 +1406,19 @@ V32 的发票 OCR 是可选的百度云增强项（`OCR_PROVIDER` / `OCR_BAIDU_*
 | `ReminderController` | 3 | `controller/ReminderController.java` |
 | `MemoController` | 5 | `controller/MemoController.java` |
 | `ScheduleController` | 4 | `controller/ScheduleController.java` |
+| `CityController` | 1 | `controller/CityController.java` |
 | `TravelKnowledgeController` | 5 | `controller/TravelKnowledgeController.java` |
 | `SystemController` | 1 | `controller/SystemController.java` |
 | `WeChatOfficialAccountController` | 2 | `channel/WeChatOfficialAccountController.java` |
 | `WebhookChannelController` | 1 | `channel/WebhookChannelController.java` |
-| **合计** | **70** | 12 个 controller 包文件（67 个接口）+ 2 个 channel 包文件（3 个接口） |
+| **合计** | **71** | 13 个 controller 包文件（68 个接口）+ 2 个 channel 包文件（3 个接口） |
 
 ### 15.2 按业务模块
 
 | 模块 | 章 | 数量 |
 | --- | --- | --- |
 | 认证与票据 | §2 | 7 |
-| 行程 | §3 | 14 |
+| 行程 | §3 | 15 |
 | 行程项 | §4 | 3 |
 | Agent 对话与方案 | §5 | 17 |
 | 记账 | §6 | 4 |
@@ -1388,15 +1429,16 @@ V32 的发票 OCR 是可选的百度云增强项（`OCR_PROVIDER` / `OCR_BAIDU_*
 | 旅行知识库 | §11 | 5 |
 | 系统 | §12 | 1 |
 | 渠道 | §13 | 3 |
-| **合计** | — | **70** |
+| **合计** | — | **71** |
 
 ### 15.3 自检结论
 
-- 源码映射注解统计：12 个 controller 共 **67** 个 `@*Mapping` + 2 个 channel 文件共 **3** 个 = **70**，与第 14 章逐条一致。
+- 源码映射注解统计：13 个 controller 共 **68** 个 `@*Mapping` + 2 个 channel 文件共 **3** 个 = **71**，与第 14 章逐条一致。
 - **P0 删除的 22 个接口**（Office 8、Report 2、旧 Learning 8、Health 4）不再存在；原 Learning 的 RAG 三接口已迁到
   `/api/knowledge/documents/**`，知识录入/检索改为 `/api/knowledge/add`、`/api/knowledge/search`。
 - **P1 新增 3 个接口**：`PUT /api/itinerary/{id}/status`、`GET /api/trips/{id}/review`、`GET /api/trips/{id}/events`；
   `GET /api/trips/map` 为既有端点扩展字段，不计入新增数。
+- **本轮新增 1 个接口**：`GET /api/cities/search`（目的地自由搜索 + 在线补全）。
 - **V23 新增 2 个会话读取端点**：`GET /api/agent/conversations`、`GET /api/agent/conversations/{conversationId}/messages`。
 - **P0 新增 1 个 SSE 续传端点**：`GET /api/agent/runs/{runId}/events`（`@Hidden`，不进入 OpenAPI 快照）。
 - README §5 已同步为同一份清单，不再保留退役模块。

@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-19 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -113,8 +113,8 @@ Home / Planner / Trip / Footprint / Reviews / Knowledge / Login / Profile / Work
 | 10 | `/assistant` | `pages/Assistant` | ✅ | 统一对话入口 |
 | 11 | `/travel` | `pages/Travel` | ✅ | 旅行规划主页（Tab：行程/日程/足迹） |
 | 12 | `/footprint` | `<Navigate to="/travel?tab=footprint" replace />` | — | 旧链接兼容重定向，无独立页面 |
-| 13 | `/knowledge` | `pages/Knowledge` | ✅ | 旅行知识库：录入 / 检索 / 版本 / 回滚 |
-| 14 | `/settings/diagnostics` | `pages/Workbench` | ✅ | Agent 运行观察：run / 任务 DAG / 工具调用（运行诊断已迁入「设置 > 诊断」） |
+| 13 | `/knowledge` | `pages/Knowledge` | ✅ | 旅行知识库：录入 / 检索 / 版本 / 回滚（导航入口已移除，保存/检索主入口为 AI 助手） |
+| 14 | `/settings/diagnostics` | `pages/Workbench` | ✅ | Agent 运行观察：run / 任务 DAG / 工具调用（路由保留，侧栏不再有入口） |
 | 15 | `/profile` | `pages/Profile` | ✅ | 个人中心、系统状态、退出登录 |
 | 16 | `*` | `<Navigate to="/" replace />` | — | 通配兜底，未知路径回首页 |
 
@@ -176,6 +176,10 @@ API：`getTripsMap`、`getExpenseOverview`、`getMemos`/`toggleMemo`、`listSche
 API：不直接调 REST，全部经 `useAgentStore.send({ transport: 'post' })`。
 布局：右侧吸顶需求摘要 + 卡片页脚（上一步 / 继续·生成计划）；
 `?prompt=` 进入时仍先跑 `parsePrompt` 回填，第 3 步会列出低置信字段与「方案会替用户做的假设」。
+
+**目的地补全**：第 1 步目的地是 `AutoComplete`（`api/city.ts` → `GET /api/cities/search`），
+输入 ≥2 字后 300ms 防抖请求；候选来自内置城市目录，配置高德 Key 时追加 `source=amap` 候选（标「在线」）；
+请求失败静默降级，仍可手输任意城市名。
 
 **草稿**：`planDraft.ts`（纯逻辑，可单测）负责 localStorage 读写与校验，
 key `travel:planner-draft:v1` 带版本号；空白表单不产生草稿；进入页面**只提示不自动恢复**
@@ -240,6 +244,9 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 
 全屏足迹地图 + 行程列表 + 按时间回放；统计由 `footprintData.ts` 在本地算。API：`getTripsMap`。
 **只统计 `visited === true` 的行程**：计划地点、计划日期与「当前行程」都不计入「去过」。
+支持「按行程 / 按城市」切换：城市模式点地图节点、或时间线每行的「照片」按钮，都会打开 `CityDrawer`，
+在该城市详情里查看/上传/删除照片（复用行程照片接口与 `media-read` 票据）；`spendByTrip` 来自
+`getExpenseOverview`，用于展示计划 vs 实际。
 组件：`FootprintMap`（maplibre 球体投影 + 高德栅格底图，运行时探测 `setProjection`，旧版本退回平面 3D；
 底图由 `VITE_FOOTPRINT_BASEMAP` 控制，默认 `amap`，设 `osm` 可退回原 OSM/OpenFreeMap）。
 
@@ -258,6 +265,8 @@ API：`getPendingPlan`，发送走 `useAgentStore.send`。组件：`ChatPanel`�
 ### 4.11 Knowledge（`/knowledge`）
 
 旅行知识库管理：录入自定义攻略文档、检索命中片段、查看版本列表与版本详情、回滚到指定版本。
+**页面已从一级导航移除**：保存攻略的主入口是 AI 助手（「保存攻略：标题｜正文」），检索走对话内的
+RAG 问答；该路由保留，供直接访问与历史版本管理。
 API：`addKnowledge`、`searchKnowledge`、`listKnowledgeVersions`、`getKnowledgeVersion`、`rollbackKnowledge`；
 类型在 `types/knowledge.ts`。组件：antd `Input/InputNumber/Modal/Popconfirm/Tag` + `AppShell`。
 该页只做旅行域 RAG 文档管理，**不提供学习产物生成**。

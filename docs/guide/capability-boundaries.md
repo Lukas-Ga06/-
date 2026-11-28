@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-27 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/review/2026-11-22-real-model-acceptance.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/review/2026-11-22-real-model-acceptance.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -17,6 +17,7 @@
 | 能力 | 默认实现 | 数据性质 | 用户能看到的标注 |
 | --- | --- | --- | --- |
 | 意图识别 | `IntentAgent` 规则优先；`MessageParser` 负责天数 / 预算 / 日期 / 人数 | 确定性规则 | — |
+| 目的地补全 | 内置城市目录 + `CityAtlas`；配置 `AMAP_KEY` 后追加高德地理编码候选（不落 Nominatim） | 内置目录 / 真实地理编码 | 候选标 `source=builtin` 或 `amap`；在线失败只降级为内置结果 |
 | 行程生成 | 规则规划器：内置城市目录、模板、预算测算 | **目录数据 + 参考价** | `priceProvider=reference-estimate`、「参考价」标签 |
 | 审核与重规划 | `ReflectAgent` + `PlanRepairService`（雨天换室内、超预算删条目、转场后移，≤2 次） | 本地确定性计算 | Diff 里的风险/警告清单 |
 | RAG | `LocalHashEmbeddingService`（256 维字符 bigram 哈希）+ 内存余弦 | **词面匹配，不是语义向量** | 引用带 `documentId/chunkId/score`；分数只在本向量空间内有意义 |
@@ -30,6 +31,10 @@
 批量清空日程（`CLEAR_SCHEDULE`）走确认门、可撤销、范围必填：只说「清空所有日程」不带日期时只追问范围；
 方案里是范围内全部日程（含已完成）的删除项，确认后在单事务里删除并写 `SCHEDULE` 域历史，可整体撤销；
 单次最多 31 天（超出按前 31 天截断，摘要里写实际范围）。
+
+对话内单条日程命令（`UPDATE_SCHEDULE` / `DELETE_SCHEDULE`）**立即生效、无撤销**：按「标题片段出现在消息里」
+定位本人日程，命中多条时再用明确说出的日期筛一次；仍为 0 条或多条时只列候选追问，绝不猜。改期/改名/
+标记完成只更新解析到的字段；`取消完成` 置未完成。删除与批量清空是两个入口——批量清空仍走确认门。
 
 判断一个能力是不是「真的」，看 `/api/system/status` 的 `*Provider` / `*Verified` 字段，不要看功能是否存在。
 
@@ -95,6 +100,10 @@
 - 失败负缓存默认 60 秒（`WEATHER_FAILURE_CACHE_SECONDS`）：离线时一次三日游审核不会每次都等连接超时。
 
 ## 4. RAG 的真实性边界
+
+「攻略库」页面已从一级导航移除，保存攻略的主入口是 AI 对话（`ADD_KNOWLEDGE`）：说「保存攻略：标题｜正文」
+即写入本人知识库并重建索引；检索仍走 RAG 问答与 `/api/knowledge/search`。写入与页面接口共用
+`RagDocumentUpsertService`（同用户同标题同城市幂等），不改向量与检索口径。
 
 - 默认向量是**字符哈希**（一元 + 二元组投影、L2 归一化），相似度反映的是字面重合，不是语义。
 - 问答阈值 `RAG_MIN_SCORE=0.05` 只用于滤掉几乎无关的片段；**分数不能跨 Embedding 模型比较，也不能当作置信度**。
