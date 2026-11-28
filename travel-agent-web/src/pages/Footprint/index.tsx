@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { App, Button, Empty, Spin, Tooltip } from 'antd';
+import { App, Button, Empty, Segmented, Spin, Tooltip } from 'antd';
 import {
   ArrowLeftOutlined,
+  CameraOutlined,
   EnvironmentOutlined,
   GlobalOutlined,
   PlayCircleOutlined,
@@ -9,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../../components/AppShell';
+import CityDrawer from '../../components/CityDrawer';
 import EmptyState from '../../components/EmptyState';
 import FootprintMap from '../../components/FootprintMap';
 import {
@@ -18,9 +20,23 @@ import {
   tripRangeLabel,
   visitedPoints,
 } from '../../components/FootprintMap/footprintData';
+import { getExpenseOverview } from '../../api/expense';
 import { getTripsMap } from '../../api/trip';
+import type { ExpenseOverview } from '../../types/expense';
 import type { TripMapPoint } from '../../types/trip';
 import './footprint.css';
+
+type ViewMode = 'trip' | 'city';
+
+const VIEW_OPTIONS: { value: ViewMode; label: string }[] = [
+  { value: 'trip', label: '按行程' },
+  { value: 'city', label: '按城市' },
+];
+
+/** 城市名口径与 FootprintMap 的城市聚合、CityDrawer 的过滤保持一致 */
+function cityOf(point: TripMapPoint): string {
+  return (point.destination ?? point.name ?? '未命名').trim() || '未命名';
+}
 
 /** 我的足迹：全屏 3D 球体地图 + 行程列表 + 按时间回放 */
 export default function FootprintPage() {
@@ -31,6 +47,9 @@ export default function FootprintPage() {
   const [focusTripId, setFocusTripId] = useState<number | null>(null);
   const [playSignal, setPlaySignal] = useState(0);
   const [touring, setTouring] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('trip');
+  const [selectedCity, setSelectedCity] = useState<string | null>(null);
+  const [overview, setOverview] = useState<ExpenseOverview | null>(null);
 
   /** 只做请求与结果落盘：挂载路径调用它，因此 effect 体内不会发生同步 setState */
   const fetchPoints = () =>
@@ -41,16 +60,27 @@ export default function FootprintPage() {
       })
       .catch((e: any) => setError(e?.message || '足迹加载失败'));
 
+  /** 支出概览只服务城市抽屉里的「计划 vs 实际」：失败退回 0，不阻断足迹与照片主链路 */
+  const fetchSpend = () =>
+    getExpenseOverview()
+      .then((data) => setOverview(data))
+      .catch(() => {
+        console.warn('[footprint] 支出概览加载失败，城市详情里的实际支出暂按 0 展示');
+        setOverview(null);
+      });
+
   /** 用户点刷新/重试时重拉：先清掉上一次的错误并回到加载态 */
   const load = () => {
     setError(null);
     setPoints(null);
     void fetchPoints();
+    void fetchSpend();
   };
 
   useEffect(() => {
     // points 初值已是 null、error 初值已是 null：挂载即拉数据不需要再同步 setState
     void fetchPoints();
+    void fetchSpend();
   }, []);
 
   // 足迹只认真实打卡：计划/未来行程不计入「去过」，也不上图
@@ -60,6 +90,12 @@ export default function FootprintPage() {
   const recentFirst = orderedFootprints(visited).slice().reverse();
   const unlocatedCount = stats.trips - stats.located;
   const hasPlannedOnly = (points?.length ?? 0) > 0 && stats.trips === 0;
+
+  /** tripId -> 实际记账金额，供 CityDrawer 展示「计划 vs 实际」 */
+  const spendByTrip: Record<number, number> = {};
+  (overview?.byTrip ?? []).forEach((t) => {
+    if (t.tripId > 0) spendByTrip[t.tripId] = Number(t.total ?? 0);
+  });
 
   const flyTo = (tripId: number) => {
     setFocusTripId(null);
@@ -104,6 +140,13 @@ export default function FootprintPage() {
             </span>
           </div>
           <div className="fp-head-actions">
+            <Segmented
+              aria-label="足迹查看方式"
+              value={viewMode}
+              onChange={(value) => setViewMode(value as ViewMode)}
+              options={VIEW_OPTIONS}
+              data-testid="footprint-view-switch"
+            />
             <Button icon={<ReloadOutlined />} onClick={load} disabled={points === null && !error}>
               刷新
             </Button>
@@ -150,6 +193,11 @@ export default function FootprintPage() {
               <div className="fp-aside-loading">
                 <Spin />
               </div>
+            ) : error ? (
+              // 加载失败不是「没有足迹」：错误由地图区域统一展示与重试
+              <div className="fp-aside-empty">
+                <span className="fp-aside-note">时间线加载失败</span>
+              </div>
             ) : recentFirst.length === 0 ? (
               <div className="fp-aside-empty">
                 <EmptyState
@@ -168,44 +216,61 @@ export default function FootprintPage() {
                 />
               </div>
             ) : (
-              recentFirst.map((point, index) => (
-                <div
-                  key={point.tripId}
-                  className="fp-trip"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => flyTo(point.tripId)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      flyTo(point.tripId);
-                    }
-                  }}
-                  title="在地图上定位"
-                >
-                  <span className="ft-index">{recentFirst.length - index}</span>
-                  <span className="ft-main">
-                    <b>{point.destination || point.name || '未命名行程'}</b>
-                    <span>
-                      {tripRangeLabel(point)} · {tripDays(point)} 天
+              recentFirst.map((point, index) => {
+                const city = cityOf(point);
+                return (
+                  <div
+                    key={point.tripId}
+                    className="fp-trip"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => flyTo(point.tripId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        flyTo(point.tripId);
+                      }
+                    }}
+                    title="在地图上定位"
+                  >
+                    <span className="ft-index">{recentFirst.length - index}</span>
+                    <span className="ft-main">
+                      <b>{point.destination || point.name || '未命名行程'}</b>
+                      <span>
+                        {tripRangeLabel(point)} · {tripDays(point)} 天
+                      </span>
                     </span>
-                  </span>
-                  <span className="ft-right">
-                    <span className="ft-budget">¥{(point.budget ?? 0).toFixed(0)}</span>
-                    <button
-                      type="button"
-                      className="ft-enter"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/trip/${point.tripId}`);
-                      }}
-                      title="进入行程"
-                    >
-                      <EnvironmentOutlined /> 进入
-                    </button>
-                  </span>
-                </div>
-              ))
+                    <span className="ft-right">
+                      <span className="ft-budget">¥{(point.budget ?? 0).toFixed(0)}</span>
+                      <span className="ft-actions">
+                        <button
+                          type="button"
+                          className="ft-photo"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCity(city);
+                          }}
+                          title={`查看${city}的照片`}
+                          aria-label={`查看${city}的照片`}
+                        >
+                          <CameraOutlined aria-hidden="true" /> 照片
+                        </button>
+                        <button
+                          type="button"
+                          className="ft-enter"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/trip/${point.tripId}`);
+                          }}
+                          title="进入行程"
+                        >
+                          <EnvironmentOutlined aria-hidden="true" /> 进入
+                        </button>
+                      </span>
+                    </span>
+                  </div>
+                );
+              })
             )}
           </aside>
 
@@ -237,7 +302,9 @@ export default function FootprintPage() {
             ) : (
               <FootprintMap
                 points={visited}
-                onSelect={(tripId) => navigate(`/trip/${tripId}`)}
+                mode={viewMode}
+                onSelect={viewMode === 'trip' ? (tripId) => navigate(`/trip/${tripId}`) : undefined}
+                onCityClick={viewMode === 'city' ? setSelectedCity : undefined}
                 focusTripId={focusTripId}
                 playSignal={playSignal}
                 autoSpin
@@ -247,6 +314,19 @@ export default function FootprintPage() {
           </div>
         </div>
       </div>
+
+      <CityDrawer
+        city={selectedCity}
+        points={visited}
+        spendByTrip={spendByTrip}
+        onClose={() => setSelectedCity(null)}
+        onOpenTrip={(tripId) => navigate(`/trip/${tripId}`)}
+        onAskAi={(question, tripId) => {
+          setSelectedCity(null);
+          const suffix = tripId ? `&tripId=${tripId}` : '';
+          navigate(`/assistant?q=${encodeURIComponent(question)}${suffix}`);
+        }}
+      />
     </AppShell>
   );
 }
