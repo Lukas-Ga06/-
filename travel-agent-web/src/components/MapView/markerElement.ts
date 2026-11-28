@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BankOutlined, CarOutlined, CoffeeOutlined, EnvironmentOutlined } from '@ant-design/icons';
-import type { ItineraryItem } from '../../types/trip';
+import type { ItineraryItem, TripPlace } from '../../types/trip';
 
 /**
  * 行程项类型 → 地图标记图标（@ant-design/icons）。
@@ -103,5 +103,28 @@ export function buildMarkerElement(
   el.append(ring, dot, label);
   el.title = item.description || item.title || '';
   applyMarkerSelection(el, options.selected === true);
+  return el;
+}
+
+/**
+ * 行程地点（城市/地点库）标记：与行程项标记区分开，不参与时间线选中。
+ * 仍然只用 textContent 写名称，图标来自固定映射，不接收用户 HTML。
+ */
+export function buildPlaceMarkerElement(place: TripPlace): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = 'm3d-place-marker';
+  el.dataset.placeId = String(place.id);
+
+  const dot = document.createElement('span');
+  dot.className = 'm3d-place-dot';
+  dot.setAttribute('aria-hidden', 'true');
+  dot.innerHTML = iconMarkup('attraction');
+
+  const label = document.createElement('span');
+  label.className = 'm3d-place-label';
+  label.textContent = place.name ?? '';
+
+  el.append(dot, label);
+  el.title = place.address || place.name || '';
   return el;
 }

@@ -13,6 +13,7 @@ import AppShell from '../../components/AppShell';
 import CityDrawer from '../../components/CityDrawer';
 import EmptyState from '../../components/EmptyState';
 import FootprintMap from '../../components/FootprintMap';
+import { useUIStore } from '../../store/uiStore';
 import {
   footprintStats,
   orderedFootprints,
@@ -50,6 +51,8 @@ export default function FootprintPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('trip');
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [overview, setOverview] = useState<ExpenseOverview | null>(null);
+  const openAssistant = useUIStore((s) => s.openAssistant);
+  const askAssistant = useUIStore((s) => s.askAssistant);
 
   /** 只做请求与结果落盘：挂载路径调用它，因此 effect 体内不会发生同步 setState */
   const fetchPoints = () =>
@@ -129,7 +132,7 @@ export default function FootprintPage() {
           </Tooltip>
           <div className="fp-title">
             <b>
-              <GlobalOutlined aria-hidden="true" /> 我的足迹
+              <GlobalOutlined aria-hidden="true" /> 旅行足迹
             </b>
             <span>
               {stats.trips === 0
@@ -322,9 +325,15 @@ export default function FootprintPage() {
         onClose={() => setSelectedCity(null)}
         onOpenTrip={(tripId) => navigate(`/trip/${tripId}`)}
         onAskAi={(question, tripId) => {
+          const city = selectedCity;
           setSelectedCity(null);
-          const suffix = tripId ? `&tripId=${tripId}` : '';
-          navigate(`/assistant?q=${encodeURIComponent(question)}${suffix}`);
+          openAssistant(city ? { city, tripId: tripId ?? null } : tripId ? { tripId } : undefined);
+          askAssistant({
+            message: question,
+            tripId: tripId ?? null,
+            currentDay: useUIStore.getState().selectedDay,
+            selectedElement: useUIStore.getState().selectedElement,
+          });
         }}
       />
     </AppShell>

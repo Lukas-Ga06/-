@@ -7,7 +7,7 @@ import type {
   Trip,
   TripMapPoint,
 } from '../types/trip';
-import type { BudgetExecution } from '../types/expense';
+import type { BudgetExecution, CategoryBudgetSetting } from '../types/expense';
 import type { TripEventItem, TripReview } from '../types/review';
 
 export function listTrips(): Promise<Trip[]> {
@@ -54,6 +54,31 @@ export function getRouteLegs(tripId: number): Promise<RouteLeg[]> {
 /** 预算执行：计划 / 预算 / 实际 / 偏差 + 分类对账 */
 export function getBudgetExecution(tripId: number): Promise<BudgetExecution> {
   return request<BudgetExecution>({ url: `/trips/${tripId}/budget` });
+}
+
+/** 设置行程总预算；null 表示清空，返回刷新后的预算执行摘要 */
+export function updateTripBudget(tripId: number, budget: number | null): Promise<BudgetExecution> {
+  return request<BudgetExecution>({
+    url: `/trips/${tripId}/budget`,
+    method: 'put',
+    data: { budget },
+  });
+}
+
+export function getCategoryBudgets(tripId: number): Promise<CategoryBudgetSetting[]> {
+  return request<CategoryBudgetSetting[]>({ url: `/trips/${tripId}/budget/categories` });
+}
+
+/** 全量覆盖分类预算；未出现的分类会被清空 */
+export function putCategoryBudgets(
+  tripId: number,
+  categories: CategoryBudgetSetting[],
+): Promise<CategoryBudgetSetting[]> {
+  return request<CategoryBudgetSetting[]>({
+    url: `/trips/${tripId}/budget/categories`,
+    method: 'put',
+    data: { categories },
+  });
 }
 
 export function addItineraryItem(tripId: number, payload: AddItemPayload): Promise<ItineraryItem> {

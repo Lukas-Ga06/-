@@ -1,4 +1,4 @@
-import type { ItineraryItem, RouteLeg } from '../../types/trip';
+import type { ItineraryItem, RouteLeg, TripPlace } from '../../types/trip';
 import { toAmapLngLat } from '../../lib/coords';
 import type { ThemeMode } from '../../store/themeStore';
 import type { MapProvider } from './MapProvider';
@@ -10,7 +10,7 @@ import {
   type AMapOverlay,
   type AMapViewMode,
 } from './amapLoader';
-import { applyMarkerSelection, buildMarkerElement } from './markerElement';
+import { applyMarkerSelection, buildMarkerElement, buildPlaceMarkerElement } from './markerElement';
 
 export const DAY_COLORS = ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55'];
 
@@ -131,6 +131,7 @@ export class AMapProvider implements MapProvider {
   private pendingItems: ItineraryItem[] = [];
   private pendingDay: number | null = null;
   private pendingLegs: RouteLeg[] = [];
+  private pendingPlaces: TripPlace[] = [];
   private pendingFocus: FocusTarget | null = null;
   private lastRenderKey = '';
   private didInitialFit = false;
@@ -196,7 +197,7 @@ export class AMapProvider implements MapProvider {
         }
 
         // SDK 异步加载期间的数据与定位请求不能丢失。
-        this.render(this.pendingItems, this.pendingDay, this.pendingLegs);
+        this.render(this.pendingItems, this.pendingDay, this.pendingLegs, this.pendingPlaces);
         if (this.pendingFocus) {
           const target = this.pendingFocus;
           this.pendingFocus = null;
@@ -227,7 +228,7 @@ export class AMapProvider implements MapProvider {
     map.setMapStyle?.(AMAP_STYLES[theme]);
     this.appliedTheme = theme;
     // 主题进了 render 的 lastRenderKey，同一批数据也会按新主题重绘一次。
-    this.render(this.pendingItems, this.pendingDay, this.pendingLegs);
+    this.render(this.pendingItems, this.pendingDay, this.pendingLegs, this.pendingPlaces);
   }
 
   private reportReady(): void {
@@ -253,10 +254,16 @@ export class AMapProvider implements MapProvider {
     }
   }
 
-  render(items: ItineraryItem[], focusDay: number | null, routeLegs: RouteLeg[] = []): void {
+  render(
+    items: ItineraryItem[],
+    focusDay: number | null,
+    routeLegs: RouteLeg[] = [],
+    places: TripPlace[] = [],
+  ): void {
     this.pendingItems = items;
     this.pendingDay = focusDay;
     this.pendingLegs = routeLegs;
+    this.pendingPlaces = places;
     const AMap = this.AMap;
     const map = this.map;
     if (!AMap || !map) return;
@@ -297,6 +304,7 @@ export class AMapProvider implements MapProvider {
         // 真实几何变了也要重绘；只放「点数 + hash」摘要，不把整条坐标数组塞进 key（见 polylineDigest）。
         geometry,
       ]),
+      places.map((place) => [place.id, place.name, place.latitude, place.longitude]),
     ]);
     if (key === this.lastRenderKey) return;
     this.lastRenderKey = key;
@@ -311,6 +319,9 @@ export class AMapProvider implements MapProvider {
     };
 
     const withGeo = items.filter((item) => item.latitude != null && item.longitude != null);
+    const withPlaceGeo = places.filter(
+      (place) => place.latitude != null && place.longitude != null,
+    );
 
     // 有能画的路线段时逐段绘制：有真实 polyline 画真实几何，否则两端点直连（ADR-009）。
     const drawableLegs = legEntries.filter(
@@ -423,12 +434,27 @@ export class AMapProvider implements MapProvider {
       );
     });
 
-    if (!this.didInitialFit && withGeo.length > 0) {
+    withPlaceGeo.forEach((place) => {
+      const element = buildPlaceMarkerElement(place);
+      addOverlay(
+        new AMap.Marker({
+          position: toAmapLngLat(place.latitude as number, place.longitude as number),
+          content: element,
+          anchor: 'center',
+          title: place.name,
+          zIndex: 35,
+        }),
+      );
+    });
+
+    const initialPointCount = withGeo.length + withPlaceGeo.length;
+    if (!this.didInitialFit && initialPointCount > 0) {
       this.didInitialFit = true;
-      if (withGeo.length === 1) {
+      const first = withGeo[0] ?? withPlaceGeo[0];
+      if (initialPointCount === 1 && first) {
         map.setZoomAndCenter(
           14.6,
-          toAmapLngLat(withGeo[0].latitude as number, withGeo[0].longitude as number),
+          toAmapLngLat(first.latitude as number, first.longitude as number),
           false,
           1200,
         );

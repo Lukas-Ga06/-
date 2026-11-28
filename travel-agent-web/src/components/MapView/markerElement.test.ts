@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { applyMarkerSelection, buildMarkerElement, markerSourceTag } from './markerElement';
-import type { ItineraryItem } from '../../types/trip';
+import {
+  applyMarkerSelection,
+  buildMarkerElement,
+  markerSourceTag,
+  buildPlaceMarkerElement,
+} from './markerElement';
+import type { ItineraryItem, TripPlace } from '../../types/trip';
 
 function item(title: string, itemType = 'attraction'): ItineraryItem {
   return {
@@ -89,5 +94,38 @@ describe('buildMarkerElement', () => {
     expect(markerSourceTag('amap').title).toContain('高德实测');
     expect(markerSourceTag('estimated').title).toContain('按距离估算');
     expect(markerSourceTag('estimated').text).not.toBe(markerSourceTag('amap').text);
+  });
+});
+
+describe('buildPlaceMarkerElement', () => {
+  function place(patch: Partial<TripPlace> = {}): TripPlace {
+    return {
+      id: 42,
+      tripId: 1,
+      name: '西湖',
+      address: '杭州市西湖区',
+      latitude: 30.24,
+      longitude: 120.15,
+      source: 'amap',
+      ...patch,
+    };
+  }
+
+  it('地点标记只用文本写名称与地址，不解析用户 HTML', () => {
+    const payload = '<img src=x onerror="window.__xss=1">';
+    const el = buildPlaceMarkerElement(place({ name: payload, address: payload }));
+
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('.m3d-place-label')?.textContent).toBe(payload);
+    expect(el.title).toBe(payload);
+    expect(el.dataset.placeId).toBe('42');
+  });
+
+  it('地点标记不参与行程项选中：没有 itemId 数据', () => {
+    const el = buildPlaceMarkerElement(place());
+
+    expect(el.dataset.itemId).toBeUndefined();
+    expect(el.classList.contains('m3d-marker')).toBe(false);
+    expect(el.className).toBe('m3d-place-marker');
   });
 });

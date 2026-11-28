@@ -163,6 +163,42 @@
   border-radius: 50%;
 }
 
+/* 地点库标记：比行程项小、不脉冲，避免与「第几天」的行程标记混淆 */
+.m3d-place-marker {
+  position: relative;
+  width: 18px;
+  height: 18px;
+}
+
+.m3d-place-marker .m3d-place-dot {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #ff9500;
+  border: 2px solid #fff;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  color: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
+}
+
+.m3d-place-marker .m3d-place-label {
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* 路线来源图例：地图左下角，只列真正画出来的来源 */
 .map-legend {
   position: absolute;

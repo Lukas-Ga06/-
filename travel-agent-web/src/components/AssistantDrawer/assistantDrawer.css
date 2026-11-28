@@ -1,0 +1,62 @@
+/* ============================================================
+   全局 AI 抽屉：高度撑满抽屉体，聊天区自己滚动
+   ============================================================ */
+.assistant-drawer .ant-drawer-body {
+  padding: 0;
+  display: flex;
+  min-height: 0;
+}
+
+.assistant-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.assistant-drawer-title .adt-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.assistant-drawer-title .adt-context {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(0, 0, 0, 0.05));
+  color: var(--ink-2, #666);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.assistant-drawer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.assistant-drawer-body > .chat-messages {
+  flex: 1;
+  min-height: 0;
+}
+
+.assistant-drawer-body > .chat-input-area {
+  flex-shrink: 0;
+}
+
+/* 抽屉底部输入区留出安全区，避免移动端被手势条盖住 */
+.assistant-drawer .chat-input-area {
+  padding-bottom: calc(10px + var(--safe-bottom, 0px));
+}
+
+@media (max-width: 720px) {
+  .assistant-drawer .ant-drawer-content-wrapper {
+    width: 100% !important;
+  }
+}

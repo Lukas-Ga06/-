@@ -8,7 +8,7 @@ import {
   PlayCircleOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
-import type { ItineraryItem, RouteLeg } from '../../types/trip';
+import type { ItineraryItem, RouteLeg, TripPlace } from '../../types/trip';
 import type { AgentFocus } from '../../types/agent';
 import type { MapProvider } from './MapProvider';
 import { AMapProvider } from './AMapProvider';
@@ -20,6 +20,8 @@ import { knownRunState } from '../../lib/runState';
 
 interface Props {
   items: ItineraryItem[];
+  /** 行程地点库：作为独立标记展示，不参与时间线选中 */
+  places?: TripPlace[];
   focus: AgentFocus | null;
   focusDay: number | null;
   /** 每日相邻点的转场路线段（FR-07）；缺省时地图退回「按天点位连线」 */
@@ -37,6 +39,9 @@ interface Props {
 }
 
 type Engine = '3d' | '2d';
+
+/** 稳定的空数组：默认参数每次渲染都新建数组会让 render effect 误判为数据变化 */
+const EMPTY_PLACES: TripPlace[] = [];
 
 /**
  * 地图 → 时间线：地图标记点击与时间线卡片点击写的是**同一个** `uiStore.selectedElement`
@@ -60,6 +65,7 @@ function selectFromMap(item: ItineraryItem): void {
  */
 export default function MapView({
   items,
+  places = EMPTY_PLACES,
   focus,
   focusDay,
   routeLegs,
@@ -117,8 +123,8 @@ export default function MapView({
 
   // 数据渲染（Provider 内部按完整行程内容去重；legs 内容变化也要重绘）
   useEffect(() => {
-    providerRef.current?.render(items, focusDay, routeLegs);
-  }, [items, focusDay, engine, routeLegs]);
+    providerRef.current?.render(items, focusDay, routeLegs, places);
+  }, [items, focusDay, engine, routeLegs, places]);
 
   // 选中投影：只高亮对应标记并平移，不重绘地图、不改缩放。
   // engine/retryKey 变化会重建 Provider，新实例需要再投影一次（它的标记是新建的）。

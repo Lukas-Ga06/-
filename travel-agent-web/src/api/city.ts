@@ -1,4 +1,5 @@
-import { get } from './client';
+import { get, request } from './client';
+import type { TripCity } from '../types/trip';
 
 /**
  * 目的地补全候选来源：
@@ -32,4 +33,46 @@ export function searchCities(
   limit: number = CITY_SEARCH_LIMIT,
 ): Promise<CitySuggestion[]> {
   return get<CitySuggestion[]>('/cities/search', { q, limit });
+}
+
+/** 行程城市新增/更新请求；sortOrder 不传时由后端排到末尾 */
+export interface TripCityPayload {
+  cityName: string;
+  cityCode?: string;
+  sortOrder?: number;
+  startDay?: number;
+  endDay?: number;
+}
+
+export function listTripCities(tripId: number): Promise<TripCity[]> {
+  return request<TripCity[]>({ url: `/trips/${tripId}/cities` });
+}
+
+export function createTripCity(tripId: number, payload: TripCityPayload): Promise<TripCity> {
+  return request<TripCity>({ url: `/trips/${tripId}/cities`, method: 'post', data: payload });
+}
+
+export function updateTripCity(
+  tripId: number,
+  cityId: number,
+  payload: TripCityPayload,
+): Promise<TripCity> {
+  return request<TripCity>({
+    url: `/trips/${tripId}/cities/${cityId}`,
+    method: 'put',
+    data: payload,
+  });
+}
+
+export function deleteTripCity(tripId: number, cityId: number): Promise<void> {
+  return request<void>({ url: `/trips/${tripId}/cities/${cityId}`, method: 'delete' });
+}
+
+/** 全量排序：cityIds 必须恰好覆盖该行程当前全部城市 */
+export function reorderTripCities(tripId: number, cityIds: number[]): Promise<TripCity[]> {
+  return request<TripCity[]>({
+    url: `/trips/${tripId}/cities/order`,
+    method: 'put',
+    data: { cityIds },
+  });
 }

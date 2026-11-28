@@ -4,6 +4,7 @@ import {
   CalendarOutlined,
   CloudOutlined,
   CompassOutlined,
+  EnvironmentOutlined,
   GlobalOutlined,
   PlusOutlined,
   PlayCircleOutlined,
@@ -82,6 +83,8 @@ export default function Home() {
   const [mapUnavailable, setMapUnavailable] = useState(false);
   const [mapRetryKey, setMapRetryKey] = useState(0);
   const setRemindersOpen = useUIStore((s) => s.setRemindersOpen);
+  const openAssistant = useUIStore((s) => s.openAssistant);
+  const askAssistant = useUIStore((s) => s.askAssistant);
   const reminderCount = reminderBoard?.count ?? 0;
   const failedModule = (key: string) => failed.includes(key);
   /** 失败模块的中文清单：局部失败要能看出「哪几块」没加载出来 */
@@ -156,15 +159,26 @@ export default function Home() {
     .filter((p) => p.status === 'PLANNING')
     .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''));
 
-  const send = (value?: string) => {
+  /**
+   * 首屏命令输入不再跳独立助手页：打开右侧抽屉并把这句话发出去。
+   * 与旧 /assistant?q= 共用同一条发送链路，避免两套对话状态。
+   */
+  const ask = (value?: string) => {
     const p = (value ?? prompt).trim();
     if (!p) {
       message.warning('告诉我你想完成什么');
       return;
     }
-    navigate(`/assistant?q=${encodeURIComponent(p)}`);
+    openAssistant();
+    askAssistant({
+      message: p,
+      tripId: null,
+      currentDay: useUIStore.getState().selectedDay,
+      selectedElement: useUIStore.getState().selectedElement,
+    });
     setPrompt('');
   };
+  const send = (value?: string) => ask(value);
 
   /** 首页待办卡：直接勾选完成，和备忘模块共用同一份数据 */
   const onToggleMemo = async (memo: Memo) => {
@@ -183,7 +197,7 @@ export default function Home() {
       label: '今日安排',
       value: `${todaySchedule.length}`,
       unit: '项',
-      path: '/travel?tab=schedule',
+      path: '/travel',
     },
     {
       key: 'expense',
@@ -264,9 +278,7 @@ export default function Home() {
             <button
               type="button"
               className="suggest-chip"
-              onClick={() =>
-                navigate(`/assistant?q=${encodeURIComponent('明天下雨，帮我根据天气调整行程安排')}`)
-              }
+              onClick={() => ask('明天下雨，帮我根据天气调整行程安排')}
               data-testid="home-quick-weather"
             >
               <CloudOutlined aria-hidden="true" /> 根据天气调整
@@ -274,7 +286,7 @@ export default function Home() {
             <button
               type="button"
               className="suggest-chip"
-              onClick={() => navigate('/expenses')}
+              onClick={() => navigate('/expenses?action=new')}
               data-testid="home-quick-expense"
             >
               <WalletOutlined aria-hidden="true" /> 记一笔消费
@@ -282,11 +294,7 @@ export default function Home() {
             <button
               type="button"
               className="suggest-chip"
-              onClick={() =>
-                navigate(
-                  `/assistant?q=${encodeURIComponent('查询旅行攻略：目的地有什么值得去的地方？')}`,
-                )
-              }
+              onClick={() => ask('查询旅行攻略：目的地有什么值得去的地方？')}
               data-testid="home-quick-guide"
             >
               <ReadOutlined aria-hidden="true" /> 查询攻略
@@ -383,11 +391,7 @@ export default function Home() {
               <b>
                 <CalendarOutlined /> 今天要做什么
               </b>
-              <button
-                type="button"
-                className="dc-link"
-                onClick={() => navigate('/travel?tab=schedule')}
-              >
+              <button type="button" className="dc-link" onClick={() => ask('看看我的日程')}>
                 全部日程 →
               </button>
             </div>
@@ -515,14 +519,17 @@ export default function Home() {
             ))}
           </div>
           <div className="ts-actions">
-            <Button icon={<WalletOutlined />} onClick={() => navigate('/expenses')}>
+            <Button icon={<WalletOutlined />} onClick={() => navigate('/expenses?action=new')}>
               记一笔
             </Button>
-            <Button icon={<CalendarOutlined />} onClick={() => navigate('/travel?tab=schedule')}>
-              加日程
+            <Button
+              icon={<EnvironmentOutlined />}
+              onClick={() => navigate('/footprint?action=new')}
+            >
+              添加足迹
             </Button>
             <Button icon={<CompassOutlined />} onClick={() => navigate('/travel')}>
-              我的行程
+              旅行计划
             </Button>
           </div>
         </section>
@@ -533,11 +540,7 @@ export default function Home() {
             <b>
               <GlobalOutlined aria-hidden="true" /> 我的足迹
             </b>
-            <button
-              type="button"
-              className="dc-link"
-              onClick={() => navigate('/travel?tab=footprint')}
-            >
+            <button type="button" className="dc-link" onClick={() => navigate('/footprint')}>
               查看全部
             </button>
           </div>
@@ -616,8 +619,7 @@ export default function Home() {
                   },
                   {
                     label: '查看时间轴',
-                    onClick: () =>
-                      navigate(nextTrip ? `/trip/${nextTrip.tripId}` : '/travel?tab=schedule'),
+                    onClick: () => navigate(nextTrip ? `/trip/${nextTrip.tripId}` : '/travel'),
                   },
                 ]}
               />
@@ -665,8 +667,13 @@ export default function Home() {
         onOpenTrip={(tripId) => navigate(`/trip/${tripId}`)}
         onAskAi={(question, tripId) => {
           setSelectedCity(null);
-          const suffix = tripId ? `&tripId=${tripId}` : '';
-          navigate(`/assistant?q=${encodeURIComponent(question)}${suffix}`);
+          openAssistant(tripId ? { tripId, city: selectedCity } : undefined);
+          askAssistant({
+            message: question,
+            tripId: tripId ?? null,
+            currentDay: useUIStore.getState().selectedDay,
+            selectedElement: useUIStore.getState().selectedElement,
+          });
         }}
       />
     </AppShell>

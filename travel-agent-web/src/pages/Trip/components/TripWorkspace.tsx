@@ -3,13 +3,20 @@ import MapView from '../../../components/MapView';
 import Timeline from '../../../components/Timeline';
 import ChatPanel from '../../../components/ChatPanel';
 import type { AgentFocus } from '../../../types/agent';
-import type { ItineraryItem, ItineraryStatus, RouteLeg, Trip } from '../../../types/trip';
+import type {
+  ItineraryItem,
+  ItineraryStatus,
+  RouteLeg,
+  Trip,
+  TripPlace,
+} from '../../../types/trip';
 import type { SideView } from './types';
 
 interface Props {
   tripId: number;
   currentTrip: Trip | null;
   items: ItineraryItem[];
+  places: TripPlace[];
   routeLegs: RouteLeg[];
   /** Agent 聚焦事件：自动切到对应 Day 并定位到那一条 */
   focus: AgentFocus | null;
@@ -32,6 +39,7 @@ export default function TripWorkspace({
   tripId,
   currentTrip,
   items,
+  places,
   routeLegs,
   focus,
   selectedDay,
@@ -82,6 +90,7 @@ export default function TripWorkspace({
             <div className="trip-map-body">
               <MapView
                 items={items}
+                places={places}
                 focus={focus}
                 focusDay={selectedDay}
                 routeLegs={routeLegs}

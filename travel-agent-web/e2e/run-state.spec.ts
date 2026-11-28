@@ -111,17 +111,18 @@ test('部分同步失败 → 模块失败态可重试 → 重试后翻转成完�
     route.fulfill(ok(RECOVERED_EXECUTION)),
   );
 
-  // 真实入口：在聊天面板发一句话 → SSE 返回待确认方案 → 确认弹窗 → 确认提交
-  await page.goto('/assistant');
+  // 真实入口：首页 → 打开全局 AI 抽屉 → 发一句话 → SSE 返回待确认方案 → 确认弹窗 → 确认提交
+  await page.goto('/');
+  await page.getByTestId('assistant-fab').click();
   await expect(page.getByTestId('chat-empty')).toBeVisible({ timeout: 15_000 });
 
-  const input = page.getByRole('textbox').first();
+  const drawer = page.getByRole('dialog').first();
+  const input = drawer.getByRole('textbox').first();
   await input.fill('帮我规划一次杭州两日游');
-  await page.getByRole('button', { name: '发送' }).click();
+  await drawer.getByRole('button', { name: '发送', exact: true }).click();
 
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByTestId('plan-diff-dialog');
   await expect(dialog).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('plan-diff-dialog')).toBeVisible();
 
   await page.getByTestId('plan-diff-confirm').click();
 
@@ -220,10 +221,12 @@ async function sendInAssistant(page: Page, message: string) {
   await page.route('**/api/access-ticket**', (route) =>
     route.fulfill(ok({ ticket: 'e2e-ticket', expiresInSeconds: 300 })),
   );
-  await page.goto('/assistant');
+  await page.goto('/');
+  await page.getByTestId('assistant-fab').click();
   await expect(page.getByTestId('chat-empty')).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('textbox').first().fill(message);
-  await page.getByRole('button', { name: '发送' }).click();
+  const drawer = page.getByRole('dialog').first();
+  await drawer.getByRole('textbox').first().fill(message);
+  await drawer.getByRole('button', { name: '发送', exact: true }).click();
 }
 
 test('过程时间线：预算降级显示成「降级」阶段与原因，状态不是完成', async ({ page }) => {

@@ -144,9 +144,72 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
   font-size: 12.5px;
   color: var(--ink-2);
   padding: 6px var(--sp-2);
+  border-radius: var(--r-sm);
+}
+
+.sb-user:hover,
+.sb-user.active {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.sb-user .sb-user-caret {
+  font-size: 10px;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.sb-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 全局 AI 助手入口：不占一级导航，固定右下角 */
+.assistant-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 900;
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--grad-primary);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.assistant-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.22);
+}
+
+.assistant-fab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .assistant-fab {
+    right: 16px;
+    bottom: calc(16px + var(--safe-bottom));
+  }
 }
 
 /* 用户名独占剩余宽度并省略，避免长昵称把登出/主题按钮挤出侧栏 */

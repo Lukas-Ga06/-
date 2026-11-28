@@ -59,16 +59,12 @@ test('规划器（三步表单）', async ({ page }) => {
   await expect(page).toHaveScreenshot('06-planner.png', { fullPage: true });
 });
 
-test('AI 助手（空会话）', async ({ page }) => {
-  await page.goto('/assistant');
+test('AI 助手（全局抽屉）', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('assistant-fab').click();
+  await expect(page.getByTestId('chat-empty')).toBeVisible({ timeout: 15_000 });
   await settle(page);
   await expect(page).toHaveScreenshot('07-assistant.png', { fullPage: true });
-});
-
-test('旅行回顾列表', async ({ page }) => {
-  await page.goto('/review');
-  await settle(page);
-  await expect(page).toHaveScreenshot('08-reviews.png', { fullPage: true });
 });
 
 test('攻略库', async ({ page }) => {

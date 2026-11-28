@@ -1,4 +1,4 @@
-import type { ItineraryItem, RouteLeg } from '../../types/trip';
+import type { ItineraryItem, RouteLeg, TripPlace } from '../../types/trip';
 import type { ThemeMode } from '../../store/themeStore';
 
 /**
@@ -15,8 +15,13 @@ export interface MapProvider {
    * 'failed' 表示多次尝试均失败（弱网/外网受限），外层可据此提示降级。
    */
   init(container: HTMLDivElement, onBaseMapStatus?: (status: 'ok' | 'failed') => void): void;
-  /** 渲染行程点位与路线；focusDay 为 null 时展示全部天 */
-  render(items: ItineraryItem[], focusDay: number | null, routeLegs?: RouteLeg[]): void;
+  /** 渲染行程点位与路线；focusDay 为 null 时展示全部天；places 是行程地点库的独立标记 */
+  render(
+    items: ItineraryItem[],
+    focusDay: number | null,
+    routeLegs?: RouteLeg[],
+    places?: TripPlace[],
+  ): void;
   flyTo(lat: number, lng: number, zoom?: number): void;
   /**
    * 选中投影：高亮该条行程项的标记并平移过去，`null` 清除高亮。

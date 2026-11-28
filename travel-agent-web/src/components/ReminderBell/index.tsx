@@ -114,7 +114,7 @@ export default function ReminderBell() {
 
   const go = (item: ReminderItem) => {
     setOpen(false);
-    navigate(item.type === 'TRIP' ? `/trip/${item.refId}` : '/travel?tab=schedule');
+    navigate(item.type === 'TRIP' ? `/trip/${item.refId}` : '/travel');
   };
 
   const count = board?.count ?? 0;

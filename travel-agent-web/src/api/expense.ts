@@ -23,6 +23,10 @@ export function addExpense(tripId: number, payload: AddExpensePayload): Promise<
   return request<Expense>({ url: `/trips/${tripId}/expenses`, method: 'post', data: payload });
 }
 
+export function updateExpense(id: number, payload: Partial<AddExpensePayload>): Promise<Expense> {
+  return request<Expense>({ url: `/expenses/${id}`, method: 'put', data: payload });
+}
+
 export function deleteExpense(id: number): Promise<void> {
   return request<void>({ url: `/expenses/${id}`, method: 'delete' });
 }

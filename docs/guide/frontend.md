@@ -106,13 +106,13 @@ Home / Planner / Trip / Footprint / Reviews / Knowledge / Login / Profile / Work
 | 3 | `/planner` | `pages/Planner` | ✅ | 结构化规划表单，走 POST 版 SSE |
 | 4 | `/trip/:id` | `pages/Trip` | ✅ | 行程详情：地图 + 时间轴 + 聊天 + 预算抽屉 + 状态操作 |
 | 5 | `/trip/:id/review` | `pages/TripReview` | ✅ | 单次旅行回顾：完成率/计划与实际/到访/路线/照片/事件 |
-| 6 | `/review` | `pages/Reviews` | ✅ | 旅行回顾列表（按阶段排序） |
-| 7 | `/expenses` | `pages/Expenses` | ✅ | 跨行程支出总览 |
-| 8 | `/memos` | `pages/Memos` | ✅ | 备忘，支持左滑操作 |
-| 9 | `/schedule` | `<Navigate to="/travel?tab=schedule" replace />` | — | 旧链接兼容重定向，无独立页面 |
-| 10 | `/assistant` | `pages/Assistant` | ✅ | 统一对话入口 |
-| 11 | `/travel` | `pages/Travel` | ✅ | 旅行规划主页（Tab：行程/日程/足迹） |
-| 12 | `/footprint` | `<Navigate to="/travel?tab=footprint" replace />` | — | 旧链接兼容重定向，无独立页面 |
+| 6 | `/review` | `<Navigate to="/travel" replace />` | — | 回顾列表页已删除；单次回顾仍在 `/trip/:id/review` |
+| 7 | `/expenses` | `pages/Expenses` | ✅ | 预算账单：行程选择、总预算/分类预算、消费明细 |
+| 8 | `/memos` | `pages/Memos` | ✅ | 备忘，支持左滑操作（入口在头像菜单） |
+| 9 | `/schedule` | `<Navigate to="/travel" replace />` | — | 日程已并入行程详情（「更多 → 全部日程」抽屉） |
+| 10 | `/assistant` | `AssistantEntry`（打开全局抽屉后回首页） | ✅ | 旧链接兜底：`?q=` 自动发送、`?planId=` 找回待确认方案 |
+| 11 | `/travel` | `pages/Travel` | ✅ | 旅行计划列表（无 Tab） |
+| 12 | `/footprint` | `pages/Footprint` | ✅ | 旅行足迹：地图 + 时间线 + 城市照片抽屉 |
 | 13 | `/knowledge` | `pages/Knowledge` | ✅ | 旅行知识库：录入 / 检索 / 版本 / 回滚（导航入口已移除，保存/检索主入口为 AI 助手） |
 | 14 | `/settings/diagnostics` | `pages/Workbench` | ✅ | Agent 运行观察：run / 任务 DAG / 工具调用（路由保留，侧栏不再有入口） |
 | 15 | `/profile` | `pages/Profile` | ✅ | 个人中心、系统状态、退出登录 |
@@ -124,9 +124,8 @@ Home / Planner / Trip / Footprint / Reviews / Knowledge / Login / Profile / Work
 > 新增路由要放在 `*` 之前——react-router v7 按「评分最优」匹配，放后面可能永远命中不到。
 > `/ui-demo` 组件预览页已在 2026-11-23 下线（评审要求收缩与旅行无关的复杂度）；自研基础组件改由单测与页面 e2e 覆盖。
 
-**重定向的意义**：日程与足迹曾是两个独立侧栏入口，现分别并入 `/travel?tab=schedule` 与
-`/travel?tab=footprint`（`pages/Travel/index.tsx` 用 `useSearchParams` 读 `tab`，非法值回落 `trips`）。
-旧书签、微信里发过的链接继续可用。
+**重定向的意义**：足迹提升为独立页面 `/footprint`；日程并入行程详情；回顾列表页删除但单次回顾保留。
+旧书签、微信里发过的链接继续可用（`/travel?tab=footprint` 会在页面内转到 `/footprint`，`?tab=schedule` 回落 `/travel`）。
 
 **守卫与容错链**（`AnimatedRoutes` 的嵌套顺序）：
 
@@ -147,10 +146,10 @@ Home / Planner / Trip / Footprint / Reviews / Knowledge / Login / Profile / Work
 
 ## 4. 页面清单
 
-`src/pages/` 共 **15 个页面目录**；`App.tsx` 有 **19 条 `<Route>`**，其中 **13 条渲染页面组件**
-（`/login` + 12 个受保护页：Home、Planner、Trip、TripReview、Reviews、Expenses、Memos、Assistant、Travel、Knowledge、Workbench、Profile）、
-2 条有效重定向（`/schedule`、`/footprint`）、3 条退役重定向（`/office`、`/learning`、`/health`）与 1 条通配兜底。
-`Schedule` / `Footprint` 仍有目录与组件，但只作为 `Travel` 的 Tab 内容渲染，不再有独立路由。
+`src/pages/` 共 **13 个页面目录**；`App.tsx` 有 **20 条 `<Route>`**，其中 **13 条渲染页面组件**
+（`/login` + 12 个受保护入口：Home、Planner、Trip、TripReview、Expenses、Memos、AssistantEntry、Travel、Footprint、Knowledge、Workbench、Profile）、
+6 条重定向（`/review`、`/schedule`、`/workbench`、`/office`、`/learning`、`/health`）与 1 条通配兜底。
+`Schedule` 仍有目录与组件，只作为行程详情里的日程抽屉渲染，不再有独立路由；`Reviews` 目录已删除。
 
 ### 4.1 Login（`/login`）
 
@@ -160,8 +159,8 @@ API：`loginApi`、`registerApi`。组件：antd `Tabs/Form/Input/Button/Typogra
 ### 4.2 Home（`/`，`AppShell active="home"`）
 
 一屏总览 —— 问候语与日期、今日日程、未完成备忘（可勾选）、支出概览、足迹卡片、最近 Agent 运行。
-顶部输入框把一句话带到 `/assistant?q=…` 自动发送。
-API：`getTripsMap`、`getExpenseOverview`、`getMemos`/`toggleMemo`、`listSchedule`、`getRuns`、`getReminders`。
+顶部输入框与快捷任务打开全局 AI 抽屉并直接发送，不再跳独立助手页。
+API：`getTripsMap`、`getExpenseOverview`、`getMemos`/`toggleMemo`、`listSchedule`、`getReminders`。
 **P0 起不再请求**健康摘要、日报、会议纪要、学习产物。
 组件：`AppShell`、`CityDrawer`、`VoiceButton`、`CountUp`、`Skeleton`；足迹地图用
 `lazy(() => import('../../components/FootprintMap'))` 二次懒加载，统计纯函数来自 `FootprintMap/footprintData.ts`。
@@ -196,6 +195,8 @@ key `travel:planner-draft:v1` 带版本号；空白表单不产生草稿；进�
 ### 4.4 Trip（`/trip/:id`）
 
 行程详情主战场 —— 时间轴主栏 + 地图/AI 侧栏（右侧面板用 `sideView` 切换，地图保持 keep-alive）。
+「更多」菜单提供「全部日程」抽屉与「城市与地点」抽屉：城市可增删排序、地点可搜索/手工添加并作为地图独立标记；
+行程项与照片通过可空 `tripPlaceId` 关联地点。
 顶部按阶段收敛一级动作（行中=记账，行前=预算分析），其余进「更多」菜单。
 
 **行中执行流程（§7.3）**：
@@ -220,8 +221,11 @@ P1 交互：`ItineraryCard` 提供「开始 / 完成 / 跳过 / 重置」状态�
 
 ### 4.5 Expenses（`/expenses`）
 
-跨行程支出总览，按分类/支付方式聚合，进度条对照预算。API：`getExpenseOverview`。
-组件：`CountUp`、`Skeleton`；颜色常量在 `types/expense.ts`（`CATEGORY_COLORS`/`PAYMENT_COLORS`）。
+预算账单：顶部按行程设置总预算与 6 个分类预算（分类和超过总额只提示、不阻断），并展示 80% 接近上限 /
+100% 超支提示；下方是同行程的消费明细（复用 `ExpensePanel`，含新增/修改/删除）与跨行程总览。
+API：`getExpenseOverview`、`listTrips`、`getBudgetExecution`、`updateTripBudget`、`getCategoryBudgets`、
+`putCategoryBudgets`、`getExpensesPage`、`updateExpense`。组件：`CountUp`、`Skeleton`、`ExpensePanel`；
+颜色常量在 `types/expense.ts`（`CATEGORY_COLORS`/`PAYMENT_COLORS`）。首页 `?action=new` 会聚焦到「记一笔」。
 
 > 行程页里的**账单列表**是 `components/ExpensePanel`（按行程分页，默认 20 条 + 底部 `PaginationBar`），
 > 与本节的总览聚合接口不是一回事（见 6.5）。
@@ -233,14 +237,14 @@ P1 交互：`ItineraryCard` 提供「开始 / 完成 / 跳过 / 重置」状态�
 列表分页：默认 20 条，底部「共 N 条 · 第 k 页」+ 上一页 / 下一页（`PaginationBar`，见 6.5）；后端没返回 `pagination` 时降级为「单页、无更多」，两个按钮禁用。
 组件：`SwipeRow`、`Skeleton`、`AppShell`。P1 起备忘可带可空 `tripId`/`itineraryItemId`/`travelDay` 归属旅行（当前 UI 尚未提供关联入口）。
 
-### 4.7 Schedule（`/travel?tab=schedule`）
+### 4.7 Schedule（行程详情内嵌抽屉，无独立路由）
 
 日程增删改查、按时辰与重复规则（`NONE`/…）设置；行内 toggle 同样做并发保护。
 API：`listSchedule`/`addSchedule`/`toggleSchedule`/`deleteSchedule`。组件：`DatePicker`/`TimePicker`/`Select`；
-被 `Travel` 复用，`AppShell` 检测到已在外壳内会直接返回 children。
+由行程详情「更多 → 全部日程」的 `Drawer` 渲染；`AppShell` 检测到已在外壳内会直接返回 children。
 P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 Agent 同步会按 `sourceKey` 幂等写入。
 
-### 4.8 Footprint（`/travel?tab=footprint`）
+### 4.8 Footprint（`/footprint`）
 
 全屏足迹地图 + 行程列表 + 按时间回放；统计由 `footprintData.ts` 在本地算。API：`getTripsMap`。
 **只统计 `visited === true` 的行程**：计划地点、计划日期与「当前行程」都不计入「去过」。
@@ -250,17 +254,19 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 组件：`FootprintMap`（maplibre 球体投影 + 高德栅格底图，运行时探测 `setProjection`，旧版本退回平面 3D；
 底图由 `VITE_FOOTPRINT_BASEMAP` 控制，默认 `amap`，设 `osm` 可退回原 OSM/OpenFreeMap）。
 
-### 4.9 Assistant（`/assistant`）
+### 4.9 Assistant（全局抽屉 + `/assistant` 兜底）
 
-统一对话入口，**URL 参数即状态**：`?q=…` 从首页/城市抽屉带问题跳转（`startedRef` 保证只自动发一次）；
-`?planId=…` 刷新后用 `getPendingPlan` 找回待确认方案；`pendingConfirm` 出现时把 `planId` 写回 URL（`replace: true`）。
-API：`getPendingPlan`，发送走 `useAgentStore.send`。组件：`ChatPanel`、`PlanDiff`。
+AI 助手不再占一级导航，也不再是独立页面：`components/AssistantDrawer` 是全局唯一入口（侧栏底部按钮也留在
+`AppShell`），复用 `ChatPanel` 与同一份 `agentStore` 会话。`uiStore` 只保存 `assistantOpen` / `assistantContext`
+（`tripId`、`city`、`footprintId`），按路由注入，不新建第二套对话状态。
+旧 `/assistant` 路由由 `AssistantEntry` 兜底：`?q=` 打开抽屉并自动发送一次（`startedRef` 防 StrictMode 重发），
+`?planId=` 用 `getPendingPlan` 找回待确认方案，然后 `replace` 回首页。行程页与规划页自己渲染确认弹窗，
+其余页面由抽屉渲染 `PlanDiff`。
 
 ### 4.10 Travel（`/travel`）
 
-三个 Tab —— `trips` 行程列表、`schedule` 日程、`footprint` 足迹；行程卡片支持状态流转
-（进行中/已完成/取消）与删除（`Popconfirm`）。API：`listTrips`/`deleteTrip`/`updateTripStatus`。
-组件：`VoiceButton`、`AppShell`，内嵌 `Schedule`、`Footprint`。
+旅行计划列表（不再有 Tab）；行程卡片支持状态流转（进行中/已完成/取消）与删除（`Popconfirm`）。
+API：`listTrips`/`deleteTrip`/`updateTripStatus`。组件：`VoiceButton`、`AppShell`。
 
 ### 4.11 Knowledge（`/knowledge`）
 
@@ -271,10 +277,9 @@ API：`addKnowledge`、`searchKnowledge`、`listKnowledgeVersions`、`getKnowled
 类型在 `types/knowledge.ts`。组件：antd `Input/InputNumber/Modal/Popconfirm/Tag` + `AppShell`。
 该页只做旅行域 RAG 文档管理，**不提供学习产物生成**。
 
-### 4.12 Reviews（`/review`）
+### 4.12 Reviews（已删除，`/review` → `/travel`）
 
-旅行回顾列表：按阶段（进行中 / 已结束 / 待出发 / 已取消）排序，每行展示行程名、目的地、日期与阶段，
-「查看回顾」进入 `/trip/{id}/review`。API：`listTrips`（复用行程列表，回顾数据按需加载）。组件：`AppShell`、antd `Empty/Spin/Button`。
+回顾列表页按改造方案删除，避免与旅行计划列表重复；单次旅行回顾仍在 `/trip/:id/review`。
 
 ### 4.13 TripReview（`/trip/:id/review`）
 

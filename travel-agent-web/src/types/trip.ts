@@ -137,6 +137,8 @@ export interface ItineraryItem {
   startedAt?: string | null;
   completedAt?: string | null;
   visitedAt?: string | null;
+  /** 关联的地点（V33）；为空表示按坐标/自由文本展示，不指向地点库 */
+  tripPlaceId?: number | null;
 }
 
 export interface AddItemPayload {
@@ -150,6 +152,7 @@ export interface AddItemPayload {
   longitude?: number | null;
   tags?: string[];
   description?: string;
+  tripPlaceId?: number | null;
 }
 
 /**
@@ -215,6 +218,46 @@ export interface TripMapPoint {
   visited?: boolean | null;
   /** 实际到访路线（按到访时间排序） */
   actualRoute?: TripMapRouteStop[] | null;
+}
+
+/** 行程城市（V33）：按 sortOrder 排列，startDay/endDay 是停留区间（1-based，可空） */
+export interface TripCity {
+  id: number;
+  tripId: number;
+  cityName: string;
+  cityCode?: string | null;
+  sortOrder: number;
+  startDay?: number | null;
+  endDay?: number | null;
+  /** manual = 用户维护；migration = 存量 destination 回填 */
+  source?: string | null;
+  createdAt?: string | null;
+}
+
+/** 行程地点（V33）：坐标是 WGS-84；source = manual / amap / ai */
+export interface TripPlace {
+  id: number;
+  tripId: number;
+  tripCityId?: number | null;
+  poiId?: string | null;
+  name: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  source?: string | null;
+  sourceFetchedAt?: string | null;
+  note?: string | null;
+  createdAt?: string | null;
+}
+
+/** 高德地点搜索候选；source 恒为 amap */
+export interface PlaceSuggestion {
+  poiId: string;
+  name: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  source?: string | null;
 }
 
 export function totalCost(items: ItineraryItem[]): number {

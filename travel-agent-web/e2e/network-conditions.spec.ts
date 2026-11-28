@@ -78,8 +78,8 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     // 预热目标路由：P1-G 把 global.css 拆成按页面懒加载的 CSS 分块，只有在线访问过
     // 才会进 HTTP 缓存。本用例验证的是「已加载过的路由离线仍可用」，
     // 「从没打开过的懒加载页」属于下方「已知边界」用例记录的范围。
-    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '我的行程' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: /我的行程/ })).toBeVisible({ timeout: 15_000 });
+    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '旅行计划' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /旅行计划/ })).toBeVisible({ timeout: 15_000 });
     await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '首页' }).click();
     await expect(page.locator('.dash-greeting')).toBeVisible({ timeout: 15_000 });
 
@@ -106,7 +106,7 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     // ---- 离线期间的站内跳转：换成**已经加载过**的路由，不应白屏 ----
     // 注意：这里刻意不跳到从未加载过的懒加载页（那会踩到下方「已知边界」用例记录的问题）。
     // 本项目是桌面 Chromium，导航只有左侧栏，所以点侧栏入口。
-    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '我的行程' }).click();
+    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '旅行计划' }).click();
     await expect(page.getByTestId('offline-banner')).toBeVisible();
     expect((await page.locator('body').innerText()).trim().length).toBeGreaterThan(30);
 
@@ -133,14 +133,14 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     await setCdpOffline(session, true);
     await expect(page.getByTestId('offline-banner')).toBeVisible({ timeout: 10_000 });
 
-    // 「我的行程」走 React.lazy()：离线时这条分块的 CSS/JS 拿不到。
+    // 「旅行计划」走 React.lazy()：离线时这条分块的 CSS/JS 拿不到。
     // 桌面 Chromium 下底栏隐藏，用左侧栏导航（同一条路由、同一个懒加载分块）。
-    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '我的行程' }).click();
+    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '旅行计划' }).click();
     await page.waitForURL(/\/travel$/, { timeout: 10_000 });
 
     // 现状：ErrorBoundary 接住，显示「页面出错了」而不是白屏——降级了，但**没有**给出可用的缓存内容
     const errorPage = page.getByText('页面出错了');
-    const offlineShell = page.getByRole('heading', { name: /我的行程/ });
+    const offlineShell = page.getByRole('heading', { name: /旅行计划/ });
     await Promise.race([
       errorPage.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined),
       offlineShell.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined),
