@@ -1,12 +1,12 @@
 # 备份、恢复与迁移演练（P0-D）
 
-> 状态：**已在真实 MySQL 8.4 完成一次备份→恢复→校验演练（2026-11-23，单机合成数据，见 §7.2）；生产类环境与照片/S3 仍未演练** | 适用版本：MySQL 8.4 / Flyway V1–V24 / Spring Boot 3.5.16 | 最后核对：2026-11-23 | 事实来源：`docker-compose.yml`、`travel-agent-server/src/main/resources/db/`、`application-mysql.yml`、`docs/guide/mysql-migration.md`、`docs/guide/deployment.md` §10、[路线图](../PROJECT_ROADMAP.md) P0-D
+> 状态：**已在真实 MySQL 8.4 完成一次备份→恢复→校验演练（2026-11-23，单机合成数据，见 §7.2）；生产类环境与照片/S3 仍未演练** | 适用版本：MySQL 8.4 / Flyway 演练时点 V1–V24（当前链 V32） / Spring Boot 3.5.16 | 最后核对：2026-11-23；对账：2026-11-27 | 事实来源：`docker-compose.yml`、`travel-agent-server/src/main/resources/db/`、`application-mysql.yml`、`docs/guide/mysql-migration.md`、`docs/guide/deployment.md` §10、[路线图](../PROJECT_ROADMAP.md) P0-D
 
 ## 0. 结论与边界（先看这里）
 
 - 本文给出 MySQL 8.4 逻辑备份、恢复、迁移前快照、迁移后复跑、照片/对象存储备份、校验与 RTO/RPO 记录模板。
 - 可执行脚本：[`scripts/backup-drill.ps1`](../../scripts/backup-drill.ps1)（PowerShell 7 / Windows，参数化；默认只 dump，不执行破坏性操作）。
-- **已有一次真实演练结果（2026-11-23，MySQL 8.4.10 / 48.8 MB 合成数据）**：PASS，21 张关键表行数全等、Flyway 22/22、应用 `validate` 通过；照片/S3、生产类网络与磁盘仍未演练。§7.2 中未填的行不得当作已通过。
+- **已有一次真实演练结果（2026-11-23，MySQL 8.4.10 / 48.8 MB 合成数据）**：PASS，21 张关键表行数全等、Flyway 23/23、应用 `validate` 通过；照片/S3、生产类网络与磁盘仍未演练。§7.2 中未填的行不得当作已通过。
 - 迁移是 **forward-only**：仓库不提供 `down` 脚本，回滚数据库只能靠“恢复备份”或“旧版本代码仍能读新结构”。发布前必须确认这一点（见 §8）。
 - 备份不包括对象存储里的照片原文件；本地照片在 `backend-data` 卷，S3 照片需对象存储自身的备份/版本控制。
 
@@ -81,7 +81,7 @@ gunzip -c "backups/travel_agent-<时间戳>.sql.gz" | \
 
 > `mysqldump` 默认不带 `CREATE DATABASE`（未使用 `--databases`），因此恢复到指定库时不会覆盖库名；这是有意为之。
 
-## 4. Flyway 迁移前快照与最新版本（V24）之后重跑
+## 4. Flyway 迁移前快照与最新版本（演练时点 V24；当前 V32）之后重跑
 
 ### 4.1 迁移前快照（每次发布必做）
 
@@ -95,14 +95,16 @@ gunzip -c "backups/travel_agent-<时间戳>.sql.gz" | \
 
 | 项 | 事实 | 来源 |
 | --- | --- | --- |
-| 迁移文件 | 24 个版本 / 25 个脚本（V13 双方言两份；V8/V12 仅 MySQL；V14 仅 H2） | [数据模型](../guide/data-model.md) §6 / §9 |
-| MySQL 实际应用 | V1–V13 + V15–V24（**没有 V14**，H2 专属） | `application-mysql.yml` 的 `locations` |
+| 迁移文件 | 32 个版本 / 33 个脚本（V1–V32；MySQL 链 31 条、无 V14；V13 双方言两份；V8/V12 仅 MySQL；V14 仅 H2） | [数据模型](../guide/data-model.md) §6 / §9 |
+| MySQL 实际应用 | V1–V13 + V15–V32（**没有 V14**，H2 专属；演练时点为 V15–V24） | `application-mysql.yml` 的 `locations` |
 | 真实 MySQL 8.4 证据 | 仓库内已有 MySQL 8.4 的迁移证据（[MySQL 迁移验证](../guide/mysql-migration.md) §5 记录到 V19；[路线图](../PROJECT_ROADMAP.md) 2026-11-22 记为 V1–V22） | 历史证据，非本次演练 |
 | V23 | 已合入；**2026-11-23 在真实 MySQL 8.4.10 上复跑通过**（当时 22 条迁移、`validate` 通过；加入 V24 后全量 23 条见下一行） | 本地演练证据 |
 | V24 | **2026-11-23 已在真实 MySQL 8.4.10 验证**：`mysql-it` 全量 23 条 success；演练库由 V23 → V24 升级 1 条（35 ms）后，备份/恢复/校验全部通过 | 本地演练证据 |
 | 回滚脚本 | **没有**（forward-only） | 迁移目录内无 `U*.sql` / `undo` |
 
-### 4.3 最新迁移（V24）之后重跑迁移（发布前必做）
+> **2026-11-27 对账 / 2026-11-28 补测**：演练固定在 **V24（23 条，2026-11-23）**；此后链已到 **V32（全仓 32 个版本 / 33 个脚本，MySQL 链 31 条）**。**迁移链已于 2026-11-28 在本机便携 MySQL 8.4.10（`:3307`）上重跑到 V32**（31 条全部 success、`ddl-auto=validate` 通过、`MySqlFlywayMigrationTest` 1/1，耗时 5.622 s），但 **V25–V32 架构上的备份与恢复演练仍未重跑**。本文不把未演练的版本写成已演练；下一次发布前按 §4.3 在 V32 架构上重跑备份/恢复并补读数。
+
+### 4.3 最新迁移之后重跑迁移（发布前必做）
 
 用仓库自带的真实 MySQL 测试重跑一次（测试会创建一次性库，不碰生产库）：
 
@@ -120,7 +122,7 @@ MYSQL_IT_USERNAME=root MYSQL_IT_PASSWORD=<口令> \
 mvn -B -Dtest=MySqlFlywayMigrationTest test
 ```
 
-验收：`Tests run: 1, Failures: 0`、`flyway_schema_history` 全 `success=1`、`ddl-auto=validate` 通过。执行后把日期、版本、输出摘要补进 §7 的演练记录；**未执行前本文不声称 V24 已在 MySQL 8.4 通过**。
+验收：`Tests run: 1, Failures: 0`、`flyway_schema_history` 全 `success=1`、`ddl-auto=validate` 通过。执行后把日期、版本、输出摘要补进 §7 的演练记录；**V24 已于 2026-11-23 实测通过（§7.2）；迁移链已于 2026-11-28 验到 V32，但备份/恢复演练仍停在 V24——未在 V25–V32 架构上重跑前，本文不声称这些版本的备份/恢复已通过**。
 
 ## 5. 照片 / S3 对象备份
 

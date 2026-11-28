@@ -219,13 +219,13 @@ export MCP_AMAP_COOLDOWN_MS=60000
 | --- | --- | --- | --- |
 | `allow-tools` | `maps_direction_driving,maps_direction_walking,maps_direction_transit_integrated,maps_text_search,maps_geo,maps_weather` | 同左 | 只保留「生产真有调用方」或「已验证模型会用」的工具：`maps_direction_driving` 是 `RouteService` 唯一的生产 MCP 调用，`maps_weather` 于 2026-11-22 实测被模型选中；其余 6 个（bicycling / distance / around_search / search_detail / regeocode / ip_location）没有生产调用方，关掉以缩小误调用面。生效后启动日志会打印「不在 allow-tools 白名单内，跳过注册」、`mcpToolCount` 从 12 降到 6——这是预期读数，不是故障 |
 | `max-calls-per-minute` | `30` | `300` | 个人 Key QPS=3（180 次/分钟的硬顶），30 次/分钟 ≈ 0.5 QPS 均值，给同账号 REST 调用留余量；一次「7 段两日游」约 7~14 次算路调用，30 次/分钟约允许 2 个行程/分钟。企业 Key 按 QPS 30 取 5 QPS 均值 |
-| `failure-threshold` | `5` | `5` | 一次并发算路的连续 `10021` 就可能 3 次起（MCP 分支没有 REST 的退避重试，见 §5.2），阈值 3 会在一次规划内就熔断；5 给正常抖动留一次余量 |
+| `failure-threshold` | `5` | `5` | 一次并发算路的连续 `10021` 就可能 3 次起（MCP 与 REST 分支各有一次 220~400ms 退避重试后才能确认失败，见 §5.2；熔断在 `McpGovernor` 内），阈值 3 会在一次规划内就熔断；5 给正常抖动留一次余量 |
 | `cooldown-ms` | `60000` | `60000` | 与 REST 侧 `estimated` 的 60s 短 TTL 同尺度，恢复后两条链路一起回暖 |
 
 三条必须知道的语义边界：
 
 1. **分钟配额是总量阀，不是限速器**：窗口固定 60s，7 段并发仍可能在一秒内打完并撞上 QPS 3 → `10021`
-   （本仓实测：8 并发 3 次、20 并发 9 次命中）。秒级突发靠熔断 + REST 分支的一次退避重试兜底，
+   （本仓实测：8 并发 3 次、20 并发 9 次命中）。秒级突发靠熔断 + MCP/REST 两个分支各一次退避重试兜底，
    **不要**指望调大或调小 `max-calls-per-minute` 解决 10021；
 2. **多实例各算各的**：计数是进程内存状态，N 个实例共用一把 Key 时上游看到的是 N 倍。每实例配额按实例数摊
    （2 实例 `15`、4 实例 `7`），不是继续调大；
@@ -298,6 +298,11 @@ docker compose up -d --force-recreate backend
 | `maps_weather` | `city*` |
 | `maps_ip_location` | `ip*` |
 
+> 示例行：远端 `inputSchema` 带标准 `examples`（取 `examples[0]`）或根级 `default` 时，
+> 研究循环工具清单会在签名后多一行 `示例: {...}`（口径见 §3.2）。高德包 `build/index.js` 目前
+> 两种都没有（`grep -c examples` = 0），所以接入高德后**不会**凭空出现示例行；这行对内置工具
+> 与后续带示例的 MCP server 生效，不能据此判断 MCP 没接上。
+
 ### 3.2 注册进 ToolRegistry 之后
 
 - **注册名** `mcp_<server>_<tool>`，此处即 `mcp_amap_<工具名>`；桥接层对两段分别限长（`MAX_SERVER_NAME = 20`、
@@ -312,6 +317,14 @@ docker compose up -d --force-recreate backend
   **注册进 `ToolRegistry` 的 `mcp_*` 工具就等于进了提示词，不需要额外接线**（内置白名单里的
   `ocr_invoice` 也列在同一份目录里）。一个可调用工具都没有时，提示词退化为
   「本次未接入任何 MCP 外部工具或内置只读工具，不要使用 INVOKE_TOOL」。
+- **参数示例（P0-B）**：研究循环的工具清单在每个工具签名后另起一行 `示例: {...}`
+  （`AgentToolLoop` 统一渲染，`exampleArgs()` 为空则不渲染）。内置工具的示例来自
+  `AgentTool.exampleArgs()`（真实城市/景点名，只放关键参数，序列化 ≤120 字符）；
+  MCP 工具由桥接层从真实 `inputSchema` 提取——先 `examples[0]`（JSON Schema 标准），
+  其次根级 `default`，两者都不是对象就不渲染。两侧共用 `AgentTool.ExampleArgs.line` 一份格式化
+  （键按字典序、超长整条丢弃而不是截断成非法 JSON），示例**不写进 description**：
+  上面的 `（参数: …）` 摘要格式与长度因此完全不变，不会被 80 字截断，也不干扰
+  `AmapMcpAdapter.parseParamHint` 的参数解析。
 - **越界拦截**：`IntentAgent.plausible` 要求 `INVOKE_TOOL` 的工具名已注册、且属于可调用白名单
   （`mcp_*` 或内置白名单 `ocr_invoice`），模型编造工具名会被判为不可信并回落规则路径。
 - **执行路径**：`ToolInvoker.invoke` → `SafetyInterceptor` → `McpAgentTool.execute` → `McpConnection.callTool`
@@ -353,7 +366,7 @@ docker compose up -d --force-recreate backend
 **接线现状（2026-11-22 实测更正）**：`AmapDataService` 的**路线**分支已有生产调用方 ——
 `RouteService.realRoute` → `AmapDataService.driving`（`docs/review/2026-11-22-mcp-live-and-fr03.md` §5.2 的运行栈可证）。
 `textSearch` 分支仍无生产调用方（只有 `AmapDataServiceTest`）。两处注意：
-`direction` 的 MCP 分支**没有** REST 分支那套 10021 退避重试，突发算路会先撞限流并打 ERROR 日志再退回 REST；
+`direction` 的 MCP 分支与 REST 分支**同口径**：各自对 `10021` 做一次 220~400ms 退避重试（MCP 侧 `AmapDataService.executeMcpWithQpsRetry`，`:241-257`；REST 侧 `restDirection`，`:275` 方法内 `:301-309` 的退避块），重试仍失败才退回 REST/降级，日志为 WARN 而非 ERROR；`McpGovernor` 另按 server 做连续失败熔断（`:158-163` 拒绝、`:193-196` 打开）；
 `textSearch` 传给 MCP 的 `types` 参数会被上游丢弃（见 §5.2「上游参数缺陷」）。
 `AmapMcpAdapter` 仍属「本批留下的接缝」，不是已生效能力。
 
@@ -460,9 +473,10 @@ MCP 服务器 [amap] 接入失败，已跳过: timeout initialize
     `isError=false`：不是错误也不是结果，消费方必须判空（否则会把 `[]` 当城市名）。
   - 形状差异：`maps_regeocode` 的字段名是 `provice`（上游拼写错误），直辖市 `city` 返回 `[]`；
     `photos`/`cost`/`street` 等常为 `[]` 而非 null。
-- **MCP 路线分支缺 10021 限流重试（2026-11-22 实测）**：7 段路线里 MCP 分支连续撞
+- ~~MCP 路线分支缺 10021 限流重试（2026-11-22 实测）~~ → **2026-11-23 已修（cfa019a）**：7 段路线里 MCP 分支曾连续撞
   `CUQPS_HAS_EXCEEDED_THE_LIMIT` → 打 ERROR 日志 → 退回 REST（REST 分支自带一次退避重试所以最终都成功，
-  `routeProvider=amap`、`amapVerified=true`）。突发算路会先烧一遍失败配额，日志里的 ERROR 还会误导排障。
+  `routeProvider=amap`、`amapVerified=true`）。现在 MCP 分支与 REST 分支同口径，各做一次 220~400ms 退避重试
+  （`AmapDataService.executeMcpWithQpsRetry`，`:241-257`），重试仍限流才退回并打 WARN；本条保留为历史记录。
 - **`/api/system/status` 不暴露 MCP 状态**：状态页能自报 `llmVerified`/`routeProvider`/`amapVerified`，
   但没有「MCP 接入了几个工具」，运维只能翻启动日志。
 - 真实行程里的 POI 采纳：见 3.4，MCP 尚未接进规划候选清单；行程条目坐标仍来自城市目录（WGS-84），

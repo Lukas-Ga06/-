@@ -111,7 +111,7 @@ curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/actuator/metric
 | `llm.calls` | `llm_calls_total` | counter | `result=ok\|failed\|skipped\|quota` | LLM 调用结果；`skipped`=未配置 Key，`quota`=超每日配额 | `DelegatingLlmClient` / `OpenAiCompatibleLlmClient` |
 | `llm.latency` | `llm_latency_seconds_*` | timer | 无 | 单次真实 LLM 调用耗时（含失败与超时） | `OpenAiCompatibleLlmClient#doChat` |
 | `structured.planning` | `structured_planning_total` | counter | `path`、`result` | 结构化规划的路径与结果（规则/结构化、成功/降级） | `StructuredPlanner` |
-| `agent.tool.loop` | `agent_tool_loop_total` | counter | `result=completed\|budget_exhausted\|llm_unavailable\|error` | 自主工具循环的结束原因 | `AgentToolLoop#count` |
+| `agent.tool.loop` | `agent_tool_loop_total` | counter | `result=completed\|completed_partial\|budget_exhausted\|spend_exhausted\|time_budget_exhausted\|llm_unavailable\|cancelled` | 自主工具循环的结束原因（取值域于 2026-11-27 按 `AgentToolLoop#count` 的调用点核对） | `AgentToolLoop#count` |
 | `sse.disconnects` | `sse_disconnects_total` | counter | `reason=complete\|timeout\|error\|cancelled` | SSE 断连：`complete`=引擎收尾前连接结束（用户切页/断网）、`timeout`、`error`、`cancelled`=引擎在阶段边界发现已取消 | `AgentController.StreamLifecycle`、`AgentEngine#handle` |
 | `ratelimit.failopen` | `ratelimit_failopen_total` | counter | 无 | Redis 限流不可用而放行的次数（每次放行都 WARN 留痕） | `RedisRateCounter#failOpen` |
 | `external.degraded` | `external_degraded_total` | counter | `provider`、`reason` | **外部依赖降级**（T3 韧性任务实现，本迭代只消费） | T3 韧性任务（本迭代只消费） |

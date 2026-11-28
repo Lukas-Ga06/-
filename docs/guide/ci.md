@@ -160,12 +160,12 @@ oasdiff breaking /tmp/openapi-base.json docs/api/openapi.json --fail-on ERR
 | dependency-review | PR | `fail-on-severity: high`，只评新增依赖；**2026-11-25 起无 `continue-on-error`，为硬门禁** | 升级到修复版本，或说明为何必须引入并申请豁免 |
 | `npm audit --audit-level=moderate` | push/PR | moderate + high + critical（**2026-11-27 起从 high 收紧**） | 升级/low-risk fix；无修复版本时用 `overrides` 顶到已修复的传递版本（须证明构建产物不变），或走 §6 临时豁免 |
 | Trivy（Maven 依赖） | push/PR | CRITICAL,HIGH，`ignore-unfixed` | 升级依赖；确实无修复版本则记录风险与到期时间 |
-| CodeQL | push/PR/每周 | security-and-quality | 公开仓库已上传 SARIF；67 条告警分诊中，误报加抑制注释并说明 |
+| CodeQL | push/PR/每周 | security-and-quality | 公开仓库已上传 SARIF；首批 67 条已分诊（23 修 / 6 驳回 / 38 保留，2026-11-25），复核 39 open（33 note + 6 warning，无 high/medium/error）；误报加抑制注释并说明 |
 | gitleaks | push/PR（`secret-scan` job） | 全历史 `--log-opts=--all`，固定 8.30.1 + SHA-256，命中即失败 | 真实密钥泄露：立即轮换 → 清理历史 → 复盘 |
 
 > CodeQL 的 SARIF 上传依赖 GitHub Advanced Security。仓库自 2026-11-24 改为 **Public** 后，
 > code scanning 与上传均免费可用：仓库变量 `CODEQL_UPLOAD` 已设为 `true`，`codeql.yml` 的
-> `upload` 条件成立，main 上的分析结果已入库（67 条 open 告警待分诊）。
+> `upload` 条件成立，main 上的分析结果已入库（首批 67 条已分诊，2026-11-25 复核 **39 open**：33 note + 6 warning，无 high/medium/error；见 [CodeQL 分诊](../review/2026-11-25-codeql-triage.md)）。
 > 历史背景：私有 Free 仓库时上传会报 `Code scanning is not enabled for this repository`，
 > 当时靠 `upload: ${{ vars.CODEQL_UPLOAD == 'true' }}` 保持 workflow 绿但不上传。
 

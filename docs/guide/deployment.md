@@ -822,7 +822,7 @@ server {
 | `docker compose logs web` | nginx access/error log（容器 stdout）；access log 使用 `without_args` 不记查询串（`log_format` 已修正为 `http` 上下文；仍缺 `nginx -t` / 真实容器验证） |
 | 日志轮转 | `backend` / `web` 已配置 `json-file` `max-size: 10m` / `max-file: 3`；`mysql` / `redis` 未单独配置（日志量小） |
 | 响应头 `X-Trace-Id` | 每个请求的链路 ID；上游传了合法值（`[A-Za-z0-9_-]{6,64}`）就沿用 |
-| 启动配置体检 | `SecurityStartupGuard` 在 `mysql` / `prod` profile 下对 H2 控制台、demo 账号、`cookie-secure=false` 打 `[SECURITY]` WARN（只告警，不阻止启动；上线按硬失败处理） |
+| 启动配置体检 | `SecurityStartupGuard` 在 `mysql` / `prod` profile 下检查 H2 控制台、demo 账号、`cookie-secure=false`。默认（`SECURITY_FAIL_ON_INSECURE=false`）逐条打 `[SECURITY]` WARN 并继续启动；生产模板 `SECURITY_FAIL_ON_INSECURE=true` 时逐条打 ERROR 后**硬失败**，体检通过则打一条 `[SECURITY] 生产配置体检通过` INFO。口径见[生产配置](../operations/production-config.md) §4.2 |
 
 **用 traceId 捞日志**（排查用户报障的标准动作）：
 

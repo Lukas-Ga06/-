@@ -2,6 +2,35 @@
 
 按主题记录行为变化。**第四节是最需要注意的**：其中几项改变了原有的使用习惯。
 
+## 运行态可观测性、生产配置收口与工具示例（2026-11-28）
+
+- **`/api/system/status` 现在回答「最近一次真实验证发生在什么时候」**：LLM、高德路线、天气各新增
+  `*LastVerifiedAt` / `*LastFailureAt`，每个 MCP server 增加 `lastVerifiedAt` / `lastFailureAt`
+  （ISO-8601 带偏移、截到秒、从未发生为 `null`，不拿 0 或当前时间伪装）。个人中心「运行能力」卡展示对应时间。
+  时间戳只做加法：既有字段名与含义一个未改。
+- **生产 profile 默认值改为安全值**：`application-mysql.yml` 现在 `DEMO_ACCOUNT=false`、`COOKIE_SECURE=true`
+  （仍可被环境变量覆盖）；`application.yml` 的开发默认值不动，本地 H2 演示账号不受影响。
+- **新增严格模式 `SECURITY_FAIL_ON_INSECURE`**：默认 `false`（保留逐条 `[SECURITY]` WARN）；生产模板置 `true` 时，
+  demo 账号 / 非 Secure Cookie / H2 控制台任一不安全配置会**逐条 ERROR 后启动失败**，并一次列出全部违规项与应设的
+  环境变量；体检通过则打一条「生产配置体检通过」INFO。LLM / 高德 / MCP / S3 缺 Key 属于**有意的能力降级**，
+  不阻断启动，由状态接口如实自报。
+- **容器透传补齐**：`docker-compose.yml` 增加 `SECURITY_FAIL_ON_INSECURE` 与 4 个高德 MCP 治理变量
+  （白名单 / 每分钟配额 / 熔断阈值 / 冷却），默认值与 `application.yml` 一致；`AMAP_MAPS_API_KEY` 原已透传。
+- **内置工具参数示例进提示词**：研究循环在每个工具签名后追加一行 `示例: {...}`（10 个内置工具，单条 ≤120 字符，
+  整体 +336 字符），模型可照抄键名；MCP 工具从上游 `inputSchema.examples[0]` / 根级 `default` 提取，
+  与内置共用同一个渲染器。`search_attraction` 等工具的参数描述补了类型、单位、可选值。
+- **验收用例去竞态**：`ReleaseAcceptanceTest` 的 Outbox 崩溃恢复用例不再断言「一次 `dispatchDue()` 必须领满 3 行」
+  （后台调度会合法抢行），改为「入队与推到未来同事务提交固定现场 + 有界等待三行全部 DONE」，
+  并把断言加强为 `attempts=0`、三天日程各一条、重复投递不重建台账。
+- **真实 MySQL 补测**：本机便携 MySQL 8.4.10 上重跑全链 V1–V32（31 条 success、`ddl-auto=validate` 通过、5.622 s）。
+  V25–V32 架构上的**备份/恢复演练仍未重跑**，口径见[备份恢复](operations/backup-restore.md)。
+- **文档口径同步**：路线图、上线清单、CodeQL 分诊、MySQL 迁移、告警路由、Docker 可用性等旧读数更新到
+  2026-11-27/28 实况；`docs/review/**` 的历史快照不改写。
+
+门禁读数：`mvn -B clean verify` **816 tests / 0 failures / 7 skipped**（JaCoCo 达标、Checkstyle 0、SpotBugs 0）；
+前端 typecheck / lint(`--max-warnings 0`) / format / **715 tests** / core coverage / build budget / API 契约全绿；
+`e2e:isolated` **20/20**；`test:visual` **10/10**。
+
 ## 依赖安全：moderate 存量归零，npm audit 收紧到 moderate（2026-11-27）
 
 - **前端依赖漏洞清零**：`npm audit` 从 **7 moderate** 降到 **0**。两处根因分开处理——

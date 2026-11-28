@@ -1,6 +1,6 @@
 # GitHub 仓库安全设置清单（人工操作）
 
-> 状态：**已完成（2026-11-25）**：仓库已改为 **Public**；Dependency graph、Code scanning（advanced workflow，SARIF 已入库，67 条告警待分诊）、Secret scanning + Push protection（**推送拦截已实测**）、`main` 分支保护（**10** 个必需检查，含 gitleaks + 必须 PR + 禁 force push/删除）、Private vulnerability reporting + `SECURITY.md`、CI gitleaks 与 dependency-review 硬门禁全部落地；`scripts/github-security-settings.mjs` 复核 4/4 | 最后核对：2026-11-25 | 事实来源：`scripts/github-security-settings.mjs`、`.github/workflows/ci.yml`、`.github/workflows/codeql.yml`、`docs/guide/ci.md`、GitHub REST API 实测
+> 状态：**已完成（2026-11-25）**：仓库已改为 **Public**；Dependency graph、Code scanning（advanced workflow，SARIF 已入库；67 条初筛告警已分诊：23 修 / 6 驳回 / 38 保留，2026-11-25 复核快照 39 open，均为 note/warning）、Secret scanning + Push protection（**推送拦截已实测**）、`main` 分支保护（**10** 个必需检查，含 gitleaks + 必须 PR + 禁 force push/删除）、Private vulnerability reporting + `SECURITY.md`、CI gitleaks 与 dependency-review 硬门禁全部落地；`scripts/github-security-settings.mjs` 复核 4/4 | 最后核对：2026-11-25（CodeQL 快照 2026-11-25） | 事实来源：`scripts/github-security-settings.mjs`、`.github/workflows/ci.yml`、`.github/workflows/codeql.yml`、`docs/guide/ci.md`、`docs/review/2026-11-25-codeql-triage.md`、`.evidence/codeql-open-after.json`、GitHub REST API 实测
 
 本文是 GitHub 后台的可勾选清单，供仓库管理员按步骤开启依赖图、Dependabot、Code scanning、Secret scanning 与分支保护，并判断何时可以把 `dependency-review` 的 `continue-on-error` 去掉。
 
@@ -23,7 +23,7 @@
 | Dependency graph | **已开启**（SBOM 可读；`PATCH security_and_analysis` 幂等成功） | `GET /repos/Lukas-Ga06/-/dependency-graph/sbom` → 200（2026-11-24） |
 | Dependabot alerts | **已开启** | `GET /repos/Lukas-Ga06/-/vulnerability-alerts` → 204（2026-11-24） |
 | Dependabot security updates | **已开启且未暂停** | `GET /repos/Lukas-Ga06/-/automated-security-fixes` → `{"enabled": true, "paused": false}`（2026-11-24） |
-| Code scanning | **已开启**（advanced workflow + SARIF 入库；仓库变量 `CODEQL_UPLOAD=true`）；已产生 **67 条 open 告警**（high 16 / medium 10 / note 33 / warning 7 / error 1） | 复跑 `run 45396658700`（attempt 2）成功；`GET /code-scanning/analyses` 显示 2026-11-24 入库 `java-kotlin` 64 条、`javascript-typescript` 3 条结果，`error` 为空；`GET /code-scanning/alerts?state=open` → 67 |
+| Code scanning | **已开启**（advanced workflow + SARIF 入库；仓库变量 `CODEQL_UPLOAD=true`）；首批 **67 条 open 告警**已于 2026-11-25 分诊（23 修 / 6 驳回 / 38 保留）；**2026-11-25 复核快照 39 条 open**（33 note + 6 warning，无 high/medium/error） | 分诊记录 [2026-11-25-codeql-triage.md](../review/2026-11-25-codeql-triage.md)；复核快照 `.evidence/codeql-open-after.json`（2026-11-25，39 条；比预期 38 条多 1 条分析后新入库的 warning #70）；初筛 `GET /code-scanning/alerts?state=open` → 67（2026-11-24，high 16 / medium 10 / note 33 / warning 7 / error 1） |
 | Secret scanning / Push protection | ✅ 已开启，且 **推送拦截已实测生效**（2026-11-25：Slack/Stripe 格式被 `GH013` 拒绝；伪造 `ghp_` 未被拦的原因见 §2.6.1） | `secret_scanning.status=enabled`、`secret_scanning_push_protection.status=enabled`；复测记录见 §2.6.1 |
 | 分支保护 / Ruleset | **已写入**（classic 分支保护；`main`，9 个必需检查，`strict`，`enforce_admins`，禁 force push 与删除） | `PUT /repos/Lukas-Ga06/-/branches/main/protection` → 200，`GET` 复核一致（2026-11-24） |
 | Private vulnerability reporting | ✅ 已开启，并由根目录 `SECURITY.md` 指向该渠道 | `GET /private-vulnerability-reporting` → `{"enabled":true}`（2026-11-25） |
@@ -58,7 +58,7 @@
 - [x] 确认 `codeql.yml` 已在默认分支 `main` 上成功跑过一次：2026-11-24 的 `main` push 运行成功（`Analyze (java-kotlin)`、`Analyze (javascript-typescript)` 均为 success）。
 - [x] Settings → Code security → **Code scanning**：仓库改 Public 后已可用；`default-setup` 为 `not-configured`（**有意保持高级方案**，不点 “Set up default setup”）。
 - [x] 验证：复跑 `main` 上最近一次 CodeQL 运行（`run 45396658700` attempt 2，两个 Analyze job 均 success）；`GET /code-scanning/analyses` 显示 2026-11-24 入库 `java-kotlin` 64 条、`javascript-typescript` 3 条结果且 `error` 为空；`GET /code-scanning/alerts?state=open` → **67 条**（high 16 / medium 10 / note 33 / warning 7 / error 1）。
-- [ ] 告警分诊：67 条是**存量代码**的第一批结果（`java/polynomial-redos` 11 条、`java/log-injection` 7 条、`java/index-out-of-bounds` 1 条 error 等），需要单独批次分诊；CodeQL 的 check 只在分析失败时红，**告警本身不会挡住合并**。
+- [x] 告警分诊（**2026-11-25 完成**）：67 条**存量代码**的首批结果已按[分诊记录](../review/2026-11-25-codeql-triage.md)处置——23 条修复（PR #29）、6 条驳回、38 条保留；重跑后复核快照 `.evidence/codeql-open-after.json` 为 **39 条 open**（33 note + 6 warning，无 high/medium/error）。CodeQL 的 check 只在分析失败时红，**告警本身不会挡住合并**。
 - [x] 上传开关：仓库变量 `CODEQL_UPLOAD` 已设为 `true`（`POST /actions/variables` → 201），`codeql.yml` 的 `upload` 条件因此成立。
 - [x] 在分支保护里把 CodeQL 检查设为必需（见 §3）：`Analyze (java-kotlin)` 与 `Analyze (javascript-typescript)` 已写入必需检查。
 
@@ -178,7 +178,7 @@
 | Dependency graph | Settings → Code security | ✅ Enabled | 2026-11-24 | `GET /repos/Lukas-Ga06/-/dependency-graph/sbom` → 200（SPDX 清单） |
 | Dependabot alerts | 同上 | ✅ Enabled（已有 3 条 medium 告警） | 2026-11-24 | `GET /vulnerability-alerts` → 204；`GET /dependabot/alerts?state=open` → 3 |
 | Dependabot security updates | 同上 | ✅ Enabled（未暂停） | 2026-11-24 | `GET /automated-security-fixes` → `{"enabled":true,"paused":false}` |
-| Code scanning（advanced） | 同上 + Actions | ✅ Enabled，SARIF 已入库，67 条 open 告警 | 2026-11-24 | `GET /code-scanning/analyses` → 2026-11-24 两条分析（java 64 / js 3，`error` 空）；`GET /code-scanning/alerts?state=open` → 67 |
+| Code scanning（advanced） | 同上 + Actions | ✅ Enabled，SARIF 已入库；首批 67 条已分诊（23 修 / 6 驳回 / 38 保留），**2026-11-25 复核 39 open**（33 note + 6 warning，无 high/medium/error） | 2026-11-24（快照 2026-11-25） | `GET /code-scanning/analyses` → 2026-11-24 两条分析（java 64 / js 3，`error` 空）；分诊见 [2026-11-25-codeql-triage.md](../review/2026-11-25-codeql-triage.md)；`GET /code-scanning/alerts?state=open` → 67（2026-11-24）；复核快照 `.evidence/codeql-open-after.json` → 39（2026-11-25） |
 | Secret scanning | 同上 | ✅ 开关 Enabled；推送拦截已验证（§2.6.1） | 2026-11-25 | `secret_scanning.status=enabled`；拦截实测见 §2.6.1 |
 | Push protection | 同上 | ✅ **拦截已验证**（`GH013` 拒绝 Slack/Stripe 格式） | 2026-11-25 | `secret_scanning_push_protection.status=enabled`；探测推送被拒，分支未落远端 |
 | 分支保护 | Settings → Branches | ✅ 已写入（strict + **10** 个必需检查 + 禁 force push/删除 + 对管理员生效） | 2026-11-25 | `PUT /branches/main/protection` → 200；`GET` 复核一致 |
@@ -193,11 +193,11 @@
 | --- | --- |
 | 仓库可见性 | **已改为 Public**（2026-11-24；改前 gitleaks 全历史扫描，命中项均为测试值/占位） |
 | Dependency graph / Dependabot alerts / security updates | **已完成并核对**（2026-11-24） |
-| Code scanning | **已开启**：高级 workflow + SARIF 入库；已有 **67 条 open 告警**待分诊 |
+| Code scanning | **已开启**：高级 workflow + SARIF 入库；首批 67 条已分诊（23 修 / 6 驳回 / 38 保留）；**2026-11-25 复核快照 39 open**（33 note + 6 warning，无 high/medium/error） |
 | Secret scanning / Push protection | 开关**已开启**且**推送拦截已验证**（2026-11-25，§2.6.1）；平台告警仍为 0 条（拦截发生在入库前，属预期） |
 | 分支保护（main） | **已写入并复核**：strict + **10** 个必需检查（含 gitleaks）+ 禁 force push/删除 + 对管理员生效 |
 | 改用 CodeQL Default setup | **未执行且不建议**：与高级 workflow 互斥，需先删 `codeql.yml`，且默认套件弱于现在的 `security-and-quality` |
-| 67 条 CodeQL 告警的分诊 | **进行中**：分诊记录与修复单列批次（`docs/review/2026-11-25-codeql-triage.md`）；CodeQL check 不会因告警变红，要"有告警就不许合并"需另配 |
+| 67 条 CodeQL 告警的分诊 | **已完成（2026-11-25）**：23 条修复（PR #29）/ 6 条驳回 / 38 条保留（[分诊记录](../review/2026-11-25-codeql-triage.md)）；复核快照 `.evidence/codeql-open-after.json` 为 **39 条 open**（33 note + 6 warning，无 high/medium/error）。CodeQL check 不会因告警变红，要"有告警就不许合并"仍需另配 |
 | 删除 `dependency-review` 的 `continue-on-error` | **已完成（2026-11-25，#24）**：步骤实跑 + #27 负向验证后关闭 |
 | 在 CI 增加 gitleaks 步骤 | **已完成（2026-11-25，#25）**：`secret-scan` job，8.30.1 + SHA-256，7 条历史命中精确放行（§2.6.2） |
 | `e2e-device` 转硬门禁 | **未执行**（观察期） |

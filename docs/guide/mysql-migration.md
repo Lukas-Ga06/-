@@ -1,6 +1,6 @@
 # 真实 MySQL Flyway 迁移验证
 
-> 状态：当前事实 | 适用版本：`travel-agent-server` 0.1.0 / Spring Boot 3.5.16 / Flyway 11.7.2 / MySQL 8.4.10 | 最后验证：2026-11-19 | 事实来源：`travel-agent-server/src/test/java/com/travel/agent/migration/MySqlFlywayMigrationTest.java`、`scripts/mysql-it.ps1`、本机 3307 实例实测输出
+> 状态：当前事实 | 适用版本：`travel-agent-server` 0.1.0 / Spring Boot 3.5.16 / Flyway 11.7.2 / MySQL 8.4.10 | 最近一次真实验证：**2026-11-28（V1–V32，31 条全部 success；本机便携 8.4.10 `:3307`，`MySqlFlywayMigrationTest` 1/1，Hibernate `validate` 通过，迁移耗时 5.622 s）**；上一次 2026-11-24 的 Docker `mysql:8.4` 冷启动验到 V24 | 迁移链对账：2026-11-27（V1–V32，31 条） | 事实来源：`travel-agent-server/src/test/java/com/travel/agent/migration/MySqlFlywayMigrationTest.java`、`scripts/mysql-it.ps1`、本机 3307 实例实测输出
 
 本文说明如何用**真实 MySQL** 验证「Flyway 从空库全量迁移到最新版本，并且 Hibernate `ddl-auto=validate` 校验 21 个实体全部通过」。这是默认测试 profile（H2 + `create-drop` + Flyway 关闭）覆盖不到的部分：H2 上永远不会执行 `db/migration-mysql` 里的 `information_schema` 探测、`PREPARE` 动态语句、STORED 生成列与 MySQL 方言 DDL。
 
@@ -41,7 +41,7 @@ MYSQL_IT=true mvn -B -Dtest=MySqlFlywayMigrationTest test
 | 关键列 | V13 补的 `trip.version` / `trip_photo` 列；V16 `pending_plan.content_hash`；V17 `trip.party_size`；V18 `agent_task.depends_on/attempt/replaces_task_id`；V19 `itinerary_item.status`、`trip_event.*`、`schedule_item/memo` 的旅行关联列 | `表.列` |
 | 关键索引 | V13 补齐的 8 个索引、V8/V11 唯一键、V9 复合索引、V15/V16/V19 新表索引 | `索引名（表）` |
 | 实体校验 | 上下文启动时 `ddl-auto=validate` 逐列校验；并断言 Hibernate 元模型恰好 21 个实体 | Hibernate 的 `Schema-validation` 原文 |
-| 证据输出 | schema、MySQL 版本、Flyway 版本、23 条迁移耗时、表数、实体数、证据库名 | 控制台 `[mysql-it]` 行 |
+| 证据输出 | schema、MySQL 版本、Flyway 版本、31 条迁移耗时、表数、实体数、证据库名 | 控制台 `[mysql-it]` 行 |
 
 ### 1.2 不验证（避免误读）
 
@@ -173,21 +173,23 @@ CI 会起 `mysql:8.4` service container。建议的 job（**本次任务不改 `
 
 ## 4. 断言清单（跑完看什么）
 
-### 4.1 为什么是 23 条迁移，不是 24 条
+### 4.1 为什么是 31 条迁移，不是 32 条
 
 `mysql` profile 只加载 `db/migration` + `db/migration-mysql`：
 
 | 目录 | 版本 |
 | --- | --- |
-| `db/migration` | V1–V7、V9–V11、V15–V24（20 个） |
+| `db/migration` | V1–V7、V9–V11、V15–V32（28 个） |
 | `db/migration-mysql` | V8、V12、V13（3 个） |
-| **MySQL 合计** | **23 条**（V1–V13 + V15–V24） |
+| **MySQL 合计** | **31 条**（V1–V13 + V15–V32） |
 
-`V14__llm_quota_unique_h2.sql` 在 `db/migration-h2/`，是 H2 专属（MySQL 侧同一约束由 V8 负责），因此 MySQL 迁移链**没有 V14**。测试从 classpath 动态枚举版本集合，并显式断言「不包含 V14」；新增 V25 会被自动纳入版本集合，但 `DOCUMENTED_MYSQL_VERSIONS`（链尾清单）与本文仍需同步更新。
+`V14__llm_quota_unique_h2.sql` 在 `db/migration-h2/`，是 H2 专属（MySQL 侧同一约束由 V8 负责），因此 MySQL 迁移链**没有 V14**。测试从 classpath 动态枚举版本集合，并显式断言「不包含 V14」；新增 V33 会被自动纳入版本集合，但 `DOCUMENTED_MYSQL_VERSIONS`（链尾清单）与本文仍需同步更新。
+
+> **2026-11-27 对账**：链上现有 31 条（最高 V32），但本机最近一次真实 MySQL 8.4 全量迁移验证停在 **2026-11-24 的 V24（23 条）**。V25–V32 尚未在本机重跑；远端 CI `mysql-migration` job 若已跑，以该次运行输出为准（本机未取数），本文不把未取数的结果写成已通过。
 
 ### 4.2 `flyway_schema_history` 断言
 
-- 行数 = classpath 上 MySQL 迁移脚本数（当前 23）；
+- 行数 = classpath 上 MySQL 迁移脚本数（当前 31）；
 - 每行 `success=1`，`success=0` 计数为 0；
 - 已应用版本集合与 classpath 版本集合**完全相等**（多一条少一条都失败）。
 
@@ -200,6 +202,8 @@ CI 会起 `mysql:8.4` service container。建议的 job（**本次任务不改 `
 ---
 
 ## 5. 实测证据（2026-11-19，本机 MySQL 8.4.10）
+
+> 历史证据：本节是 2026-11-19 的实测（当时链到 V19、18 条），不是当前读数。当前链已到 V32，最近一次本机真实 MySQL 验证见 §4.1 的 2026-11-24 V24。
 
 命令：
 

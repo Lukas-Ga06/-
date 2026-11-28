@@ -51,7 +51,7 @@
 | 1 | 成果未落地 | ✅ **已完成（2026-11-24）**：PR [#17](https://github.com/Lukas-Ga06/-/pull/17) 已合入 `main`（`7eadbd1`）并打 tag `v0.1.1`；PR 的 11 项 check-runs 全绿，main push CI（[run 45379874333](https://github.com/Lukas-Ga06/-/actions/runs/45379874333)）通过 | — | ✅ | — |
 | 2 | 真实 MySQL 8.4 | **已完成（2026-11-23）**：全量 23 条迁移 + 备份恢复演练实测（48.8 MB 恢复 5.06 s）；RTO/RPO 目标值仍待业务确认 | — | ✅ | — |
 | 3 | 容器冷启动 | **已完成（2026-11-24 补充）**：全栈起停 + 限流按真实源 IP 分桶；S3 用本地协议桩验通上传/读回/删除（真实端点与凭证未验）；H2 控制台口径已按实测改为「API 401 / 经 nginx 为 SPA 首页」，不再要求 404；infra compose 的 `mysql:8.4` 新卷冷启动 + 23 条 Flyway 迁移已实测（[快照](../review/2026-11-24-infra-mysql84-cold-start.md)） | 真实 S3 端点验收 | 我 | ✅（真实 S3 待凭证） |
-| 4 | GitHub 安全开关 | ✅ **已完成（2026-11-25）**：仓库 Public；Dependency graph、Code scanning（67 条告警待分诊）、Secret scanning + Push protection（**拦截已实测**）、`main` 分支保护（10 个必需检查）、PVR + `SECURITY.md`、CI gitleaks、dependency-review 硬门禁全部落地，`scripts/github-security-settings.mjs` 复核 4/4 | 剩余：67 条告警分诊 | 你 | 完成 |
+| 4 | GitHub 安全开关 | ✅ **已完成（2026-11-25）**：仓库 Public；Dependency graph、Code scanning（67 条已分诊：23 修 / 6 驳回 / 38 保留，复核 39 open）、Secret scanning + Push protection（**拦截已实测**）、`main` 分支保护（10 个必需检查）、PVR + `SECURITY.md`、CI gitleaks、dependency-review 硬门禁全部落地，`scripts/github-security-settings.mjs` 复核 4/4 | 剩余：39 条质量类保留（不阻断合并） | 你 | 完成 |
 | 5 | 真实 LLM 压测 | **已完成并修正（2026-11-24）**：20 连重跑 15 planned + 5 asked_back + **0 failed**、零 429、中位 30.9 s、花费 ¥0.64；旧版 run-18 假绿已修 | MCP 已单独验（[2026-11-25 复核](../review/2026-11-25-external-blockers-closeout.md) §1）；仍缺生产 Key 容器内复验 | 我 | ✅ |
 | 6 | 高德真实边界 | **REST 与 MCP 均已实测**：REST 20 并发复现 9 次 `10021`、跨城同名 POI 与 polyline 正常；MCP 12 工具逐项 + 真模型调用（2026-11-22），2026-11-25 复跑 2/2（19.54 s） | 生产 Web 服务 Key 进容器验 MCP 12 工具 + MCP 侧 `10021` 时序 | 我 | 0.25d |
 | 7 | ~~**Android 真机**（原 iPhone）~~ | **已降级为可选（2026-11-27）**：移动端布局与模拟套件已移除，v1 只承诺桌面布局 | 仅在决定「手机浏览器也要可用」时执行：先恢复移动端布局，再按 §5.1 跑两台真机 | 你 | 0（可选批次 0.5d） |
@@ -61,7 +61,7 @@
 | 11 | JWT 注销复用 | **已完成（V24）**：JWT 带 `uid` + `token_version`，注销先版本 +1 再删用户 | 上线后旧 token 整体失效一次，需在发布记录/公告写明；无需禁用近期注销名 | 我 | ✅ |
 | 12 | 回滚与告警 | **告警链路已验（2026-11-25 晚）**：`TravelAgentServerDown`（后端掉线 3 分钟）、`TravelExternalProviderDegraded{provider="amap"}`（`for: 15m`）与 `TravelExternalDegradedHigh`（`for: 10m`）均真实 firing 并恢复；[alertmanager.yml](alertmanager.yml) 落地 severity 路由 + 抑制，`scripts/alert-routing-drill.ps1` 判定 critical/warning/info/兜底四路送达、抑制、resolved 全部通过（接收端为本地 Sink）；回滚已本机演练（N-1 jar，RTO≈15s） | **只剩三个真实 webhook + 主/备值班姓名**（见[告警路由与值班](alert-routing.md) §4.2/§5） | 我 / 你 | 0.5d |
 
-首屏 JS 只剩 2,831 B 余量（597,169 / 600,000），首屏 CSS 剩 8,380 B（57,156 / 65,536）。v1 前任何新增首屏依赖都会撞预算，这是约束，不是任务。
+首屏 JS 只剩 1,071 B 余量（598,929 / 600,000），首屏 CSS 剩 9,237 B（56,299 / 65,536）（2026-11-27 在 `travel-agent-web/` 跑 `node scripts/check-bundle-budget.mjs` 实测）。v1 前任何新增首屏依赖都会撞预算，这是约束，不是任务。
 
 ## 3. 阶段 0：把成果落地（0.5h + CI 等待）
 
@@ -140,7 +140,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .tools/mysql8410-3307/setup.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mysql-it.ps1
 ```
 
-通过标准：`flyway_schema_history` 有 V1–V24 共 23 条（V14 为 H2 专属，MySQL 链没有）；Hibernate `validate` 通过。详见 [MySQL 迁移验证](../guide/mysql-migration.md)。
+通过标准：`flyway_schema_history` 与 classpath 上的 MySQL 迁移链一致（当前 V1–V32 共 31 条；V14 为 H2 专属，MySQL 链没有）；Hibernate `validate` 通过。**2026-11-28 已在便携 MySQL 8.4.10（`:3307`）上重跑全链：31 条 success、`validate` 通过、`MySqlFlywayMigrationTest` 1/1**（此前 2026-11-24 的 Docker 冷启动只验到 V24）。详见 [MySQL 迁移验证](../guide/mysql-migration.md)。
 
 顺带记一笔：~~`docker-compose.infra.yml` 用的镜像 tag 是 `mysql:8.0`，生产 compose 是 `8.4`~~ **已对齐（2026-11-24）**：两个 compose 都是 `mysql:8.4`，8.0 旧数据卷首次用 8.4 启动属不可回退升级，已写进 [部署文档 §6.2](../guide/deployment.md)；生产显式 `utf8mb4_unicode_ci`、本地继承 8.4 默认 `utf8mb4_0900_ai_ci` 的 collation 差异也一并记在那里。
 
@@ -221,7 +221,7 @@ V24 已实现：`users.token_version` + JWT `uid`/`ver`，注销后旧 token 立
 
 ### 5.6 首屏预算
 
-2 KB 余量，先摸清最大首屏依赖；v1 前只允许代码分割，不允许调阈值。
+首屏 JS 余量只剩 1,071 B、CSS 余量 9,237 B（2026-11-27 实测）；先摸清最大首屏依赖；v1 前只允许代码分割，不允许调阈值。
 
 ## 6. 阶段 3：灰度到公网（1–2 周）
 
@@ -245,6 +245,6 @@ P2 的 OTA 实时库存、真实 Embedding 调优、照片轨迹、继续 UI 打
 | R1 | 移动端支持已退出承诺范围（2026-11-27） | 手机浏览器可能显示桌面布局，不做移动交互保证；没有模拟或真机证据 | 对外表述按 [能力边界](../guide/capability-boundaries.md) 写「桌面布局」；若要恢复手机交付，单独立项补布局与设备验证 |
 | R2 | ~~Docker Desktop 因 WSL2 缺失起不来~~ **已解除**；换成「Docker Desktop 不能从 shell 里启动」 | shell 一被终止，引擎与 npipe 一起消失 | 用 WMI `Win32_Process.Create` 拉起（见快照 §2.3） |
 | R3 | ~~infra 用 mysql:8.0，生产用 8.4~~ **已解除（2026-11-24）** | 版本漂移已消除：两个 compose 同为 `mysql:8.4`；旧 8.0 数据卷升级不可回退 | 镜像已对齐；升级处置（备份或删卷重建）写进[部署文档 §6.2](../guide/deployment.md) |
-| R4 | 首屏 JS 余量 2,831 B / CSS 余量 8,380 B | 新依赖直接撞预算 | v1 前只做分割，不调阈值 |
+| R4 | 首屏 JS 余量 1,071 B / CSS 余量 9,237 B（2026-11-27 实测） | 新依赖直接撞预算 | v1 前只做分割，不调阈值 |
 | R5 | 法务排期不可控 | 公网发布日期不可控 | 尽早送审，法务确认前不发布 |
 | R6 | ~~24 个提交未合入 `main`、1 个提交未 push~~ **已解除（2026-11-24）**：PR #17 已合入 `main` 并打 tag `v0.1.1` | CI 未见过，误操作即丢 | 阶段 0 立即 push → PR |
