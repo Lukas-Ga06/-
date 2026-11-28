@@ -104,7 +104,7 @@ class TripPlanningDateTest extends IntegrationTestSupport {
         request.setBudget(BigDecimal.valueOf(3000));
         Trip trip = tripService.create(account.id(), request);
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(1, ItineraryItem.TYPE_ATTRACTION,
-                "旧安排", "09:00", "10:00", BigDecimal.ZERO, null, null, null, null));
+                "旧安排", "09:00", "10:00", BigDecimal.ZERO, null, null, null, null, null));
 
         AgentPlan plan = plan("帮我重新规划杭州三日游", trip);
         assertThat(plan.getTripDraft().getStartDate()).isEqualTo(start);

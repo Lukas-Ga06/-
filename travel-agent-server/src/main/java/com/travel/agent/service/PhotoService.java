@@ -4,6 +4,7 @@ import com.travel.agent.entity.Trip;
 import com.travel.agent.entity.TripPhoto;
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.repository.TripPhotoRepository;
+import com.travel.agent.repository.TripPlaceRepository;
 import com.travel.agent.util.ImageSignatures;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -37,17 +38,21 @@ public class PhotoService {
 
     private final TripPhotoRepository repository;
     private final TripService tripService;
+    /** V33：照片可挂到行程地点上；写入时校验地点属于该行程 */
+    private final TripPlaceRepository tripPlaceRepository;
     private final PhotoStore storage;
     private final int maxPhotosPerTrip;
     private final long maxBytesPerUser;
 
     public PhotoService(TripPhotoRepository repository,
                         TripService tripService,
+                        TripPlaceRepository tripPlaceRepository,
                         PhotoStore storage,
                         @Value("${travel.photos.max-per-trip:200}") int maxPhotosPerTrip,
                         @Value("${travel.photos.max-bytes-per-user:524288000}") long maxBytesPerUser) {
         this.repository = repository;
         this.tripService = tripService;
+        this.tripPlaceRepository = tripPlaceRepository;
         this.storage = storage;
         this.maxPhotosPerTrip = maxPhotosPerTrip;
         this.maxBytesPerUser = maxBytesPerUser;
@@ -58,7 +63,7 @@ public class PhotoService {
 
     @Transactional
     public TripPhoto upload(Long tripId, Long userId, MultipartFile file) {
-        return upload(tripId, userId, file, TripPhoto.KIND_PHOTO);
+        return upload(tripId, userId, file, TripPhoto.KIND_PHOTO, null);
     }
 
     /**
@@ -69,8 +74,21 @@ public class PhotoService {
      */
     @Transactional
     public TripPhoto upload(Long tripId, Long userId, MultipartFile file, String kind) {
+        return upload(tripId, userId, file, kind, null);
+    }
+
+    /**
+     * 上传照片并可选关联地点（V33）：{@code placeId} 非空时必须属于同一行程，否则 404。
+     * 保留无 placeId 的重载，既有调用方与测试不需要改签名。
+     */
+    @Transactional
+    public TripPhoto upload(Long tripId, Long userId, MultipartFile file, String kind, Long placeId) {
         String resolvedKind = normalizeKind(kind);
         Trip trip = tripService.getOwned(tripId, userId);
+        Long resolvedPlaceId = placeId == null ? null
+                : tripPlaceRepository.findByIdAndTripId(placeId, trip.getId())
+                        .orElseThrow(() -> new BusinessException(404, "地点不存在或不属于该行程"))
+                        .getId();
         if (file == null || file.isEmpty()) {
             throw new BusinessException(400, "请选择要上传的照片");
         }
@@ -114,6 +132,7 @@ public class PhotoService {
                 .contentType(detectedType)
                 .sizeBytes(file.getSize())
                 .kind(resolvedKind)
+                .tripPlaceId(resolvedPlaceId)
                 .build());
         try {
             storage.store(file, storedName);

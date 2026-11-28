@@ -3,6 +3,9 @@ package com.travel.agent.repository;
 import com.travel.agent.entity.ItineraryItem;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
@@ -13,4 +16,9 @@ public interface ItineraryItemRepository extends JpaRepository<ItineraryItem, Lo
     List<ItineraryItem> findByTripId(Long tripId, Pageable pageable);
 
     void deleteByTripId(Long tripId);
+
+    /** 删除地点时解绑行程项（条目保留）；调用方必须处于事务中 */
+    @Modifying
+    @Query("update ItineraryItem i set i.tripPlaceId = null where i.tripPlaceId = :tripPlaceId")
+    int clearTripPlaceId(@Param("tripPlaceId") Long tripPlaceId);
 }

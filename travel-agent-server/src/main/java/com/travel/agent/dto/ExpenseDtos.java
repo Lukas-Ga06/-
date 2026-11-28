@@ -63,6 +63,26 @@ public class ExpenseDtos {
         private String paymentMethod;  // 微信支付/支付宝/现金/银行卡，缺省现金
     }
 
+    /**
+     * 修改账单：只覆盖非 null 字段（金额传 0 会被服务层拒绝，不能当「未传」）。
+     * 分类/支付方式非法值由服务层归一，与新增口径一致。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpdateExpenseRequest {
+        @Size(max = 30, message = "长度不能超过 30 个字符")
+        private String category;
+        @DecimalMin(value = "0.01", message = "必须大于 0")
+        private BigDecimal amount;
+        @Size(max = 500, message = "长度不能超过 500 个字符")
+        private String note;
+        @Pattern(regexp = "^\\d{4}-\\d{2}-\\d{2}$", message = "格式需为 yyyy-MM-dd")
+        private String spentAt;
+        @Size(max = 30, message = "长度不能超过 30 个字符")
+        private String paymentMethod;
+    }
+
     /** 跨行程记账总览（首页用） */
     @Data
     @Builder

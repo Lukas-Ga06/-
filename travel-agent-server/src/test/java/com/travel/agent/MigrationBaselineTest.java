@@ -135,6 +135,11 @@ class MigrationBaselineTest {
         // V32：照片通道支持发票用途（trip_photo.kind VARCHAR(20) DEFAULT 'PHOTO'），
         // 单列 ADD COLUMN，双方言中性 SQL
         core.add(32);
+        // V33：行程城市与地点（trip_city / trip_place）+ 行程项/照片的 trip_place_id 可空列，
+        // 建表与 ADD COLUMN 均为双方言中性 SQL
+        core.add(33);
+        // V34：行程分类预算（trip_budget），建表 + 唯一索引，双方言中性 SQL
+        core.add(34);
         Set<Integer> mysqlExpected = new LinkedHashSet<>(core);
         mysqlExpected.addAll(List.of(8, 12, 13));
         Set<Integer> h2Expected = new LinkedHashSet<>(core);

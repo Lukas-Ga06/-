@@ -8,8 +8,11 @@ import com.travel.agent.exception.BusinessException;
 import com.travel.agent.repository.ExpenseRepository;
 import com.travel.agent.repository.ItineraryItemRepository;
 import com.travel.agent.repository.OperationHistoryRepository;
+import com.travel.agent.repository.TripBudgetRepository;
+import com.travel.agent.repository.TripCityRepository;
 import com.travel.agent.repository.TripEventRepository;
 import com.travel.agent.repository.TripPhotoRepository;
+import com.travel.agent.repository.TripPlaceRepository;
 import com.travel.agent.repository.TripRepository;
 import com.travel.agent.util.Dates;
 import com.travel.agent.util.Paging;
@@ -51,6 +54,11 @@ public class TripService {
     private final ExpenseRepository expenseRepository;
     private final OperationHistoryRepository operationHistoryRepository;
     private final TripPhotoRepository tripPhotoRepository;
+    /** V33：行程城市与地点随行程删除（地点先删，再删城市） */
+    private final TripCityRepository tripCityRepository;
+    private final TripPlaceRepository tripPlaceRepository;
+    /** V34：分类预算随行程删除 */
+    private final TripBudgetRepository tripBudgetRepository;
     /** P1：旅行事件随行程删除（只追加的事件流，不做跨行程保留） */
     private final TripEventRepository tripEventRepository;
     /** P1：行程关联的日程与备忘随行程删除（可空关联，只删挂在该行程上的） */
@@ -209,6 +217,10 @@ public class TripService {
         tripEventRepository.deleteByTripId(trip.getId());
         scheduleItemRepository.deleteByTripId(trip.getId());
         memoRepository.deleteByTripId(trip.getId());
+        // V33：先删地点再删城市（两者都是行程私有数据，删除顺序保证不留指向已删城市的行）
+        tripPlaceRepository.deleteByTripId(trip.getId());
+        tripCityRepository.deleteByTripId(trip.getId());
+        tripBudgetRepository.deleteByTripId(trip.getId());
         // V2.2 FR-09：确认时同步出来的日程时间块与执行台账一并清理，避免孤儿日程
         planExecutionService.cleanupForTrip(trip.getId());
         tripRepository.delete(trip);

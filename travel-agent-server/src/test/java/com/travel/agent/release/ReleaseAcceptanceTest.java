@@ -187,7 +187,7 @@ class ReleaseAcceptanceTest extends IntegrationTestSupport {
         Trip trip = tripService.create(account.id(), request);
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 1, ItineraryItem.TYPE_ATTRACTION, "原有安排", "09:00", "10:00",
-                BigDecimal.ZERO, null, null, null, null));
+                BigDecimal.ZERO, null, null, null, null, null));
 
         AgentDtos.AgentResult plan = agentEngine.handle(
                 context(account, trip.getId(), "帮我重新规划上海三日游，2人，预算3000元"));
@@ -196,7 +196,7 @@ class ReleaseAcceptanceTest extends IntegrationTestSupport {
         // 方案看到之后，另一个标签页/设备改了行程
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 2, ItineraryItem.TYPE_ATTRACTION, "确认前新增", "09:00", "10:00",
-                BigDecimal.ZERO, null, null, null, null));
+                BigDecimal.ZERO, null, null, null, null, null));
 
         AgentDtos.AgentResult result = agentEngine.confirm(plan.getConfirmation().getPlanId(), account.id());
 

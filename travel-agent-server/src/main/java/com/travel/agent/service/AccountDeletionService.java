@@ -116,6 +116,11 @@ public class AccountDeletionService {
         delete(rows, "itinerary_item",
                 "DELETE FROM itinerary_item WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
         delete(rows, "trip_photo", "DELETE FROM trip_photo WHERE user_id = ?", userId);
+        // V33：行程城市与地点是该行程的私有数据，按 trip 归属删除（地点先于城市）
+        delete(rows, "trip_place",
+                "DELETE FROM trip_place WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
+        delete(rows, "trip_city",
+                "DELETE FROM trip_city WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
         delete(rows, "trip", "DELETE FROM trip WHERE user_id = ?", userId);
 
         int deletedUsers = delete(rows, "users", "DELETE FROM users WHERE id = ?", userId);

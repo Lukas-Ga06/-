@@ -14,8 +14,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 默认 profile（H2）的迁移链真实执行：V1..V32 在全新库上跑完，
- * 且 V22 / V23 的唯一约束、V30 的记账解绑结构、V31 的日程域历史结构、V32 的照片用途列真的建出来。
+ * 默认 profile（H2）的迁移链真实执行：V1..V34 在全新库上跑完，
+ * 且 V22 / V23 的唯一约束、V30 的记账解绑结构、V31 的日程域历史结构、V32 的照片用途列、
+ * V33 的行程城市/地点表、V34 的分类预算表真的建出来。
  *
  * <p>为什么需要：其它测试用 {@code ddl-auto=create-drop} 且关闭 Flyway，覆盖不到迁移脚本；
  * 而默认 profile 是「不装数据库也能跑」的主路径，迁移脚本里的一句方言错误
@@ -29,9 +30,15 @@ class H2FlywayMigrationTest {
     private static final String V23_META_INDEX = "uk_conv_meta_user_conv";
     private static final String V30_INDEX = "idx_expense_schedule";
     private static final String V31_INDEX = "idx_history_user_domain";
+    private static final String V33_CITY_UNIQUE_INDEX = "uk_trip_city_name";
+    private static final String V33_CITY_ORDER_INDEX = "idx_trip_city_order";
+    private static final String V33_PLACE_TRIP_INDEX = "idx_trip_place_trip";
+    private static final String V33_PLACE_CITY_INDEX = "idx_trip_place_city";
+    private static final String V34_BUDGET_UNIQUE_INDEX = "uk_trip_budget_category";
+    private static final String V34_BUDGET_TRIP_INDEX = "idx_trip_budget_trip";
 
     @Test
-    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30 / V31 / V32 结构")
+    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30 / V31 / V32 / V33 结构")
     void migrationsApplyOnFreshH2Database() throws Exception {
         // 与 application.yml 的默认 datasource 保持同一模式（MODE=MySQL），内存库避免落盘
         String url = "jdbc:h2:mem:flyway-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
@@ -83,6 +90,40 @@ class H2FlywayMigrationTest {
             assertThat(nullableOf(connection, "TRIP_PHOTO", "KIND"))
                     .as("V32 必须新增可空的 trip_photo.kind（存量行由 DEFAULT 'PHOTO' 回填）")
                     .isEqualTo(DatabaseMetaData.columnNullable);
+
+            // V33：行程城市与地点——两张新表、地点关联列与列表索引必须建出来
+            assertThat(nullableOf(connection, "TRIP_CITY", "CITY_NAME"))
+                    .as("V33 必须建出 trip_city.city_name（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(indexNames(connection, "TRIP_CITY"))
+                    .as("V33 必须创建 %s / %s（同行程城市去重与按顺序取列表）",
+                            V33_CITY_UNIQUE_INDEX, V33_CITY_ORDER_INDEX)
+                    .contains(V33_CITY_UNIQUE_INDEX, V33_CITY_ORDER_INDEX);
+            assertThat(nullableOf(connection, "TRIP_PLACE", "NAME"))
+                    .as("V33 必须建出 trip_place.name（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(indexNames(connection, "TRIP_PLACE"))
+                    .as("V33 必须创建 %s / %s（按行程、按城市查地点）",
+                            V33_PLACE_TRIP_INDEX, V33_PLACE_CITY_INDEX)
+                    .contains(V33_PLACE_TRIP_INDEX, V33_PLACE_CITY_INDEX);
+            assertThat(nullableOf(connection, "ITINERARY_ITEM", "TRIP_PLACE_ID"))
+                    .as("V33 必须新增可空的 itinerary_item.trip_place_id")
+                    .isEqualTo(DatabaseMetaData.columnNullable);
+            assertThat(nullableOf(connection, "TRIP_PHOTO", "TRIP_PLACE_ID"))
+                    .as("V33 必须新增可空的 trip_photo.trip_place_id")
+                    .isEqualTo(DatabaseMetaData.columnNullable);
+
+            // V34：分类预算——表、必填列、同行程同分类唯一性
+            assertThat(nullableOf(connection, "TRIP_BUDGET", "CATEGORY"))
+                    .as("V34 必须建出 trip_budget.category（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(nullableOf(connection, "TRIP_BUDGET", "AMOUNT"))
+                    .as("V34 必须建出 trip_budget.amount（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(indexNames(connection, "TRIP_BUDGET"))
+                    .as("V34 必须创建 %s / %s（同行程同分类唯一与按行程取设置）",
+                            V34_BUDGET_UNIQUE_INDEX, V34_BUDGET_TRIP_INDEX)
+                    .contains(V34_BUDGET_UNIQUE_INDEX, V34_BUDGET_TRIP_INDEX);
         }
     }
 

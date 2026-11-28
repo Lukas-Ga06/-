@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-19 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -34,7 +34,7 @@ Controller + dto/  ──springdoc──▶  GET /v3/api-docs  ──OpenApiSnap
 | `travel-agent-web/src/types/api-contract.ts` | 手写（类型级断言，无运行时代码） | 是 | `npm run typecheck` |
 | `/swagger-ui/index.html` | springdoc 自动提供 | 否（运行时） | 人工阅读，仅本地/受控环境使用 |
 
-当前快照规模（以实际生成为准，不必手改）：`paths` 56 条、`components.schemas` 114 个、约 125 KB；生成的前端类型约 94 KB。
+当前快照规模（以实际生成为准，不必手改）：`paths` 65 条、`components.schemas` 133 个、约 150 KB；生成的前端类型约 110 KB。
 
 ## 3. 生成 / 更新
 

@@ -28,9 +28,12 @@ public class PhotoController {
                                                @RequestParam("file") MultipartFile file,
                                                // V32：图片用途，缺省 PHOTO；只有 PHOTO / INVOICE 两个取值
                                                @RequestParam(value = "kind", required = false) String kind,
+                                               // V33：可选的关联地点；非空时必须属于该行程
+                                               @RequestParam(value = "placeId", required = false) Long placeId,
                                                Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
-        return ApiResponse.ok(PhotoDtos.Photo.from(photoService.upload(tripId, user.getId(), file, kind)));
+        return ApiResponse.ok(PhotoDtos.Photo.from(
+                photoService.upload(tripId, user.getId(), file, kind, placeId)));
     }
 
     @GetMapping("/api/trips/{tripId}/photos")

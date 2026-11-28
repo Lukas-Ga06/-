@@ -12,9 +12,9 @@
 ```
 travel-agent/
 ├── travel-agent-server/          # 后端：Spring Boot 3 / Java 17
-│   ├── src/main/java/com/travel/agent/   # 业务代码（280 个文件，17 个包）
+│   ├── src/main/java/com/travel/agent/   # 业务代码（292 个文件，17 个包）
 │   ├── src/main/resources/                # application*.yml、RAG 知识库、Flyway 迁移
-│   ├── src/test/java/com/travel/agent/    # JUnit + MockMvc（157 个文件，内存 H2）
+│   ├── src/test/java/com/travel/agent/    # JUnit + MockMvc（182 个文件，内存 H2）
 │   ├── data/                              # 本地 H2 库 + 联网城市缓存（gitignore）
 │   └── run-dev.ps1 / run-dev.cmd          # 本地启动脚本（注入 .env.local）
 ├── travel-agent-web/             # 前端：React 18 + TypeScript + Vite
@@ -64,17 +64,17 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 
 ---
 
-## 3. 包职责（后端 280 个主代码文件 / 17 个包）
+## 3. 包职责（后端 292 个主代码文件 / 17 个包）
 
 | 包 | 文件数 | 职责 | 关键类 |
 | --- | --- | --- | --- |
 | `agent` | 36 | Agent 引擎：状态机、四个 Agent、任务图调度、上下文、计划、会话记忆、待确认方案、对话式日程/攻略命令 | `AgentEngine`、`Coordinator`、`PlanReviewLoop`、`PlannerAgent`、`StructuredPlanner`、`PlanConfirmationService`、`ScheduleCommandHandler`、`ScheduleCommandParser`、`KnowledgeCommandHandler`、`InvoiceCommandHandler` |
-| `controller` | 13 | REST API + SSE 流式接口 | `AgentController`、`TripController`、`TravelKnowledgeController`、`CityController`、`SystemController` |
-| `service` | 58 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复 / 城市补全；发票识别在子包 `service/ocr` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`CitySearchService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties` |
+| `controller` | 15 | REST API + SSE 流式接口 | `AgentController`、`TripController`、`TravelKnowledgeController`、`CityController`、`CityPlaceController`、`TripBudgetController`、`SystemController` |
+| `service` | 61 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复 / 城市补全；发票识别在子包 `service/ocr` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`CitySearchService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties` |
 | `tool` | 16 | `AgentTool` 契约、只读注册表、风险分级、调用入口、内置只读工具（含 `ocr_invoice`） | `ToolRegistry`、`ToolInvoker`、`SafetyInterceptor`、`QueryTravelKnowledgeTool` |
 | `rag` | 15 | Embedding（本地哈希 / OpenAI 兼容）、向量库、检索、引用、知识库引导与版本化 | `RagService`、`RagCitation`、`InMemoryVectorStore`、`RagBootstrap` |
-| `repository` | 25 | Spring Data JPA 仓储 | — |
-| `entity` | 25 | JPA 实体（表结构以 Flyway 迁移为准） | `Trip`、`ItineraryItem`、`TripEvent`、`AgentTask`、`AgentRunEvent`、`PlanOutbox` |
+| `repository` | 28 | Spring Data JPA 仓储 | — |
+| `entity` | 28 | JPA 实体（表结构以 Flyway 迁移为准） | `Trip`、`ItineraryItem`、`TripEvent`、`AgentTask`、`AgentRunEvent`、`PlanOutbox` |
 | `mcp` | 8 | MCP 外部工具桥接（streamable HTTP / 本机 stdio） | `McpToolBridge`、`StdioMcpTransport` |
 | `config` | 15 | 配置属性、安全/异步/时区/追踪、引导数据 | `AmapProperties`、`SecurityConfig`、`DataInitializer` |
 | `security` | 11 | JWT、Cookie、访问票据、限流、用户上下文 | `JwtService`、`RateLimitFilter`、`AccessTicketService` |

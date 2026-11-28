@@ -39,6 +39,8 @@ public class ItineraryDtos {
         private String startedAt;
         private String completedAt;
         private String visitedAt;
+        /** 关联地点（V33）：可空 */
+        private Long tripPlaceId;
         /**
          * 参考价（ADR-006：估算必须自报家门）。{@code cost} 为 null 或 0 时该字段为 null；
          * 由 {@code PriceReferenceService} 构建，纯本地推算，绝非实时报价。
@@ -64,6 +66,7 @@ public class ItineraryDtos {
                     .startedAt(e.getStartedAt() == null ? null : e.getStartedAt().toString())
                     .completedAt(e.getCompletedAt() == null ? null : e.getCompletedAt().toString())
                     .visitedAt(e.getVisitedAt() == null ? null : e.getVisitedAt().toString())
+                    .tripPlaceId(e.getTripPlaceId())
                     .build();
         }
 
@@ -161,6 +164,8 @@ public class ItineraryDtos {
         private Double longitude;
         private List<String> tags;
         private String description;
+        /** 关联地点（V33）：可空；非空时必须属于本行程 */
+        private Long tripPlaceId;
     }
 
     @Data
@@ -179,6 +184,8 @@ public class ItineraryDtos {
         private Double longitude;
         private List<String> tags;
         private String description;
+        /** 关联地点（V33）：非 null 时校验归属，null 表示不改 */
+        private Long tripPlaceId;
     }
 
     /** 行程项状态推进（P1）：PENDING / IN_PROGRESS / COMPLETED / SKIPPED */

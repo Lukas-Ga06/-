@@ -90,6 +90,10 @@ public class ItineraryItem {
     @Column(name = "visited_at")
     private LocalDateTime visitedAt;
 
+    /** 关联地点（V33）：可空；地点删除时由服务端置空，不留悬空 id */
+    @Column(name = "trip_place_id")
+    private Long tripPlaceId;
+
     public boolean hasTag(String tag) {
         return tags != null && List.of(tags.split(",")).contains(tag);
     }

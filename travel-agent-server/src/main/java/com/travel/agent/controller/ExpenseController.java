@@ -53,6 +53,33 @@ public class ExpenseController {
         return ApiResponse.ok(ExpenseDtos.ExpenseDTO.from(saved));
     }
 
+    /** 修改账单：归属校验按 user_id，未关联行程的通用账目同样适用 */
+    @PutMapping("/api/expenses/{id}")
+    public ApiResponse<ExpenseDtos.ExpenseDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody ExpenseDtos.UpdateExpenseRequest request,
+            Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        LocalDate spentAt = request.getSpentAt() == null || request.getSpentAt().isBlank()
+                ? null : Dates.parseDate(request.getSpentAt(), "消费日期");
+        Expense saved = expenseService.updateOwned(id, user.getId(), request.getCategory(),
+                request.getAmount(), request.getNote(), spentAt, request.getPaymentMethod());
+        return ApiResponse.ok(ExpenseDtos.ExpenseDTO.from(saved));
+    }
+
+    /** 通用记账（未关联行程）：日常消费不要求先建行程；响应与行程账单同构 */
+    @PostMapping("/api/expenses")
+    public ApiResponse<ExpenseDtos.ExpenseDTO> addGeneral(
+            @Valid @RequestBody ExpenseDtos.AddExpenseRequest request,
+            Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        LocalDate spentAt = request.getSpentAt() == null || request.getSpentAt().isBlank()
+                ? LocalDate.now() : Dates.parseDate(request.getSpentAt(), "消费日期");
+        Expense saved = expenseService.add(null, user.getId(), request.getCategory(),
+                request.getAmount(), request.getNote(), spentAt, request.getPaymentMethod());
+        return ApiResponse.ok(ExpenseDtos.ExpenseDTO.from(saved));
+    }
+
     /** 首页记账总览：跨行程统计 + 最近记录 */
     @GetMapping("/api/expenses/overview")
     public ApiResponse<ExpenseDtos.ExpenseOverview> overview(Authentication authentication) {

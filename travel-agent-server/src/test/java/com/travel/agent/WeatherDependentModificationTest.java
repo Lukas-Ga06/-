@@ -62,7 +62,7 @@ class WeatherDependentModificationTest extends IntegrationTestSupport {
         Trip trip = tripService.create(account.id(), request);
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 1, ItineraryItem.TYPE_ATTRACTION, "外滩", "10:00", "11:30",
-                BigDecimal.ZERO, 31.23, 121.47, List.of("室外"), "外滩观景"));
+                BigDecimal.ZERO, 31.23, 121.47, List.of("室外"), "外滩观景", null));
 
         MvcResult result = mockMvc.perform(post("/api/agent/chat")
                         .header("Authorization", account.bearer())

@@ -6,6 +6,7 @@ import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.entity.Trip;
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.repository.ItineraryItemRepository;
+import com.travel.agent.repository.TripPlaceRepository;
 import com.travel.agent.repository.TripRepository;
 import com.travel.agent.util.Paging;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,8 @@ public class ItineraryService {
     private final PriceReferenceService priceReferenceService;
     /** P1：行程项状态变化写入旅行事件（打卡/跳过留痕） */
     private final TripEventService tripEventService;
+    /** V33：行程项可关联地点，写入时校验地点属于本行程 */
+    private final TripPlaceRepository tripPlaceRepository;
 
     public List<ItineraryDtos.ItineraryItemDTO> listByTrip(Long tripId) {
         Pageable pageable = PageRequest.of(0, MAX_ITINERARY_ROWS,
@@ -103,6 +106,7 @@ public class ItineraryService {
                 .cost(req.getCost())
                 .tags(req.getTags() == null ? null : String.join(",", req.getTags()))
                 .description(req.getDescription())
+                .tripPlaceId(placeIdOfTrip(trip.getId(), req.getTripPlaceId()))
                 .build();
         return repository.save(item);
     }
@@ -125,6 +129,7 @@ public class ItineraryService {
         if (req.getLongitude() != null) item.setLongitude(req.getLongitude());
         if (req.getTags() != null) item.setTags(String.join(",", req.getTags()));
         if (req.getDescription() != null) item.setDescription(req.getDescription());
+        if (req.getTripPlaceId() != null) item.setTripPlaceId(placeIdOfTrip(trip.getId(), req.getTripPlaceId()));
         return repository.save(item);
     }
 
@@ -293,6 +298,18 @@ public class ItineraryService {
         target.setStartedAt(desired.getStartedAt());
         target.setCompletedAt(desired.getCompletedAt());
         target.setVisitedAt(desired.getVisitedAt());
+        // 地点关联随快照还原：撤销「手动改行程」不能把已建立的行程项-地点关联丢掉
+        target.setTripPlaceId(desired.getTripPlaceId());
+    }
+
+    /** 地点必须属于当前行程（否则 404）；null 原样返回，表示不关联地点 */
+    private Long placeIdOfTrip(Long tripId, Long tripPlaceId) {
+        if (tripPlaceId == null) {
+            return null;
+        }
+        return tripPlaceRepository.findByIdAndTripId(tripPlaceId, tripId)
+                .orElseThrow(() -> new BusinessException(404, "地点不存在或不属于该行程"))
+                .getId();
     }
 
     /**

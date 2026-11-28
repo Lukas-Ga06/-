@@ -48,7 +48,7 @@ class BudgetExecutionTest extends IntegrationTestSupport {
     private void addItem(Trip trip, String type, String title, double cost) {
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 1, type, title, "09:00", "10:00",
-                BigDecimal.valueOf(cost), null, null, null, null));
+                BigDecimal.valueOf(cost), null, null, null, null, null));
     }
 
     private JsonNode execution(Account account, long tripId) throws Exception {
@@ -79,10 +79,10 @@ class BudgetExecutionTest extends IntegrationTestSupport {
 
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 1, ItineraryItem.TYPE_RESTAURANT, "Day1 午餐", "12:00", "13:00",
-                BigDecimal.valueOf(100), null, null, null, null));
+                BigDecimal.valueOf(100), null, null, null, null, null));
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 2, ItineraryItem.TYPE_ATTRACTION, "Day2 景点", "14:00", "16:00",
-                BigDecimal.valueOf(200), null, null, null, null));
+                BigDecimal.valueOf(200), null, null, null, null, null));
         // Day1 实际 120（超 20）、Day2 实际 150（省 50）、行程外（行前采购）80
         expenseService.add(trip.getId(), account.id(), "餐饮", BigDecimal.valueOf(120), "午餐",
                 LocalDate.of(2026, 11, 1), "现金");

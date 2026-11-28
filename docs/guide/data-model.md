@@ -2,11 +2,11 @@
 
 
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-27 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
 
 
 
-本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**25 个 JPA 实体对应 25 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **31 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
+本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**28 个 JPA 实体对应 28 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **34 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
 
 
 
@@ -26,7 +26,7 @@
 
 | --- | --- | --- |
 
-| 无 JPA 关联 | 全部实体只用 `Long xxxId` 扁平外键，没有 `@ManyToOne` / `@OneToMany` / `@JoinColumn` | 全部 25 张映射表（旧表不再有实体） |
+| 无 JPA 关联 | 全部实体只用 `Long xxxId` 扁平外键，没有 `@ManyToOne` / `@OneToMany` / `@JoinColumn` | 全部 28 张映射表（旧表不再有实体） |
 
 | 无数据库外键 | 引用完整性由 Service 层保证，DDL 里没有 `FOREIGN KEY` | 全部 |
 
@@ -75,6 +75,9 @@ erDiagram
     trip ||--o{ expense : "记账分项"
 
     trip ||--o{ trip_photo : "旅行照片"
+    trip ||--o{ trip_city : "行程城市（有序）"
+    trip ||--o{ trip_place : "行程地点（可归属城市）"
+    trip ||--o{ trip_budget : "分类预算"
 
     trip ||--o{ operation_history : "行程域变更快照（SCHEDULE 域无行程）"
 
@@ -155,6 +158,12 @@ erDiagram
 
 | `trip_photo`（`TripPhoto`） | 旅行 | `id` |
 
+| `trip_city`（`TripCity`） | 旅行（V33） | `id` |
+
+| `trip_place`（`TripPlace`） | 旅行（V33） | `id` |
+
+| `trip_budget`（`TripBudget`） | 预算（V34） | `id` |
+
 | `operation_history`（`OperationHistory`） | 撤销 | `id` |
 
 | `pending_plan`（`PendingPlanRecord`） | Agent | `plan_id` |
@@ -206,7 +215,7 @@ erDiagram
 
 
 
-> 上表前 25 张由 JPA 实体映射；后 6 张**已代码下线，数据保留，退役由后续 forward-only 迁移按环境决定**。
+> 上表前 28 张由 JPA 实体映射；后 6 张**已代码下线，数据保留，退役由后续 forward-only 迁移按环境决定**。
 
 > 23 张表用 `@GeneratedValue(strategy = GenerationType.IDENTITY)` 自增；唯一例外是 `pending_plan`：
 
@@ -332,6 +341,8 @@ erDiagram
 
 | `visited_at` | `TIMESTAMP` | 是 | P1：实际到访时间；**只有 `COMPLETED` 写它**，足迹与回顾只认该字段 |
 
+| `trip_place_id` | `BIGINT` | 是 | **V33**：关联的地点库条目（逻辑外键 `trip_place.id`）；为空时仍按经纬度/标题展示，不要求先建地点 |
+
 
 
 状态口径（`ItineraryItem` / `ItineraryService.updateStatus`）：
@@ -423,6 +434,7 @@ erDiagram
 
 | `size_bytes` | `BIGINT` | 是 | 字节数，配额统计用它求和 |
 | `kind` | `VARCHAR(20)` | 是 | **V32**：图片用途 `PHOTO`（默认）/ `INVOICE`；存量行由迁移默认 `PHOTO`，新行由服务显式写入，非法值在 `PhotoService` 侧 400 |
+| `trip_place_id` | `BIGINT` | 是 | **V33**：照片归属的地点（逻辑外键 `trip_place.id`）；不新建 place_photo 表，地点相册按该列过滤 |
 | `created_at` | `TIMESTAMP` | 是 | 上传时间 |
 
 
@@ -445,6 +457,55 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 所以 `PhotoDtos.Photo.kind` 永远不会把「未知用途」抛给前端。
 
 
+
+### 2.5.1 `trip_city` — 行程城市（V33，唯一键 `uk_trip_city_name (trip_id, city_name)`、索引 `idx_trip_city_order (trip_id, sort_order)`）
+
+多城市行程的有序城市序列；`trip.destination` 仍是旧口径（首个城市/目的地文本），城市列表是新增的一等数据。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `trip_id` | `BIGINT` | 否 | 所属行程 |
+| `city_name` | `VARCHAR(100)` | 否 | 城市名（同行程内唯一） |
+| `city_code` | `VARCHAR(50)` | 是 | 城市编码（高德 adcode 等） |
+| `sort_order` | `INT` | 否 | 行程内顺序，默认 1；排序接口按全量数组写 1..N |
+| `start_day` | `INT` | 是 | 停留起始天（1-based，必须在行程天数内且 ≤ `end_day`） |
+| `end_day` | `INT` | 是 | 停留结束天 |
+| `source` | `VARCHAR(20)` | 否 | `manual`（用户维护）/ `migration`（V33 由 `trip.destination` 回填） |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+
+### 2.5.2 `trip_place` — 行程地点（V33，索引 `idx_trip_place_trip (trip_id)`、`idx_trip_place_city (trip_city_id)`）
+
+城市下的可复用地点（POI）。行程项与照片通过可空 `trip_place_id` 关联；删除地点会把这两处的引用置空，而不是级联删除。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `trip_id` | `BIGINT` | 否 | 所属行程 |
+| `trip_city_id` | `BIGINT` | 是 | 所属城市（逻辑外键 `trip_city.id`）；删除城市时置空 |
+| `poi_id` | `VARCHAR(100)` | 是 | 外部数据源 POI 标识（高德） |
+| `name` | `VARCHAR(200)` | 否 | 地点名 |
+| `address` | `VARCHAR(300)` | 是 | 地址 |
+| `latitude` | `DOUBLE` | 是 | 纬度（WGS-84） |
+| `longitude` | `DOUBLE` | 是 | 经度（WGS-84） |
+| `source` | `VARCHAR(20)` | 否 | `manual` / `amap` / `ai`（服务端归一，非法值回落 `manual`） |
+| `source_fetched_at` | `TIMESTAMP` | 是 | 数据源拉取时间 |
+| `note` | `VARCHAR(300)` | 是 | 备注 |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+
+### 2.5.3 `trip_budget` — 分类预算（V34，唯一键 `uk_trip_budget_category (trip_id, category)`、索引 `idx_trip_budget_trip (trip_id)`）
+
+总额仍是 `trip.budget`；本表只存用户设置的分类上限，分类与 `expense.category` 的 6 个常量一致。
+`PUT /api/trips/{id}/budget/categories` 为全量覆盖：未出现的分类会被清空，金额为 0 的分类不落行。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `trip_id` | `BIGINT` | 否 | 所属行程 |
+| `category` | `VARCHAR(30)` | 否 | 餐饮 / 交通 / 住宿 / 门票 / 购物 / 其他 |
+| `amount` | `DECIMAL(10,2)` | 否 | 分类预算上限，非负 |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+| `updated_at` | `TIMESTAMP` | 是 | 更新时间 |
 
 ### 2.6 `operation_history` — 操作历史（索引 `idx_history_trip_status (trip_id, status)`、`idx_history_user_domain (user_id, domain, status)`）
 
@@ -1234,6 +1295,12 @@ scheduleItemRepository.deleteByTripId(trip.getId());
 
 memoRepository.deleteByTripId(trip.getId());
 
+tripPlaceRepository.deleteByTripId(trip.getId());
+
+tripCityRepository.deleteByTripId(trip.getId());
+
+tripBudgetRepository.deleteByTripId(trip.getId());
+
 planExecutionService.cleanupForTrip(trip.getId());
 
 // 3. 最后删主表
@@ -1443,6 +1510,10 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 | 31 | `V31__operation_history_schedule_domain.sql` | `db/migration` | `operation_history.trip_id` 放开为可空；新增 `domain VARCHAR(20) DEFAULT 'ITINERARY'` + 索引 `idx_history_user_domain (user_id, domain, status)` | 批量清空日程可撤销：日程不挂在行程上，按用户 + `SCHEDULE` 域取最近一条历史还原。双方言共用（`MODIFY COLUMN / ADD COLUMN / CREATE INDEX` 与 V30 同写法），由 `H2FlywayMigrationTest` 实测；MySQL 8.0.46 已在本机临时库实测（建表 → 执行 V31 → 校验可空/默认值/索引 → DROP） |
 | 32 | `V32__trip_photo_kind.sql` | `db/migration` | `trip_photo.kind VARCHAR(20) DEFAULT 'PHOTO'`（图片用途：`PHOTO` / `INVOICE`） | 发票报销复用照片通道：不新建存储、不新建发票表；存量行由默认值回填 `PHOTO`。单列 `ADD COLUMN`，双方言中性 SQL，由 `H2FlywayMigrationTest` 实测；MySQL 8.0.46 已在本机临时库实测（建 trip_photo → 插入旧行 → 执行 V32 → 校验列/默认值回填 → DROP） |
+
+| 33 | `V33__trip_city_place.sql` | `db/migration` | 新增 `trip_city` / `trip_place` 两表及索引；`itinerary_item.trip_place_id`、`trip_photo.trip_place_id` 可空列；把存量 `trip.destination` 回填为 `trip_city.source='migration'` | 多城市行程与地点库；回填用 `LEFT(TRIM(destination), 100)`，幂等口径见回滚注释 |
+
+| 34 | `V34__trip_budget_category.sql` | `db/migration` | 新增 `trip_budget` 表 + 唯一键/索引 | 分类预算与总额并存；金额 `DECIMAL(10,2)`，分类由 `Expense` 常量校验 |
 
 
 
@@ -2091,7 +2162,7 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
 
 
 
-**验收结论**：实体文件 25 个 ↔ 本文映射表 25 张，一一对应；另有 6 张已退役旧表明确标注、不再映射。
+**验收结论**：实体文件 28 个 ↔ 本文映射表 28 张，一一对应；另有 6 张已退役旧表明确标注、不再映射。
 
 每个表名、列名、索引名都能在 `entity/` 或 `db/migration*/` 中检索命中。
 

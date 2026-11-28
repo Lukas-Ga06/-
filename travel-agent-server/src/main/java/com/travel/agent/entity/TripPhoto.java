@@ -50,6 +50,10 @@ public class TripPhoto {
     @Column(length = 20)
     private String kind;
 
+    /** 关联地点（V33）：可空；地点删除时由服务端置空 */
+    @Column(name = "trip_place_id")
+    private Long tripPlaceId;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

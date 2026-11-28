@@ -208,6 +208,8 @@ public class OperationHistoryService {
                 .startedAt(parseInstant(dto.getStartedAt()))
                 .completedAt(parseInstant(dto.getCompletedAt()))
                 .visitedAt(parseInstant(dto.getVisitedAt()))
+                // V33：地点关联随快照还原，撤销不会把行程项-地点关联丢掉
+                .tripPlaceId(dto.getTripPlaceId())
                 .build();
     }
 

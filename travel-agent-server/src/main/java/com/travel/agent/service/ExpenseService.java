@@ -123,6 +123,35 @@ public class ExpenseService {
         expenseRepository.delete(expense);
     }
 
+    /** 修改账单：只覆盖非 null 字段；归属只认 user_id（行程归属由调用方在进入前校验） */
+    @Transactional
+    public Expense updateOwned(Long expenseId, Long userId, String category, BigDecimal amount,
+                               String note, LocalDate spentAt, String paymentMethod) {
+        Expense expense = findById(expenseId);
+        if (!Objects.equals(expense.getUserId(), userId)) {
+            throw new BusinessException(404, "支出记录不存在");
+        }
+        if (amount != null) {
+            if (amount.signum() <= 0) {
+                throw new BusinessException(400, "金额必须大于 0");
+            }
+            expense.setAmount(amount);
+        }
+        if (category != null && !category.isBlank()) {
+            expense.setCategory(CATEGORIES.contains(category) ? category : Expense.CAT_OTHER);
+        }
+        if (note != null) {
+            expense.setNote(note.isBlank() ? null : note.trim());
+        }
+        if (spentAt != null) {
+            expense.setSpentAt(spentAt);
+        }
+        if (paymentMethod != null && !paymentMethod.isBlank()) {
+            expense.setPaymentMethod(PAYMENT_METHODS.contains(paymentMethod) ? paymentMethod : "现金");
+        }
+        return expenseRepository.save(expense);
+    }
+
     /** 按用户归属删除：未关联行程的账单没有行程可校验，只能比 user_id */
     @Transactional
     public void deleteOwned(Long expenseId, Long userId) {

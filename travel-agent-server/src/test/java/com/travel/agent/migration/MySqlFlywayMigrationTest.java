@@ -85,22 +85,23 @@ class MySqlFlywayMigrationTest {
     /** MySQL 迁移链的版本集合：V1–V13 + V15–V29（V14 是 H2 专属）。 */
     private static final List<String> DOCUMENTED_MYSQL_VERSIONS = documentedMysqlVersions();
 
-    /** 24 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
+    /** 28 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
     private static final List<String> MAPPED_TABLES = List.of(
             "agent_command_dedupe", "agent_run", "agent_run_event", "agent_run_spend", "agent_run_stage", "agent_task",
             "conversation_message", "conversation_meta", "expense", "itinerary_item",
             "llm_quota_usage", "memo", "operation_history", "pending_plan", "plan_execution",
             "plan_outbox", "rag_chunk", "rag_document", "rag_document_version", "schedule_item",
-            "tool_call_trace", "trip", "trip_event", "trip_photo", "users");
+            "tool_call_trace", "trip", "trip_budget", "trip_city", "trip_event", "trip_photo",
+            "trip_place", "users");
 
-    /** 24 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
+    /** 28 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
     private static final List<String> MAPPED_ENTITIES = List.of(
             "AgentCommandDedupe",
             "AgentRun", "AgentRunEvent", "AgentRunSpend", "AgentRunStage", "AgentTask",
             "ConversationMessage", "ConversationMeta", "Expense", "ItineraryItem",
             "LlmQuotaUsage", "Memo", "OperationHistory", "PendingPlanRecord", "PlanExecution",
             "PlanOutbox", "RagChunk", "RagDocument", "RagDocumentVersion", "ScheduleItem",
-            "ToolCallTrace", "Trip", "TripEvent", "TripPhoto", "User");
+            "ToolCallTrace", "Trip", "TripBudget", "TripCity", "TripEvent", "TripPhoto", "TripPlace", "User");
 
     /** 迁移脚本必须建出的关键列（表 -> 列），按版本分组，失败信息带列名。 */
     private static final Map<String, List<String>> REQUIRED_COLUMNS = requiredColumns();
@@ -213,7 +214,7 @@ class MySqlFlywayMigrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("空库全量 Flyway 迁移（V1..V29 MySQL 链）+ Hibernate validate 25 个实体")
+    @DisplayName("空库全量 Flyway 迁移（V1..V29 MySQL 链）+ Hibernate validate 28 个实体")
     void freshDatabaseAppliesEveryMigrationAndMatchesEntities() throws Exception {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertThat(schema)
@@ -270,7 +271,7 @@ class MySqlFlywayMigrationTest {
                 .as("flyway_schema_history 中 success=0 的行数")
                 .isZero();
 
-        // 2) 关键表：25 个实体映射的表必须全部存在
+        // 2) 关键表：27 个实体映射的表必须全部存在
         Set<String> tables = jdbc.queryForList(
                         "SELECT table_name FROM information_schema.tables "
                                 + "WHERE table_schema = ? AND table_type = 'BASE TABLE'",
@@ -296,7 +297,7 @@ class MySqlFlywayMigrationTest {
             }
         });
 
-        // 5) Hibernate 元模型：25 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
+        // 5) Hibernate 元模型：27 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
         Set<String> entityNames = entityManagerFactory.getMetamodel().getEntities().stream()
                 .map(EntityType::getName)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -473,6 +474,15 @@ class MySqlFlywayMigrationTest {
         // V23 会话轮次序号（并发成组）与会话元数据
         addRequired(required, "conversation_message", "turn_seq");
         addRequired(required, "conversation_meta", "user_id", "conversation_id", "title", "updated_at");
+        // V33 行程城市与地点 + 行程项/照片的地点关联
+        addRequired(required, "trip_city", "trip_id", "city_name", "sort_order", "source", "created_at");
+        addRequired(required, "trip_place",
+                "trip_id", "trip_city_id", "poi_id", "name", "address", "latitude", "longitude",
+                "source", "source_fetched_at", "note", "created_at");
+        addRequired(required, "itinerary_item", "trip_place_id");
+        addRequired(required, "trip_photo", "trip_place_id");
+        // V34 分类预算
+        addRequired(required, "trip_budget", "trip_id", "category", "amount", "created_at", "updated_at");
         // 其他实体基线列（证明表不是空壳）
         addRequired(required, "users", "username", "password", "nickname");
         addRequired(required, "rag_document", "doc_key", "fingerprint", "user_id");
@@ -525,6 +535,11 @@ class MySqlFlywayMigrationTest {
         // V29 花费快照：runId 唯一 + 保留期/按用户查询索引
         addRequired(required, "agent_run_spend",
                 "uk_agent_run_spend_run", "idx_agent_run_spend_created", "idx_agent_run_spend_user");
+        // V33 行程城市/地点的去重与列表索引
+        addRequired(required, "trip_city", "uk_trip_city_name", "idx_trip_city_order");
+        addRequired(required, "trip_place", "idx_trip_place_trip", "idx_trip_place_city");
+        // V34 同行程同分类唯一 + 按行程取设置
+        addRequired(required, "trip_budget", "uk_trip_budget_category", "idx_trip_budget_trip");
         addRequired(required, "conversation_meta", "uk_conv_meta_user_conv");
         addRequired(required, "memo", "idx_memo_trip");
         return required;
