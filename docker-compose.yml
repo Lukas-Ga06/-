@@ -69,6 +69,9 @@ services:
       DEMO_ACCOUNT: ${DEMO_ACCOUNT:-false}
       # 生产必须 false：H2 控制台是 sa 空密码的匿名入口（mysql profile 下默认即关闭）
       H2_CONSOLE_ENABLED: ${H2_CONSOLE_ENABLED:-false}
+      # 严格模式：true 时生产 profile（mysql/prod）下出现不安全配置会逐条 ERROR 后拒绝启动；
+      # 默认 false 保持告警模式，让本地/体验 compose 不被卡死。生产模板要求 true。
+      SECURITY_FAIL_ON_INSECURE: ${SECURITY_FAIL_ON_INSECURE:-false}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8081}
       # 限流客户端 IP 只信「compose 内置 nginx」这一个固定地址（见文件底部 networks.ipam）。
       # 不要把整个 Docker 网段（如 172.16.0.0/12）填进来：那样宿主机/容器来源的请求会全部
@@ -113,6 +116,15 @@ services:
       MCP_ENABLED: ${MCP_ENABLED:-false}
       # 高德 MCP server 用的「Web 服务」Key，与上面的 AMAP_KEY 不是同一个变量（见 docs/guide/mcp-amap.md）
       AMAP_MAPS_API_KEY: ${AMAP_MAPS_API_KEY:-}
+      # 高德 MCP 逐 server 治理（默认值与 application.yml 保持一致：留空/0 均表示不启用治理）
+      # 逗号分隔的远端原始工具名；留空 = 全部工具
+      MCP_AMAP_ALLOW_TOOLS: ${MCP_AMAP_ALLOW_TOOLS:-}
+      # 跨 run 配额；0 = 不限（压高德 10021）
+      MCP_AMAP_MAX_CALLS_PER_MINUTE: ${MCP_AMAP_MAX_CALLS_PER_MINUTE:-0}
+      # 连续失败打开熔断；0 = 关闭
+      MCP_AMAP_FAILURE_THRESHOLD: ${MCP_AMAP_FAILURE_THRESHOLD:-0}
+      # 熔断冷却；结束后放行一次半开探测
+      MCP_AMAP_COOLDOWN_MS: ${MCP_AMAP_COOLDOWN_MS:-60000}
       # ---------- 照片存储 ----------
       # local=backend-data 卷；s3=对象存储（多实例共享）。s3 缺少 bucket/ak/sk 会启动失败。
       PHOTOS_STORE: ${PHOTOS_STORE:-local}

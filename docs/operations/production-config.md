@@ -47,6 +47,7 @@ Windows PowerShell 生成密钥的方式（不使用 `Get-Random` 充当密钥�
 | `COOKIE_SECURE` | **是（HTTPS）** | `false` | `true` | 否 | 登录 Cookie 是否带 `Secure`；HTTPS 下设 `false` 属配置错误，HTTP 下设 `true` 会“登录成功但立刻 401” |
 | `DEMO_ACCOUNT` | **是（生产 false）** | yml `true` / compose `false` | `false` | 否 | 仅控制启动时是否创建 `demo/demo123`；不会删除已存在的 demo 账号 |
 | `H2_CONSOLE_ENABLED` | **是（生产 false）** | `false` | `false` | 否 | `true` 会把 `/h2-console/**` 加进**免认证白名单**（`SecurityConfig`）；生产必须关闭 |
+| `SECURITY_FAIL_ON_INSECURE` | 否（生产模板 `true`） | `false` | `true` | 否 | 严格模式开关（配置键 `travel.security.fail-on-insecure`）。`true` 时在 `mysql`/`prod` profile 下出现「demo 账号开启 / `cookie-secure=false` / H2 控制台开启」任一项，会**逐条 ERROR 后拒绝启动**；无违规时打印通过行。默认 `false` 保持只告警；详见 §4.2。compose 已透传 |
 | `CORS_ALLOWED_ORIGINS` | **是（收敛域名）** | 本地 5173/4173 两套 | `https://your-domain.example.com` | 否 | 逗号分隔；带 `allowCredentials=true`，**不能填 `*`**（Spring 会拒绝） |
 | `RATE_LIMIT_ENABLED` | **是（保持 true）** | `true` | `true` | 否 | 限流总开关；关掉等于放弃登录爆破/刷模型保护 |
 | `RATE_LIMIT_TRUSTED_PROXIES` | 反代部署必填 | 空 | `172.31.240.10/32`（compose 内置 nginx 的固定地址） | 否 | 只信受信代理；默认空 = 不读 `X-Forwarded-For`，反代后所有请求会按代理 IP 共用桶 |
@@ -108,6 +109,10 @@ curl -sS -H "Authorization: Bearer $LLM_API_KEY" "$LLM_BASE_URL/models"
 | `AMAP_KEY` | **是（要真实地图）** | 空 | `<Web 服务 Key>` | **是** | 后端高德 **「Web 服务」** 类型 Key（地理编码/POI/路线）；**不能**复用前端 JS API Key |
 | `AMAP_MAPS_API_KEY` | 启用 MCP 时是 | 空 | `<Web 服务 Key>` | **是** | 高德 MCP server 子进程专用，变量名单数 `KEY`；与 `AMAP_KEY` 不是一个值 |
 | `MCP_ENABLED` | 否 | `false` | `true` | 否 | 开启后用 `npx @amap/amap-maps-mcp-server` 注册 12 个只读工具；单个 server 失败只 WARN |
+| `MCP_AMAP_ALLOW_TOOLS` | 否 | 空（全部工具） | 如 `maps_geo,maps_direction_driving` | 否 | 逗号分隔的**远端原始**工具名；留空 = 不限制。compose 已透传 |
+| `MCP_AMAP_MAX_CALLS_PER_MINUTE` | 否 | `0`（不限） | `30` | 否 | 跨 run 每分钟调用上限；`0` = 不限（靠高德 `10021` 退避兜底）。compose 已透传 |
+| `MCP_AMAP_FAILURE_THRESHOLD` | 否 | `0`（关闭） | `3` | 否 | 连续失败达到该次数打开熔断；`0` = 不熔断。compose 已透传 |
+| `MCP_AMAP_COOLDOWN_MS` | 否 | `60000` | `60000` | 否 | 熔断冷却毫秒数；结束后只放行一次半开探测。compose 已透传 |
 | `VITE_AMAP_KEY` | 行程地图是 | 空 | `<Web 端 JS API Key>` | 否（公开标识） | 构建期注入，出现在前端产物里；与后端 Key 不同 |
 | `VITE_AMAP_SECURITY_CODE` | 行程地图是 | 空 | `<安全密钥>` | 否（公开标识） | 与 JS API Key 配套 |
 | `VITE_FOOTPRINT_BASEMAP` | 否 | `amap` | `amap` | 否 | 足迹底图；商用前确认高德瓦片授权 |
@@ -263,9 +268,9 @@ services:
 | `RATE_LIMIT_TRUSTED_PROXIES` 空但有两层反代 | 所有请求按最内层代理 IP 计数 → 全站共用一个登录桶 | 登录 429 集中出现 | **不可接受**：必须配受信代理网段 |
 | `APP_TIMEZONE`/`TZ` 未生效（自建镜像） | “今天/明天”整体偏一天 | `/api/system/status` 的 `timezone`；日志 `应用时区已固定为` | **不可接受** |
 
-> **状态字段口径**：`/api/system/status` 需要登录。当前返回 **28 个基础字段**（`SystemController#status`；配额开启时另加 2 个）：`llmConfigured`、`llmVerified`、`llmModel`、`llmHint`、`llmProvider`、`llmModelAvailable`、`llmModelError`、`llmModelCheckPending`、`amapConfigured`、`geoProvider`、`geoHint`、`timezone`、`routeProvider`、`routeConfigured`、`amapVerified`、`routeLastError`、`routeHint`、`mcpEnabled`、`mcpConnected`、`mcpToolCount`、`mcpServers`、`mcpLastError`、`mcpHint`、`amapMcpToolCount`、`priceProvider`、`priceHint`、`pendingPlanStore`、`rateLimitEnabled`，以及配额开启时的 `llmQuotaUsed`/`llmQuotaLimit`。路线只配 Key 但从未成功调用时，`routeProvider` 必须是 `estimated`（ADR-006），估算不伪装成实时。
+> **状态字段口径**：`/api/system/status` 需要登录。当前返回 **37 个基础字段**（`SystemController#status`；配额开启时另加 2 个）：`llmConfigured`、`llmVerified`、`llmLastVerifiedAt`、`llmLastFailureAt`、`llmModel`、`llmHint`、`llmProvider`、`llmModelAvailable`、`llmModelError`、`llmModelCheckPending`、`amapConfigured`、`geoProvider`、`geoHint`、`timezone`、`routeProvider`、`routeConfigured`、`amapVerified`、`amapLastVerifiedAt`、`amapLastFailureAt`、`routeLastError`、`routeHint`、`weatherProvider`、`weatherLastError`、`weatherLastVerifiedAt`、`weatherLastFailureAt`、`weatherHint`、`mcpEnabled`、`mcpConnected`、`mcpToolCount`、`mcpServers`、`mcpLastError`、`mcpHint`、`amapMcpToolCount`、`priceProvider`、`priceHint`、`pendingPlanStore`、`rateLimitEnabled`，以及配额开启时的 `llmQuotaUsed`/`llmQuotaLimit`。其中 8 个是「最近一次真实验证」的时间戳（`llmLastVerifiedAt`/`llmLastFailureAt`、`amapLastVerifiedAt`/`amapLastFailureAt`、`weatherLastVerifiedAt`/`weatherLastFailureAt`，以及 `mcpServers[]` 行内的 `lastVerifiedAt`/`lastFailureAt`）：ISO-8601 带时区偏移（例 `2026-11-27T21:55:02+08:00`），**从未发生为 `null`**（不是 1970，也不是当前时间）。路线只配 Key 但从未成功调用时，`routeProvider` 必须是 `estimated`（ADR-006），估算不伪装成实时。
 
-> **启动期配置体检**：`SecurityStartupGuard` 在 `mysql` / `prod` profile 下会对「H2 控制台开启、demo 账号开启、`cookie-secure=false`」三项输出 `[SECURITY]` 前缀 WARN。它**只告警、不阻止启动**（避免把部署直接卡死），所以上线核对时要把这三条 WARN 当作**硬失败**处理：看到任何一条都先修配置再发布。
+> **启动期配置体检**：`SecurityStartupGuard` 在 `mysql` / `prod` profile 下会对「H2 控制台开启、demo 账号开启、`cookie-secure=false`」三项输出 `[SECURITY]` 前缀日志。默认 `SECURITY_FAIL_ON_INSECURE=false` 时**只 WARN、不阻止启动**（保证本地/体验 compose 能起来）；生产模板要求 `SECURITY_FAIL_ON_INSECURE=true`，此时会**先逐条 ERROR 打出全部违规项再拒绝启动**（fail-fast），无违规时打印 `[SECURITY] 生产配置体检通过`。边界与验收方式见 §4.2。
 
 ```bash
 # 登录后带 Cookie 自检
@@ -287,15 +292,38 @@ curl -sS -b cookies.txt http://localhost:8081/api/system/status
 | `mcpEnabled` / `mcpConnected` | boolean | `mcpConnected` 仅在“桥接已启动且至少一个 server 连接成功”时为 true |
 | `mcpToolCount` | int | MCP 桥接注册的工具总数；0 = 没有可用的外部工具 |
 | `amapMcpToolCount` | int | 从注册表发现的高德语义工具数；与 `mcpToolCount` 口径不同，分开看 |
-| `mcpServers` | array | 每个 server 的 `name/connected/toolCount/lastError` 与治理计数 `calls/failures/rejected/circuit`；配额窗口 `callsThisMinute/maxCallsPerMinute`（未配置配额时同为 `null`，不是 0） |
+| `mcpServers` | array | 每个 server 的 `name/connected/toolCount/lastError`、治理计数 `calls/failures/rejected/circuit`、验证时间 `lastVerifiedAt/lastFailureAt`；配额窗口 `callsThisMinute/maxCallsPerMinute`（未配置配额时同为 `null`，不是 0） |
 | `mcpLastError` / `mcpHint` | string | 最近一次接入失败原因与中文提示；`mcpHint` 不会夸大接入状态 |
 | `routeProvider` | `amap` / `estimated` | 只有最近一次真实路径调用成功才允许 `amap` |
 | `amapVerified` / `routeLastError` | boolean / string | 高德路径是否真实成功、失败原因（含 infocode，不含 Key） |
+| `llmLastVerifiedAt` / `llmLastFailureAt` / `amapLastVerifiedAt` / `amapLastFailureAt` / `weatherLastVerifiedAt` / `weatherLastFailureAt` | string/null | 各组件最近一次**真实验证**成功/失败的时间，ISO-8601 带偏移（例 `2026-11-27T21:55:02+08:00`）；`null` = 该时间从未发生，**不是** 1970 或当前时间。`amap*` 对应真实路径调用（与 `amapVerified`/`routeLastError` 同源），`weather*` 只统计真实外呼（模拟天气、超出 16 天窗口这类输入边界不算） |
 | `priceProvider` | string | 恒为 `reference-estimate`：价格只有本地参考估算，没有实时房态/库存 |
 | `timezone` | string | 实际生效时区；排查“日期差一天”先看它 |
 | `pendingPlanStore` | string | 恒为 `database`（待确认方案落库，多实例可用） |
 
-> **仍缺的一项**：路线图 P0-A 还要求展示“最近验证时间”，当前接口只有布尔值与错误原因，**没有 `lastVerifiedAt` 之类的字段**；这属于 P0-A 的剩余差距，定位故障时暂用日志时间线 + `llm.calls`/`external.degraded` 指标。
+> **“最近验证时间”已补齐**（P0 运维可见性）：`llmConfigured`/`llmVerified` 这类布尔值回答“有没有成”，`*LastVerifiedAt`/`*LastFailureAt` 回答“什么时候”——两者都带偏移，运维不必再靠日志时间线推断“这条 ‘已配置但尚未验证’ 是 5 分钟前还是三天前”。从未发生的时间保持 `null`，不拿 0 或当前时间伪装；MCP 的时间戳按 server 逐个给，治理拒绝（白名单/配额/熔断）不算 server 验证失败。
+
+### 4.2 严格模式与有意降级
+
+两类配置必须分开看，不能混成同一套“缺了就不许启动”：
+
+| 类别 | 具体项 | 缺/错时的行为 | 生产判定 |
+| --- | --- | --- | --- |
+| **不安全配置**（`SecurityStartupGuard` 体检） | `DEMO_ACCOUNT=true`、HTTPS 部署下 `COOKIE_SECURE=false`、`H2_CONSOLE_ENABLED=true` | `SECURITY_FAIL_ON_INSECURE=true` 时逐条 ERROR 后抛 `IllegalStateException` 拒绝启动；`false` 时只 WARN | 必须整改；生产模板要求 fail-fast |
+| **有意的能力降级**（不阻断启动） | `LLM_API_KEY` / `AMAP_KEY` / `AMAP_MAPS_API_KEY` 缺失、`MCP_ENABLED=false` 或 MCP 子进程失败、`PHOTOS_STORE=local` 时无 S3 凭据 | 启动成功，但对应能力不可用；`/api/system/status` 如实给出 `llmConfigured=false` / `amapConfigured=false` / `mcpConnected=false` 等，页面有降级文案 | 可接受，但**不得对外宣称该能力可用** |
+
+严格模式的行为细节：
+
+- **生产 profile**（`mysql` / `prod`）+ `SECURITY_FAIL_ON_INSECURE=true` + 有违规：日志先出现 N 条 `[SECURITY]` ERROR（N = 违规项数，一次看全），随后抛出 `IllegalStateException`，进程非零退出。
+- **生产 profile** + `true` + 无违规：输出一条 `[SECURITY] 生产配置体检通过：demo 账号关闭 / Cookie Secure / H2 控制台关闭`，之后照常启动。发布自检的口径是“**有通过行、无 `[SECURITY]` WARN/ERROR**”，不再需要人工把 WARN 当硬失败解读。
+- 默认 `false`（含 compose 默认）：行为与旧版一致，只 WARN，快速体验与集成测试不受影响。
+- 非生产 profile（本地 H2 / `test`）：不体检、不阻断，严格开关也不影响本地开发。
+
+能力降级的边界：
+
+- 缺 `LLM_API_KEY` 走规则引擎；缺高德 Key 退 OSM 定位与 `estimated` 路线；MCP 缺 Key / 启动失败只跳过；都**不阻断启动**，但状态接口必须如实说未配置/未连接。
+- 例外：**显式选择 `PHOTOS_STORE=s3`** 但缺 `S3_BUCKET` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` 会在 `S3PhotoStore` 构造期启动失败——这是“已声明要用 S3 却没配全”的 fail-fast，不属于安全体检，也不要靠 `SECURITY_FAIL_ON_INSECURE=false` 绕过。
+- 通过行只覆盖安全三项；LLM/高德/MCP 是否可用仍要看 `/api/system/status`，两者不能互相替代。
 
 ---
 
@@ -314,7 +342,9 @@ curl -sS -b cookies.txt http://localhost:8081/api/system/status
 | **用户可见变量合计** | **67** | 55 + 3 + 4 + 5；口径与 [部署与运维 §5.8](../guide/deployment.md) 一致 |
 | compose 内部固定（不需要 `.env`） | 2 | `SPRING_DATA_REDIS_HOST=redis`、`SPRING_DATA_REDIS_PORT=6379`（外部 Redis 用 override 覆盖） |
 
-> 本机**没有 Docker**，`docker compose config` **未执行**；本次只对 `docker-compose.yml` 做了 YAML 语法解析（`python -c "import yaml; yaml.safe_load(...)"`，见 §7）。真实渲染/启动验证属于未验证项。
+> 本机 Docker **CLI 可用 / daemon 未常驻**（2026-11-27 实测：`docker compose version` = v5.7.0，`docker compose config --quiet` exit 0；`docker info` 失败，daemon 未启动）。因此配置**渲染**已实测通过，但**真实容器启动/运行**仍属未验证项；§7 的 YAML 解析是更早的静态核对。
+
+> 2026-11-28 更新：compose 已补透传 `SECURITY_FAIL_ON_INSECURE` 与 4 个 MCP 治理变量（`MCP_AMAP_ALLOW_TOOLS` / `MCP_AMAP_MAX_CALLS_PER_MINUTE` / `MCP_AMAP_FAILURE_THRESHOLD` / `MCP_AMAP_COOLDOWN_MS`），并用 `docker compose config` 核对渲染值。上表 55/50/67 的合计数是旧口径（早于 P0 可靠链路、发票 OCR 与 MCP 治理变量，本轮不做全量重算）；新增 5 项已实际透传，全量统计与 [部署与运维 §5.8](../guide/deployment.md) 的同步归文档口径维护。
 
 ### 5.1 仍然不能只靠 `.env` 改变的量
 
@@ -365,6 +395,7 @@ services:
 - [ ] MySQL/Redis/S3 口令是强随机值；轮换顺序为先改库内/控制台、后改环境变量。
 - [ ] 日志轮转已配置（`backend`/`web` 的 `json-file` 为 10m × 3，待真实容器验证）；`docker compose logs web` 不再出现 `ticket=`（nginx `log_format without_args`，待真实容器验证）。
 - [ ] 用 `docker compose config` 渲染过一遍最终配置，确认 §5.1 的 5 个未透传项符合预期。
+- [ ] `SECURITY_FAIL_ON_INSECURE=true`：启动日志出现 `[SECURITY] 生产配置体检通过`，且 `docker compose logs backend | grep '[SECURITY]'` 没有 WARN/ERROR 行（严格模式启动失败时日志含全部违规项与整改变量名）。
 - [ ] 启动日志无 `未配置环境变量 JWT_SECRET`、`已创建演示账号`、`[SECURITY]` 警告；`/api/system/status` 与 §4 的预期一致。
 
 ---
@@ -374,12 +405,13 @@ services:
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
 | 用全新生产 `.env` 在真实环境启动 | **未验证** | 本文行为来自源码与既有文档；没有新的生产启动记录 |
-| `docker compose config` 渲染 / 整栈启动 | **未执行** | 本机无 Docker；只做了 `docker-compose.yml` 的 YAML 语法解析（`python -c "import yaml; yaml.safe_load(...)"`） |
+| `docker compose config` 渲染 / 整栈启动 | **渲染已执行（2026-11-27）；整栈启动未执行** | `docker compose config --quiet` exit 0（CLI v5.7.0）；daemon 未常驻（`docker info` 失败），整栈启动仍属未验证项 |
 | nginx `log_format without_args` | **待真实容器验证** | 配置已写入 `travel-agent-web/nginx.conf`；未执行 `nginx -t` / 未重启容器验证 |
 | Redis 服务与 `RATE_LIMIT_STORE=redis` | **未验证** | compose 已加 `redis` 服务与 healthcheck；本机无法启动验证多实例共享 |
 | S3 `S3_*` → `TRAVEL_PHOTOS_S3_*` 映射 | **未验证** | 仅按 compose 文件核对变量名；未连真实对象存储 |
 | 模型可用清单 | 2026-11-22 核对过一次 | 供应商会变；换 Key/provider 必须重核 |
 | 启动模型探测（`llmModelAvailable`） | 有单测覆盖（`LlmModelProbeTest` / `SystemControllerStatusTest`），**未在本文用真实 Key 做一次启动验证** | 探测失败/关闭时为 `null`，不要当成可用 |
+| 严格模式启动冒烟（H2 基线 + `prod` profile） | **已验证（2026-11-28）** | 失败路径（`DEMO_ACCOUNT=true` + `SECURITY_FAIL_ON_INSECURE=true`）：2 条 `[SECURITY]` ERROR + `IllegalStateException`，Maven 报 `Process terminated with exit code: 1`；通过路径（三项安全配置齐全）：仅 1 条 `[SECURITY] 生产配置体检通过` INFO，WARN/ERROR 为 0。**未验证** `mysql` profile 连真实 MySQL 的启动（需 MySQL 实例） |
 | 高德 Key 权限/配额 | **未在本文核对** | 需以控制台实际配置与合同为准；代码只在 `10021` 重试 1 次 |
 | S3 真实读写与权限 | **未在本文验证** | 仅源码/单测层面的错误语义（见 [外部依赖降级矩阵](../guide/external-dependencies.md)） |
 | Redis 多实限流 | **未在本文验证** | fail-open 行为有单测覆盖；生产多实例效果需演练 |

@@ -22,3 +22,14 @@ spring:
   h2:
     console:
       enabled: false
+
+travel:
+  # 生产默认安全：mysql profile 覆盖 application.yml 的开发友好默认值（本地 H2 开发仍可 demo 登录）。
+  # 环境变量优先于这里的默认值，显式设置时仍按环境变量生效。
+  demo-account:
+    # demo/demo123 是公开弱口令，生产默认不创建；确需演示时显式设 DEMO_ACCOUNT=true
+    enabled: ${DEMO_ACCOUNT:false}
+  jwt:
+    # HTTPS 部署默认要求 Secure Cookie；纯 http 调试需显式设 COOKIE_SECURE=false，
+    # 否则表现为「登录成功但立刻 401」（浏览器不回传 Secure Cookie）
+    cookie-secure: ${COOKIE_SECURE:true}
