@@ -40,6 +40,8 @@ alertmanager.rendered.yml
 .DS_Store
 Thumbs.db
 .workbuddy-ai/
+# MCP 守护进程本地状态（registry 含本地 token 与 socket，绝不入库）
+.zion-mcp/
 travel-agent-web/tsconfig.tsbuildinfo
 
 # ---- Playwright e2e 产物 ----
