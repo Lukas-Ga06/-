@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/expenses/overview": {
         parameters: {
             query?: never;
@@ -1070,6 +1086,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListCitySuggestion: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["CitySuggestion"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListConversationSummary: {
             /** Format: int32 */
             code?: number;
@@ -1327,6 +1350,14 @@ export interface components {
             title?: string;
             /** Format: int32 */
             version?: number;
+        };
+        CitySuggestion: {
+            /** Format: double */
+            lat?: number;
+            /** Format: double */
+            lng?: number;
+            name?: string;
+            source?: string;
         };
         ClearConversationRequest: {
             conversationId: string;
@@ -2583,6 +2614,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListCitySuggestion"];
                 };
             };
         };

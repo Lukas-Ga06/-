@@ -1,9 +1,16 @@
-import { Button, DatePicker, Input, InputNumber, Radio } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { AutoComplete, Button, DatePicker, Input, InputNumber, Radio, Tag } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
+import { searchCities, type CitySuggestion } from '../../../api/city';
 import type { CompanionType, PlanFormState } from '../planForm';
 import { describeParsed, lowConfidenceHints, type ParsedPlanPrompt } from '../parsePrompt';
 import type { PatchPlanForm } from './types';
+
+/** 目的地补全防抖：太短会每敲一个字都请求一次，太长会让补全看起来没反应 */
+const CITY_SEARCH_DEBOUNCE_MS = 300;
+/** 与后端一致的最短查询长度：更短时后端返回空数组，这里也就不用发请求 */
+const CITY_SEARCH_MIN_LENGTH = 2;
 
 const COMPANION_CHIPS: { key: CompanionType; label: string }[] = [
   { key: 'alone', label: '独自' },
@@ -31,6 +38,61 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
   const timeMode = form.startDate && form.endDate ? 'dates' : 'days';
   const parsedParts = parsedPrompt ? describeParsed(parsedPrompt) : [];
   const parsedHints = parsedPrompt ? lowConfidenceHints(parsedPrompt) : [];
+
+  const [cityOptions, setCityOptions] = useState<CitySuggestion[]>([]);
+  const [citySearching, setCitySearching] = useState(false);
+  // 查询序号：迟到的响应据此丢弃，避免把上一次查询的候选盖到当前输入上
+  const citySearchSeq = useRef(0);
+  const citySearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (citySearchTimer.current) clearTimeout(citySearchTimer.current);
+    },
+    [],
+  );
+
+  const searchCity = (keyword: string) => {
+    if (citySearchTimer.current) clearTimeout(citySearchTimer.current);
+    const query = keyword.trim();
+    const seq = ++citySearchSeq.current;
+    if (query.length < CITY_SEARCH_MIN_LENGTH) {
+      setCityOptions([]);
+      setCitySearching(false);
+      return;
+    }
+    setCitySearching(true);
+    // 先清掉上一轮的候选：新关键词还在防抖/请求中时，旧候选已经和输入对不上，
+    // 留着它会让用户误选到上一个城市的建议
+    setCityOptions([]);
+    citySearchTimer.current = setTimeout(() => {
+      searchCities(query)
+        .then((cities) => {
+          if (seq === citySearchSeq.current) setCityOptions(cities);
+        })
+        .catch(() => {
+          // 补全只是锦上添花：请求失败既不弹错也不禁用手输，用户仍可把城市名打完
+          if (seq === citySearchSeq.current) setCityOptions([]);
+        })
+        .finally(() => {
+          if (seq === citySearchSeq.current) setCitySearching(false);
+        });
+    }, CITY_SEARCH_DEBOUNCE_MS);
+  };
+
+  const citySelectOptions = cityOptions.map((city) => ({
+    value: city.name,
+    label: (
+      <span className="plan3-city-option">
+        {city.name}
+        {city.source === 'amap' && (
+          <Tag className="plan3-city-option-tag" color="blue" bordered={false}>
+            在线
+          </Tag>
+        )}
+      </span>
+    ),
+  }));
 
   return (
     <div className="plan3-step-body">
@@ -76,13 +138,23 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
         </div>
         <div className="plan3-row">
           <div className="plan3-field-grow">
-            <Input
-              data-testid="planner-destination"
-              placeholder="目的地，例如：东京、巴黎、伦敦"
+            <AutoComplete
+              className="plan3-city-search"
               value={form.destination}
+              options={citySelectOptions}
+              // 候选由后端按「前缀优先、其次包含」算好，前端不再二次过滤（在线候选名可能与输入不同形）
+              filterOption={false}
               maxLength={60}
-              onChange={(e) => patch({ destination: e.target.value })}
-            />
+              notFoundContent={citySearching ? '正在搜索城市…' : null}
+              onSearch={searchCity}
+              onChange={(value) => patch({ destination: value ?? '' })}
+            >
+              {/* 自定义输入框：外观与原 Input 完全一致，同时保留 antd AutoComplete 的下拉交互 */}
+              <Input
+                data-testid="planner-destination"
+                placeholder="目的地，例如：东京、巴黎、伦敦"
+              />
+            </AutoComplete>
           </div>
         </div>
       </div>
