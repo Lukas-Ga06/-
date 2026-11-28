@@ -25,8 +25,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -90,6 +94,9 @@ class ReleaseAcceptanceTest extends IntegrationTestSupport {
 
     @Autowired
     private ScheduleItemRepository scheduleItemRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private AgentContext context(Account account, Long tripId, String message) {
         AgentContext ctx = new AgentContext();
@@ -227,6 +234,64 @@ class ReleaseAcceptanceTest extends IntegrationTestSupport {
 
     // ==================== 用例 3：提交与同步之间崩溃可自愈 ====================
 
+    private List<PlanOutbox> outboxRows(String planId) {
+        return outboxRepository.findByPlanIdOrderByIdAsc(planId);
+    }
+
+    /**
+     * 把到期时间推到未来：投递器只领 {@code next_attempt_at <= now} 的行，
+     * 推到未来期间任何调度线程都看不见它们，崩溃现场才能被稳定断言。
+     */
+    private void parkOutbox(String planId, Duration ahead) {
+        LocalDateTime notDue = LocalDateTime.now().plus(ahead);
+        for (PlanOutbox row : outboxRows(planId)) {
+            row.setNextAttemptAt(notDue);
+            outboxRepository.save(row);
+        }
+    }
+
+    /** 恢复到期：等价于进程重启后第一轮投递看到的现场 */
+    private void makeOutboxDue(String planId) {
+        LocalDateTime due = LocalDateTime.now().minusSeconds(1);
+        for (PlanOutbox row : outboxRows(planId)) {
+            row.setNextAttemptAt(due);
+            outboxRepository.save(row);
+        }
+    }
+
+    /**
+     * 有界等待三个模块全部 DONE。
+     *
+     * <p>只等「最终状态」，不用定长 sleep 去赌后台调度是否正好跑完一轮：没投完就继续轮询，
+     * 到截止时间仍未完成即失败，并带上每行最后的 status / attempts 作为读数。
+     */
+    private void awaitOutboxDone(String planId, Duration timeout) {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadline) {
+            List<PlanOutbox> rows = outboxRows(planId);
+            if (rows.size() == 3 && rows.stream().allMatch(row -> PlanOutbox.STATUS_DONE.equals(row.getStatus()))) {
+                return;
+            }
+            sleep(50L);
+        }
+        List<PlanOutbox> last = outboxRows(planId);
+        assertThat(last)
+                .as("有界等待 " + timeout.toMillis() + "ms 后三个模块仍未全部投递完成: "
+                        + last.stream().map(row -> row.getModule() + "=" + row.getStatus()
+                                + "(attempts=" + row.getAttempts() + ")").toList())
+                .hasSize(3)
+                .allSatisfy(row -> assertThat(row.getStatus()).isEqualTo(PlanOutbox.STATUS_DONE));
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("等待 Outbox 收敛时线程被中断", e);
+        }
+    }
+
     @Test
     @DisplayName("验收 3/5：行程已提交但同步未跑（进程崩溃）时，Outbox 投递器能独立补齐且不重复")
     void syncRecoversAfterCrashBetweenCommitAndDelivery() throws Exception {
@@ -240,13 +305,40 @@ class ReleaseAcceptanceTest extends IntegrationTestSupport {
         Trip trip = tripService.create(account.id(), request);
 
         String planId = "release-acceptance-" + UUID.randomUUID();
-        // 模拟崩溃现场：行程事务已提交（trip 存在）、Outbox 待投递、同步台账根本不存在
-        assertThat(outboxService.enqueueAll(planId, account.id(), trip.getId())).isEqualTo(3);
+        // 模拟崩溃现场：行程事务已提交（trip 存在）、Outbox 待投递、同步台账根本不存在。
+        //
+        // 「入队」与「把到期时间推到未来」必须在同一个事务里完成：本上下文开着 @EnableScheduling
+        // （ConversationSchedulingConfig），PlanOutboxDispatcher#scheduledDispatch 默认每 5s 一轮、
+        // 启动后首轮立即执行；同一 JVM 里其它缓存上下文（共用 jdbc:h2:mem:travel-agent-test）的调度线程
+        // 也会投递同一张表。行一提交就是「已到期」，后台线程随时能在下面那条断言之前把它领走。
+        // 未提交的行别的连接看不见，所以先入队、再把到期时间推远、最后一起提交，崩溃现场才是确定的。
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(outboxService.enqueueAll(planId, account.id(), trip.getId())).isEqualTo(3);
+            parkOutbox(planId, Duration.ofMinutes(5));
+        });
+        assertThat(outboxRows(planId))
+                .as("崩溃现场：三条待投递事件都在，且都还是 PENDING")
+                .hasSize(3)
+                .allSatisfy(row -> assertThat(row.getStatus()).isEqualTo(PlanOutbox.STATUS_PENDING));
         assertThat(planExecutionRepository.findByPlanId(planId))
                 .as("崩溃现场：台账尚未生成").isEmpty();
 
-        assertThat(outboxDispatcher.dispatchDue())
-                .as("投递器应接管到期的 3 个模块").isGreaterThanOrEqualTo(3);
+        // 进程重启后的第一轮投递：把到期时间放回过去，由本线程驱动一轮（等价于 scheduledDispatch 首轮）
+        makeOutboxDue(planId);
+        outboxDispatcher.dispatchDue();
+
+        // 这里不能断言「一次 dispatchDue() 必须领满 3 条」：行级条件领取（PlanOutboxService#claim）
+        // 本来就允许多个投递者各领一部分，后台调度线程可能已经先领走 1~2 行，这一轮只投递剩下的；
+        // 返回值还是「本轮全部领取条数」（含其它方案的到期行），与本方案的 3 行不构成等式。
+        // 验收的是用户可观察的承诺：3 个模块最终都被投出去、台账与日程被补建、且没有任何一行被重复投递。
+        awaitOutboxDone(planId, Duration.ofSeconds(5));
+        assertThat(outboxRows(planId))
+                .as("三个模块最终都必须投递完成，且没有一行被重试过（attempts=0）")
+                .hasSize(3)
+                .allSatisfy(row -> {
+                    assertThat(row.getStatus()).isEqualTo(PlanOutbox.STATUS_DONE);
+                    assertThat(row.getAttempts()).isZero();
+                });
 
         java.util.Optional<PlanExecution> recovered = planExecutionRepository.findByPlanId(planId);
         assertThat(recovered).as("迟到路径必须补建执行台账").isPresent();
@@ -254,16 +346,22 @@ class ReleaseAcceptanceTest extends IntegrationTestSupport {
         assertThat(execution.getStatus()).isEqualTo(PlanExecution.STATUS_SUCCEEDED);
         assertThat(execution.getModulesJson())
                 .contains(PlanExecution.MODULE_CALENDAR, PlanExecution.MODULE_BUDGET, PlanExecution.MODULE_FOOTPRINT);
-        assertThat(scheduleItemRepository.findBySourceKey("plan-sync:" + planId + ":day:1"))
-                .as("日程必须由补投真正写出来").isPresent();
-        assertThat(outboxRepository.findByPlanIdOrderByIdAsc(planId))
-                .extracting(PlanOutbox::getStatus).containsOnly(PlanOutbox.STATUS_DONE);
+        for (int day = 1; day <= 3; day++) {
+            assertThat(scheduleItemRepository.findBySourceKey("plan-sync:" + planId + ":day:" + day))
+                    .as("日程必须由补投真正写出来：day=" + day)
+                    .isPresent();
+        }
+        assertThat(scheduleItemRepository.countByTripId(trip.getId()))
+                .as("三天行程各一条日程，没有重复创建")
+                .isEqualTo(3);
 
-        // 再投递一轮：幂等，不重复创建日程
+        // 再投递一轮：幂等，不重复创建日程，也不重建执行台账
         long schedulesBefore = scheduleItemRepository.countByTripId(trip.getId());
         outboxDispatcher.dispatchDue();
         assertThat(scheduleItemRepository.countByTripId(trip.getId()))
                 .as("重复投递不得重复创建").isEqualTo(schedulesBefore);
+        assertThat(planExecutionRepository.findByPlanId(planId).orElseThrow().getId())
+                .as("重复投递不得重建执行台账").isEqualTo(execution.getId());
     }
 
     // ==================== 用例 5：LLM 不可用仍能产出可审核方案 ====================
