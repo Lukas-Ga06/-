@@ -1,5 +1,6 @@
 package com.travel.agent.rag;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -29,7 +30,14 @@ import static org.assertj.core.api.Assertions.within;
  * <p><b>断言口径</b>：不断言具体余弦值（模型/版本会变），只断言「同义/同主题 > 无关主题 + 余量」；
  * 这是质量验收，不是排序基准。若模型换了，余量可能需重新标定——失败时先看是否换了模型。
  *
- * <p>成本：一次运行 6 次短文本 embedding，按 bge-m3 公开价目表可以忽略；不重建知识库、不写库。
+ * <p><b>假绿防线（2026-11-28 补充）</b>：{@link OpenAiCompatibleEmbeddingService} 在上游失败后会锁存降级、
+ * 把本地哈希向量当成结果返回而不抛异常，所以「Bean 类型对 + 向量非空 + 已归一化」三条在 HTTP 401 之后照样成立
+ * ——当次验收的 {@code realProviderIsActive} 就是这么绿过的。现在每个用例开头都要
+ * {@link EmbeddingProviderProbe#realProviderVector()} 命中真实 provider：探针向量与本地哈希逐字节相同即失败，
+ * 失败信息带配置、降级计数与「上游原始错误去哪看」。
+ *
+ * <p>成本：一次运行 8 次短文本 embedding（6 次语义样本 + 2 次真身探针），按 bge-m3 公开价目表可以忽略；
+ * 不重建知识库、不写库。
  */
 @EnabledIfEnvironmentVariable(named = "EMBEDDING_LIVE", matches = "true")
 @SpringBootTest
@@ -43,10 +51,16 @@ class EmbeddingLiveTest {
     private EmbeddingService embeddingService;
 
     @Autowired
+    private LocalHashEmbeddingService localHashEmbeddingService;
+
+    @Autowired
     private EmbeddingProperties properties;
 
+    @Autowired
+    private MeterRegistry meterRegistry;
+
     @Test
-    @DisplayName("真实服务被激活：配置可用、维度和向量的归一化正确")
+    @DisplayName("真实服务被激活：provider 未降级、维度和向量的归一化正确")
     void realProviderIsActive() {
         assertThat(properties.usable())
                 .as("EMBEDDING_ENABLED=true 且 EMBEDDING_API_KEY 非空，才会启用真实服务")
@@ -55,7 +69,7 @@ class EmbeddingLiveTest {
                 .as("启用后 @Primary 的真实实现必须接管（不是本地哈希兜底）")
                 .isInstanceOf(OpenAiCompatibleEmbeddingService.class);
 
-        float[] vector = embeddingService.embed("杭州西湖");
+        float[] vector = requireRealProvider();
         assertThat(vector).as("真实 embedding 不能返回空向量").isNotEmpty();
         double norm = 0;
         for (float value : vector) {
@@ -67,6 +81,8 @@ class EmbeddingLiveTest {
     @Test
     @DisplayName("语义质量：同义地标明显比无关主题更近（两座城市各一组）")
     void semanticSimilarityBeatsUnrelatedTopic() {
+        // 降级后的哈希余弦不是「语义质量」读数：先判 provider 身份，再比相似度
+        requireRealProvider();
         float[] westLake = embeddingService.embed("杭州西湖景区");
         float[] westLakeAlias = embeddingService.embed("西湖风景名胜区");
         float[] carRepair = embeddingService.embed("汽车维修保养");
@@ -88,6 +104,22 @@ class EmbeddingLiveTest {
                 .as("同义地标（北京故宫 ↔ 紫禁城）余弦 %.4f 应高于无关主题 %.4f + %.2f",
                         sameTopic2, unrelated2, MARGIN)
                 .isGreaterThan(unrelated2 + MARGIN);
+    }
+
+    /**
+     * 断言这一轮确实走真实 provider，并返回这次真实调用的向量。
+     *
+     * <p>为什么断言必须是失败信号而不是日志：{@code embed()} 会吞掉上游 401 并返回本地哈希向量，
+     * 只加日志的「防线」在 Key 失效时仍会是绿。
+     */
+    private float[] requireRealProvider() {
+        EmbeddingProviderProbe probe = new EmbeddingProviderProbe(
+                embeddingService, localHashEmbeddingService, meterRegistry);
+        float[] probed = probe.realProviderVector();
+        assertThat(probed)
+                .as(probe.failureReason(properties))
+                .isNotNull();
+        return probed;
     }
 
     private static double cosine(float[] left, float[] right) {
