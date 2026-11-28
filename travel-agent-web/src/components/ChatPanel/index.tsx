@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { App, Button, Input, Popconfirm, Tooltip } from 'antd';
 import {
   BookOutlined,
+  CalendarOutlined,
   CloseOutlined,
   CloudOutlined,
   CompassOutlined,
@@ -34,7 +35,7 @@ interface Props {
 }
 
 /**
- * 空对话只放 3–4 个明确任务入口（P1-G）：
+ * 空对话只放少量明确任务入口（P1-G）：
  * 按钮文案直接表达「能完成什么」，点下去仍然走同一条 Agent 链路。
  */
 const QUICK_TASKS: { label: string; prompt: string; icon: React.ReactNode }[] = [
@@ -44,9 +45,10 @@ const QUICK_TASKS: { label: string; prompt: string; icon: React.ReactNode }[] = 
     prompt: '明天下雨，帮我根据天气调整行程安排',
     icon: <CloudOutlined aria-hidden="true" />,
   },
+  { label: '看看日程', prompt: '看看我的日程', icon: <CalendarOutlined aria-hidden="true" /> },
   { label: '记一笔消费', prompt: '记一笔消费', icon: <WalletOutlined aria-hidden="true" /> },
   {
-    label: '查询攻略',
+    label: '查攻略',
     prompt: '查询旅行攻略：目的地有什么值得去的地方？',
     icon: <BookOutlined aria-hidden="true" />,
   },

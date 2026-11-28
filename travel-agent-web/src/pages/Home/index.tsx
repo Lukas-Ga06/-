@@ -282,7 +282,11 @@ export default function Home() {
             <button
               type="button"
               className="suggest-chip"
-              onClick={() => navigate('/knowledge')}
+              onClick={() =>
+                navigate(
+                  `/assistant?q=${encodeURIComponent('查询旅行攻略：目的地有什么值得去的地方？')}`,
+                )
+              }
               data-testid="home-quick-guide"
             >
               <ReadOutlined aria-hidden="true" /> 查询攻略

@@ -52,11 +52,12 @@ describe('AppShell · 信息架构（阶段 B）', () => {
 
     expect(screen.getByRole('button', { name: '我的行程' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'AI 助手' })).toBeTruthy();
-    // 旅行资料分组：攻略库替代「旅行知识库」的技术术语
-    expect(screen.getByRole('button', { name: '攻略库' })).toBeTruthy();
+    // 攻略库已并入 AI 助手，不再占一级导航；知识库能力仍由对话内的追问/保存提供
+    expect(screen.queryByRole('button', { name: '攻略库' })).toBeNull();
     expect(screen.getByRole('button', { name: '记账' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '备忘' })).toBeTruthy();
-    // 诊断已更名并收进设置语义
+    // 运行诊断不再单独出现在侧栏（路由仍在，供开发者直接访问）
+    expect(screen.queryByRole('button', { name: /运行诊断/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Agent 运行观察/ })).toBeNull();
   });
 
@@ -94,19 +95,12 @@ describe('AppShell · 信息架构（阶段 B）', () => {
     expect(api.signOut).toHaveBeenCalledTimes(1);
   });
 
-  it('诊断页在当前页高亮（active=diagnostics）', () => {
+  it('运行诊断不再注册到侧栏（active=diagnostics 也不产生入口）', () => {
     const { container } = renderShell('diagnostics');
 
-    // 开发环境才注册诊断入口；若存在则必须高亮，且不再有旧的 active=workbench 名称
-    const diag = Array.from(container.querySelectorAll('.sb-footer .sb-link')).find((el) =>
-      el.textContent?.includes('诊断'),
-    ) as HTMLElement | undefined;
-    if (diag) {
-      expect(diag.getAttribute('aria-current')).toBe('page');
-    } else {
-      // 生产构建不注册诊断入口：明确断言这一点，避免未来悄悄暴露
-      expect(container.querySelector('.sb-footer')?.textContent ?? '').not.toContain('诊断');
-    }
+    // 诊断页仍保留路由（/settings/diagnostics），但侧栏没有任何入口，也没有旧名称
+    expect(container.querySelector('.sb-footer')?.textContent ?? '').not.toContain('诊断');
     expect(container.textContent).not.toContain('Agent 运行观察');
+    expect(Array.from(container.querySelectorAll('[aria-current="page"]'))).toHaveLength(0);
   });
 });

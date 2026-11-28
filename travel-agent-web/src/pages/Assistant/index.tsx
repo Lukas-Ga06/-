@@ -111,7 +111,8 @@ export default function Assistant() {
               <RobotOutlined aria-hidden="true" className="page-title-icon" /> AI 助手
             </h1>
             <div className="dg-date">
-              旅行场景统一对话入口：行程规划 · 记账 · 备忘 · 日程 · 攻略库（意图自动路由）
+              旅行场景统一对话入口：行程规划 · 日程管理 · 记账 · 备忘 · 攻略
+              （直接说「把明天的签证改到下午 4 点」「把这段存成攻略：…」）
             </div>
           </div>
         </div>

@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { Badge, Button, Tooltip } from 'antd';
 import {
   BookOutlined,
-  BugOutlined,
   CheckSquareOutlined,
   CompassOutlined,
   EnvironmentOutlined,
@@ -11,7 +10,6 @@ import {
   MessageOutlined,
   MoonOutlined,
   PlusOutlined,
-  ReadOutlined,
   SettingOutlined,
   SunOutlined,
   WalletOutlined,
@@ -47,7 +45,6 @@ const GROUPS: {
   {
     section: '旅行资料',
     items: [
-      { key: 'knowledge', label: '攻略库', path: '/knowledge', icon: <ReadOutlined /> },
       { key: 'memos', label: '备忘', path: '/memos', icon: <CheckSquareOutlined /> },
       { key: 'expenses', label: '记账', path: '/expenses', icon: <WalletOutlined /> },
       { key: 'review', label: '回顾', path: '/review', icon: <BookOutlined /> },
@@ -112,9 +109,6 @@ export default function AppShell({
   if (insideShell) {
     return <>{children}</>;
   }
-
-  /** 运行诊断只对开发者暴露（方案 §6.2）：普通用户导航里看不到 DAG / 工具调用 / 异常类名 */
-  const devOnly = import.meta.env.DEV;
 
   return (
     <InsideShell.Provider value={true}>
@@ -189,20 +183,6 @@ export default function AppShell({
               </span>
               <span className="sb-label">设置</span>
             </button>
-            {devOnly && (
-              <button
-                type="button"
-                className={`sb-link ${active === 'diagnostics' ? 'active' : ''}`}
-                onClick={() => navigate('/settings/diagnostics')}
-                title="运行诊断"
-                aria-current={active === 'diagnostics' ? 'page' : undefined}
-              >
-                <span className="sb-icon" aria-hidden="true">
-                  <BugOutlined />
-                </span>
-                <span className="sb-label">运行诊断</span>
-              </button>
-            )}
             <div className="sb-user">
               <span className="sb-avatar">{(user?.nickname || user?.username || '旅')[0]}</span>
               <span className="sb-user-name">{user?.nickname ?? user?.username}</span>
