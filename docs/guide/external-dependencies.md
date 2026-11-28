@@ -82,6 +82,7 @@ sum by (provider) (rate(external_degraded_total[5m])) > 0.2
 ### 3.3 真实 Embedding
 
 - 配置：`travel.embedding.base-url` / `connect-timeout-ms`（默认 5000）/ `read-timeout-ms`（默认 15000）；`application.yml` 只覆盖 base-url / api-key / model。
+- 2026-11-28 复核（真实端点）：SiliconFlow `/embeddings` 返回 401 `Token is invalid`，服务按上述锁存逻辑降级；真实 provider 仍未验收，记录见[快照](../review/2026-11-28-real-provider-acceptance.md)。
 - 重试：**0**。
 - 降级链：`OpenAiCompatibleEmbeddingService` → `LocalHashEmbeddingService`（256 维 bigram 哈希）。**降级是进程内锁存**：第一次失败后不再请求真实端点，避免同一知识库混用两套向量空间导致余弦相似度归零。
 - 用户提示：无错误文案（`application.yml` 注释：失败「进程内锁定降级为本地字符 bigram 哈希」）。
