@@ -10,7 +10,7 @@
  * 用法：npm run test:coverage && node scripts/check-core-coverage.mjs
  *
  * 阈值 = 2026-11-19 基线向下取整 2-3 个点，只允许上调（ratchet），
- * 下调必须在 PR 说明具体文件与原因，并同步 docs/guide/frontend-quality.md。
+ * 下调必须在 PR 说明具体文件与原因（见 docs/guide/quality-gates.md）。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -78,7 +78,7 @@ for (const [metric, [covered, total]] of Object.entries(totals)) {
 if (failures.length > 0) {
   console.error(`\n[core-coverage] ✗ 低于阈值：\n  - ${failures.join('\n  - ')}`);
   console.error(
-    '  只允许上调阈值（ratchet）；下调必须在 PR 中说明并同步 docs/guide/frontend-quality.md',
+    '  只允许上调阈值（ratchet）；下调必须在 PR 中说明（见 docs/guide/quality-gates.md）',
   );
   process.exit(1);
 }

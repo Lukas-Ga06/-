@@ -114,7 +114,7 @@ services:
       WEATHER_SIMULATION: ${WEATHER_SIMULATION:-false}
       AMAP_KEY: ${AMAP_KEY:-}
       MCP_ENABLED: ${MCP_ENABLED:-false}
-      # 高德 MCP server 用的「Web 服务」Key，与上面的 AMAP_KEY 不是同一个变量（见 docs/guide/mcp-amap.md）
+      # 高德 MCP server 用的「Web 服务」Key，与上面的 AMAP_KEY 不是同一个变量（接入细节见 git 历史中的 mcp-amap 文档）
       AMAP_MAPS_API_KEY: ${AMAP_MAPS_API_KEY:-}
       # 高德 MCP 逐 server 治理（默认值与 application.yml 保持一致：留空/0 均表示不启用治理）
       # 逗号分隔的远端原始工具名；留空 = 全部工具

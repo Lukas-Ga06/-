@@ -81,7 +81,7 @@ management:
   metrics:
     distribution:
       # P95 面板与告警的前提：不生成 histogram bucket，PromQL 里 histogram_quantile 拿不到数据，
-      # 面板会「静默为空」而不是报错（见 docs/guide/observability.md 的 TravelLowHistogramMissing 兜底告警）。
+      # 面板会「静默为空」而不是报错（由 TravelLowHistogramMissing 兜底告警覆盖，见 docs/operations/alerts.yml）。
       percentiles-histogram:
         http.server.requests: true
         agent.stage: true
@@ -201,13 +201,14 @@ travel:
         timeout-ms: 30000
         # 逐 server 治理（第二阶段）：默认全关 = 与治理前行为一致。
         # 四个开关用扁平环境变量覆盖，改配置只需重启（不重建镜像）；取值语义、建议值与
-        # 「list 元素 env 绑定的坑」见 docs/guide/mcp-amap.md §2.4。
+        # 「list 元素 env 绑定的坑」：不要用 TRAVEL_MCP_SERVERS_0_* index 形式调参——会把同元素的
+        # name/command/env 挤成 Java 默认值；治理参数一律用上面的扁平占位（MCP_AMAP_*）。
         # 新增第二个 server 时整段复制，env 名前缀换成该 server 的别名（MCP_<别名>_...）。
         allow-tools: ${MCP_AMAP_ALLOW_TOOLS:}                       # 逗号分隔的远端原始工具名；留空 = 全部工具
         max-calls-per-minute: ${MCP_AMAP_MAX_CALLS_PER_MINUTE:0}   # 跨 run 配额；0 = 不限（压高德 10021）
         failure-threshold: ${MCP_AMAP_FAILURE_THRESHOLD:0}          # 连续失败打开熔断；0 = 关闭
         cooldown-ms: ${MCP_AMAP_COOLDOWN_MS:60000}                  # 熔断冷却；结束后放行一次半开探测
-  # 知识库版本化（batch10 / C）：见 docs/proposals/batch10-contract.md §3.2
+  # 知识库版本化（batch10 / C；契约文档已随文档精简移除，见 git 历史）
   rag:
     # 除 ACTIVE 版本外，额外保留最近 N 个历史版本的 chunk（更老的 INACTIVE 版本块由每日任务清理；
     # ACTIVE 版本与 version_id 为空的历史块永不清）。0 = 只保留 ACTIVE 版本的块。
@@ -215,7 +216,7 @@ travel:
     # 问答低相似度阈值（P1）：低于该余弦相似度的命中不进入回答上下文，改为如实说「暂无可靠资料」。
     # 只影响问答；知识库搜索与 Planner 研究仍能看到完整候选与分数。
     min-score: ${RAG_MIN_SCORE:0.05}
-  # P0 可靠确认链路（见 V25/V26 与 docs/proposals）：确认租约 + 事务性 Outbox。
+  # P0 可靠确认链路（见迁移 V25/V26）：确认租约 + 事务性 Outbox。
   # 这里只放「可运维调整的时长/次数」，默认值即安全值；改错不会丢数据，只会改变重试节奏。
   pending-plan:
     # 确认租约（分钟）：claim 后超过该时长仍停在 CONFIRMING 视为处理者崩溃，清扫回 PENDING。

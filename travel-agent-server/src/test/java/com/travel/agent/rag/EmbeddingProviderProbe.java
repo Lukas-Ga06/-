@@ -11,7 +11,7 @@ import java.util.Arrays;
  *
  * <p>为什么需要：{@link OpenAiCompatibleEmbeddingService#embed} 在调用失败后按设计<b>锁存降级并返回本地哈希向量</b>，
  * 不抛异常。于是「Bean 类型是真实实现 + 向量非空 + 已归一化」三条在上游返回 401 之后仍然成立——
- * 2026-11-28 的真实验收就是这样拿到假绿（见 {@code docs/review/2026-11-28-real-provider-acceptance.md} §3.2）。
+ * 2026-11-28 的真实验收就是这样拿到假绿（见 {@code docs/ACCEPTANCE.md} §0/§3）。
  *
  * <p>判定手段不改主代码、也不用反射：降级路径返回的就是 {@link LocalHashEmbeddingService#embed} 的输出本身，
  * 所以「探针文本的向量与本地哈希逐字节相同」⇔「这次调用没有经过真实 provider」。

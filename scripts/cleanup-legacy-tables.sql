@@ -15,7 +15,7 @@
 --   mysql --defaults-extra-file=<受控 cnf> --database=travel_agent \
 --     --init-command="SET @uid = 123" < scripts/cleanup-legacy-tables.sql
 --
--- 文档：docs/legal/data-deletion.md §4
+-- 文档：docs/operations/runbook.md 附录 D（原 docs/legal/data-deletion.md §4 已随文档精简移除，见 git 历史）
 -- ============================================================================
 
 -- STEP 1：只读盘点（确认每张表是否真的有该用户的数据；行数即审计证据）

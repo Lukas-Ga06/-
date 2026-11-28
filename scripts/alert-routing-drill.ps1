@@ -13,7 +13,7 @@
 
     它验证的是**配置与链路**，不是人的手机：接收端是本地 Sink（scripts/alert-webhook-sink.mjs），
     证据标 LOCAL-SINK。真实渠道（IM/电话/邮箱）的确认必须由值班人自己看到消息后回填
-    docs/review/<日期>-alert-routing-drill.md 的人工确认列。
+    docs/ACCEPTANCE.md 的告警验收记录。
 
     验证项（每项 PASS/FAIL 并写入 -OutDir）：
       0) 工具链与配置语法：promtool check rules（生产 alerts.yml 25 条）+ amtool check-config（渲染后的路由）
@@ -691,7 +691,7 @@ finally {
         [void]$lines.Add('> 生成时间：' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz') + ' ｜ 脚本：`scripts/alert-routing-drill.ps1` ｜ 退出码：' + $script:ExitCode)
         if ($Mode -eq 'drill') {
             [void]$lines.Add('> **LOCAL-SINK**：接收端是本地 Sink，证明的是「配置与链路正确」，不等于真实渠道（IM/电话/邮箱）已送达；')
-            [void]$lines.Add('> 真实渠道确认必须由值班人看到消息后回填 `docs/review/<日期>-alert-routing-drill.md` 的人工确认列。')
+            [void]$lines.Add('> 真实渠道确认必须由值班人看到消息后回填 `docs/ACCEPTANCE.md` 的告警验收记录。')
         }
         else {
             [void]$lines.Add('> **REAL-ENDPOINT**：使用环境变量里的真实 webhook；PASS 表示 Alertmanager 收到 HTTP 2xx，')

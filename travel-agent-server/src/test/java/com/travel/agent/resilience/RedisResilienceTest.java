@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>恢复语义：本类<b>没有锁存</b>——Redis 恢复后，下一次命令成功即恢复真实限流（用 mock 的
  * 「第一次抛异常、第二次返回计数」覆盖）；与 Embedding 的「永久降级需重启」形成对照，
- * 两者都在 {@code docs/guide/external-dependencies.md} 里写清。
+ * 两者的降级语义见 {@code docs/guide/capability-boundaries.md}。
  *
  * <p>真实不可达端口用 127.0.0.1:1（connection refused 立即返回）+ 200ms 命令/连接超时，
  * 用例耗时在百毫秒级，不会拖慢全量测试。

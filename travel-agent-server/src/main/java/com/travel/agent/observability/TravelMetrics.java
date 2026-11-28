@@ -61,7 +61,7 @@ import org.springframework.stereotype.Component;
  *   <tr><td>mcp.server.quota</td><td>mcp_server_quota</td><td>gauge</td><td>server=&lt;配置名&gt;</td></tr>
  * </table>
  *
- * <p>既有指标不重复造轮子（见 {@code docs/guide/observability.md}）：
+ * <p>既有指标不重复造轮子（指标与告警的对应关系见 {@code docs/operations/alerts.yml} 与 runbook）：
  * {@code agent.stage{stage}}、{@code llm.calls{result}}、{@code llm.latency}、
  * {@code structured.planning{path,result}}、{@code agent.tool.loop{result}}、
  * {@code sse.disconnects{reason}}、{@code ratelimit.failopen}。

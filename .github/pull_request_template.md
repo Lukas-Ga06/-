@@ -60,7 +60,7 @@
 
 - [ ] 没有提交真实密钥、`.env`、证书、用户数据或含密钥的日志/截图。
 - [ ] 新增/修改的日志不含 JWT、Cookie、API Key、票据、手机号等敏感信息。
-- [ ] 涉及用户数据删除/导出时，已同步 `docs/legal/data-deletion.md` 并验证残留为 0。
-- [ ] 涉及许可证/第三方依赖时，已同步 `docs/legal/licensing.md` 与 `docs/legal/third-party-services.md`。
-- [ ] 文档与代码一致；新增文档已挂到 `docs/guide/README.md` 或 `docs/operations/README.md`。
+- [ ] 涉及用户数据删除/导出时，已按 `docs/operations/runbook.md` 附录 D 验证残留为 0。
+- [ ] 涉及许可证/第三方依赖变更时，已在 PR 描述中说明（原 `docs/legal/` 已移除，发布前需重建合规文档）。
+- [ ] 文档与代码一致；10 篇保留文档的「最后验证」日期已按需刷新，`node scripts/docs-check.mjs` 通过。
 - [ ] 已确认不需要改 `ci.yml` / `codeql.yml`；若确实需要，单独说明原因并请 CI 维护方评审。

@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>两档口径（2026-11-28 补充）</b>：provider 身份必须显式记录并断言，否则绿色读数证明不了真实质量
  * ——当次验收上游返回 HTTP 401、进程锁存降级后，7 条评估集仍在哈希向量上跑出 Recall@5=0.857 / MRR=0.714
- * 并绿（见 {@code docs/review/2026-11-28-real-provider-acceptance.md} §3.3）。
+ * 并绿（见 {@code docs/ACCEPTANCE.md} §0/§3）。
  * <ul>
  *   <li><b>哈希基线档</b>（{@code travel.embedding.enabled=false}，CI 与本地默认）：阈值照旧，
  *       输出与断言说明都标明「本地哈希降级实现，不代表真实 provider 质量」；</li>

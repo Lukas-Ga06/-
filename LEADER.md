@@ -80,7 +80,7 @@
 
 - 动生产配置或密钥：`docker-compose*.yml`、`JWT_SECRET`、`COOKIE_SECURE`、`DEMO_ACCOUNT`、CI secret。
 - 改已发布迁移脚本、下调门禁阈值、新增豁免条目。
-- 改 `LICENSE` 或 `docs/legal/*` 的结论性口径。
+- 改 `LICENSE` 或合规结论性口径（原 `docs/legal/*` 已移除，git 历史可查）。
 - 需求与 `docs/guide/capability-boundaries.md` 冲突（如要求"模拟天气兜底""实时库存"）。
 - 合并、发版、删分支、删数据。
 - 卡在外部依赖：真机、真实 Key、Docker、MySQL 实例。

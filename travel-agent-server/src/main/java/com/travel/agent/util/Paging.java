@@ -14,7 +14,7 @@ import java.util.List;
  * - {@link #DEFAULT_LIMIT} / {@link #MAX_LIMIT}：历史「内存切片」{@link #slice} 的兜底上限。
  *   尚未迁移到数据库分页的调用方（照片/日程/知识版本等）仍在使用，保持原值不动，避免跨模块行为突变。
  * - {@link #DEFAULT_PAGE_LIMIT} / {@link #MAX_PAGE_LIMIT}：第九批列表分页契约
- *   （limit 默认 20、上限 200、offset 负数按 0；见 docs/proposals/batch9-contract.md §1）。
+ *   （limit 默认 20、上限 200、offset 负数按 0；契约文档已随文档精简移除，见 git 历史）。
  *
  * 新代码一律用 {@link #pageable} 把 limit/offset 下推数据库，**不得再用 {@link #slice}
  * 做列表主路径**（列表数据量由 DB 决定，不先全量加载再内存截取）。

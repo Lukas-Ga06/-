@@ -2929,7 +2929,7 @@
     }
   },
   "info" : {
-    "description" : "多模态智能旅行 Agent 服务端 REST 契约。\n\n- 机器契约：GET /v3/api-docs（快照见仓库 docs/api/openapi.json）\n- 前端类型：travel-agent-web/src/api/generated/schema.d.ts（openapi-typescript 生成）\n- 业务语义：docs/guide/api-reference.md；契约流程：docs/guide/api-contract.md\n除登录/注册、渠道回调和健康检查外，所有接口都需要登录态（Authorization Bearer 或 httpOnly Cookie）。\n",
+    "description" : "多模态智能旅行 Agent 服务端 REST 契约。\n\n- 机器契约：GET /v3/api-docs（快照见仓库 docs/api/openapi.json）\n- 前端类型：travel-agent-web/src/api/generated/schema.d.ts（openapi-typescript 生成）\n- 业务语义：Controller / DTO 源码与集成测试断言；契约流程：docs/guide/api-contract.md\n除登录/注册、渠道回调和健康检查外，所有接口都需要登录态（Authorization Bearer 或 httpOnly Cookie）。\n",
     "title" : "Travel Agent API",
     "version" : "0.1.0"
   },

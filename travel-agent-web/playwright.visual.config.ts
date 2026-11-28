@@ -15,7 +15,7 @@ import { defineConfig, devices } from '@playwright/test';
  *   npm run test:visual:update    # 有意改动视觉时重新生成基线（需人工 review 图片 diff）
  *
  * 注意：基线文件名带 `-win32` 平台后缀，Windows 上生成的基线不能在 Linux CI
- * 直接复用（字体渲染不同），因此本套件默认不进 CI 门禁，见 docs/guide/frontend-quality.md。
+ * 直接复用（字体渲染不同），因此本套件默认不进 CI 门禁（口径见 docs/guide/quality-gates.md）。
  */
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:4173';
 const previewPort = Number(new URL(baseURL).port || 4173);

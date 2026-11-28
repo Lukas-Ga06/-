@@ -42,7 +42,7 @@ public class TripService {
      * 会被莫名拒掉一天。
      *
      * <p>这是产品口径而不是技术限制：多年行程会让规划条目、日程同步与路书渲染的
-     * 规模失控，因此在所有写入入口统一拒绝。改这个常量等于改口径，需同步 docs/CHANGELOG.md。
+     * 规模失控，因此在所有写入入口统一拒绝。改这个常量等于改口径，需在提交信息中说明原因。
      */
     public static final int MAX_TRIP_YEARS = 1;
 
