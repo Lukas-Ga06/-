@@ -13,8 +13,9 @@
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
 
-本地开发建议把密钥写进 `travel-agent-server/.env.local`（已 gitignore），用 `.\run-dev.ps1` 启动：
-脚本会注入其中的环境变量，并在缺少 `JWT_SECRET` 时自动生成一个写回该文件，避免每次重启都被登出。
+本地开发建议把密钥写进 `travel-agent-server/.env.local`（已 gitignore）。两种启动方式都会读到它：
+`.\run-dev.ps1` 会注入其中的环境变量，并在缺少 `JWT_SECRET` 时自动生成一个写回该文件，避免每次重启都被登出；
+从 IDE 直接启动 / `java -jar` / `mvn spring-boot:run` 则由 `spring.config.import` 自动加载（见文末「本地密钥的加载顺序」）。
 
 生成 JWT 密钥：
 
@@ -315,9 +316,10 @@ antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
 - LLM 指标：`llm.calls{result=ok|failed|skipped}` 与 `llm.latency`。
   **skipped 的语义是"整条链路走了规则引擎"**（没配 Key 或显式关闭），failed 才是调用失败降级。
 
-**本地密钥的加载顺序**：`spring.config.import: optional:file:./.env.local[.properties]`，
-因此 `java -jar` / `mvn spring-boot:run` 都会自动读 `travel-agent-server/.env.local`，
-不必依赖 `run-dev.ps1`。优先级：环境变量 > `.env.local` > application.yml 默认值。
+**本地密钥的加载顺序**：`spring.config.import` 同时列出三种相对路径——
+`./.env.local`、`./travel-agent-server/.env.local`、`../.env.local`（均为 optional）。
+因此 **IDE 以仓库根为工作目录**（IntelliJ 直接 Run 的常见情形）与**命令行从模块目录启动**都会自动读到
+`travel-agent-server/.env.local`，不必依赖 `run-dev.ps1`。优先级：环境变量 > `.env.local` > application.yml 默认值。
 **没配 `LLM_API_KEY` 时不只是"回答差一点"**：目录外城市（如海口）需要模型联网生成城市数据，
 没模型时只能退回内置城市，提示文案会明确说明原因（见 `PlannerAgent.unsupportedCityMessage`）。
 

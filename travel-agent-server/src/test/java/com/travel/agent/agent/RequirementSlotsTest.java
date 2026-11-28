@@ -72,6 +72,30 @@ class RequirementSlotsTest {
     }
 
     @Test
+    @DisplayName("口语「两个大人」「两个大人一个小孩」：数量词在单位前也算人数")
+    void parsesSpokenAdultChildCounts() {
+        assertThat(MessageParser.extractPartySize("玩三天，两个大人，预算5000")).isEqualTo(2);
+        assertThat(MessageParser.extractPartySize("两个成人出行")).isEqualTo(2);
+        assertThat(MessageParser.extractPartySize("一位成人带一个孩子")).isEqualTo(2);
+        assertThat(MessageParser.extractPartySize("两个大人一个小孩")).isEqualTo(3);
+        assertThat(MessageParser.extractPartySize("2 个大人 + 2 个孩子")).isEqualTo(4);
+        assertThat(MessageParser.extractPartySize("两大一小")).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("真实会话：「玩三天，两个大人，预算5000，明天从太原出发到香港」一次补齐四个槽位")
+    void parsesRealConversationSentence() {
+        RequirementSlots slots = RequirementSlots.fromMessage("玩三天，两个大人，预算5000，明天从太原出发到香港");
+
+        assertThat(slots.destination()).isEqualTo("香港");
+        assertThat(slots.days()).isEqualTo(3);
+        assertThat(slots.partySize()).isEqualTo(2);
+        assertThat(slots.budget()).isEqualByComparingTo("5000");
+        assertThat(slots.startDate()).isEqualTo(LocalDate.now().plusDays(1));
+        assertThat(slots.missingRequired()).isEmpty();
+    }
+
+    @Test
     @DisplayName("人数收敛到 1..20：0 人按没人算，30 人截断到 20")
     void clampsPartySize() {
         assertThat(RequirementSlots.effectiveParty(0)).isEqualTo(1);

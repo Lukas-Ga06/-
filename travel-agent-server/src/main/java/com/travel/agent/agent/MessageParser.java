@@ -21,6 +21,12 @@ public final class MessageParser {
             Map.entry('四', 4), Map.entry('五', 5), Map.entry('六', 6), Map.entry('七', 7),
             Map.entry('八', 8), Map.entry('九', 9), Map.entry('十', 10));
 
+    /** 口语人数：「两个大人」「一位成人」「带两个孩子」——数字在单位前，原结构化正则只认数字在后 */
+    private static final Pattern ADULT_CN = Pattern.compile(
+            "(\\d{1,2}|[一两二三四五六七八九十])\\s{0,4}(?:个|位|名)?\\s{0,4}(?:大人|成人|成年人|家长)");
+    private static final Pattern KID_CN = Pattern.compile(
+            "(\\d{1,2}|[一两二三四五六七八九十])\\s{0,4}(?:个|位|名)?\\s{0,4}(?:儿童|孩子|小孩|小朋友)");
+
     private MessageParser() {
     }
 
@@ -137,6 +143,21 @@ public final class MessageParser {
                 if (city != null) {
                     return city;
                 }
+            }
+        }
+        // 剥掉出发地从句后只剩一个城市名（「从太原出发到香港」→「香港」）：
+        // 前面几个句式都要求有动词/行程词，这里补一档「整段就是城市」的兜底。
+        // 只在确实剥掉了出发地时才生效：否则「两个人」「从上海出发」这类片段会被
+        // stripLeading 拼成假城市（既有回归用例明确要求这两类返回 null）。
+        String bare = destinationText.trim();
+        boolean originStripped = !destinationText.equals(text);
+        if (originStripped && !bare.isEmpty() && bare.codePoints()
+                .allMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN)
+                && extractDays(bare) <= 0 && extractPartySize(bare) <= 0 && extractBudget(bare) == null) {
+            String normalized = CityNames.normalize(bare);
+            int length = normalized.codePointCount(0, normalized.length());
+            if (length >= 2 && length <= 4) {
+                return cleanCityCandidate(normalized);
             }
         }
         return null;
@@ -349,10 +370,24 @@ public final class MessageParser {
                 return clampParty(count);
             }
         }
-        // 2) 「2大1小」
-        Matcher bigSmall = Pattern.compile("(\\d{1,2})\\s*大\\s*(\\d{1,2})\\s*小").matcher(text);
+        // 1.5) 中文数量词在单位前：「两个大人」「两个成人」「一位成人」
+        //      （上面的结构化分支只认「大人 2」这种数字在后的写法，口语里数字通常在前）
+        Matcher adultCn = ADULT_CN.matcher(text);
+        Matcher kidCn = KID_CN.matcher(text);
+        boolean hasAdultCn = adultCn.find();
+        boolean hasKidCn = kidCn.find();
+        if (hasAdultCn || hasKidCn) {
+            int count = (hasAdultCn ? cnCount(adultCn.group(1)) : 0)
+                    + (hasKidCn ? cnCount(kidCn.group(1)) : 0);
+            if (count > 0) {
+                return clampParty(count);
+            }
+        }
+        // 2) 「2大1小」/「两大一小」
+        Matcher bigSmall = Pattern.compile("(\\d{1,2}|[一两二三四五六七八九十])\\s*大\\s*"
+                + "(\\d{1,2}|[一两二三四五六七八九十])\\s*小").matcher(text);
         if (bigSmall.find()) {
-            return clampParty(Integer.parseInt(bigSmall.group(1)) + Integer.parseInt(bigSmall.group(2)));
+            return clampParty(cnCount(bigSmall.group(1)) + cnCount(bigSmall.group(2)));
         }
         // 3) 「一家三口」
         Matcher family = Pattern.compile("一家([三四五六七八九十])口").matcher(text);
@@ -384,6 +419,17 @@ public final class MessageParser {
 
     private static int clampParty(int count) {
         return Math.min(Math.max(count, 1), RequirementSlots.MAX_PARTY_SIZE);
+    }
+
+    /** 「两个」/「2 个」里的数量：阿拉伯数字直接解析，中文数字查表；不认识返回 0 */
+    private static int cnCount(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return 0;
+        }
+        if (Character.isDigit(raw.charAt(0))) {
+            return Integer.parseInt(raw);
+        }
+        return CN_NUM.getOrDefault(raw.charAt(0), 0);
     }
 
     /** 记账请求解析结果 */
