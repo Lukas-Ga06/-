@@ -37,8 +37,9 @@ import java.util.Set;
  * <p>本类只保留<b>状态机与编排</b>：取消边界、会话记忆、规划→预览→反思→待确认链路、
  * 外部工具调用；各类意图的具体答复与确认/撤销分别委托给：
  * <ul>
- *   <li>{@link AssistantIntentHandler}：旅行备忘 / 日程提醒；</li>
+ *   <li>{@link AssistantIntentHandler}：旅行备忘 / 日程（含单条改期与删除）；</li>
  *   <li>{@link TravelQueryHandler}：知识问答 / 预算 / 记账；</li>
+ *   <li>{@link KnowledgeCommandHandler}：对话内保存攻略到个人知识库；</li>
  *   <li>{@link PlanConfirmationService}：确认 / 取消 / 取回 / 撤销；</li>
  *   <li>{@link AgentStageTimer}：阶段计时指标。</li>
  * </ul>
@@ -49,27 +50,33 @@ import java.util.Set;
 public class AgentEngine {
 
     /**
-     * 票据只读会话下禁止执行的"直接写入类"意图：这三类都会立刻落库
-     * （账单 / 备忘 / 日程），而票据是 URL 凭证，泄漏面大，不能凭它代受害者写数据。
+     * 票据只读会话下禁止执行的"直接写入类"意图：这些意图都会立刻落库
+     * （账单 / 备忘 / 日程新增 / 日程改期 / 日程删除 / 攻略入库），而票据是 URL 凭证，
+     * 泄漏面大，不能凭它代受害者写数据。
      *
      * <p>规划类（PLAN_TRIP / MODIFY_ITINERARY）保持可用：它们只产出待确认方案（pending_plan），
-     * 真正提交仍需 POST /api/agent/confirm，而 POST 不接受票据。查询类本来就只读。
+     * 真正提交仍需 POST /api/agent/confirm，而 POST 不接受票据。批量清空（CLEAR_SCHEDULE）同理
+     * 走确认门，也保持可用。查询类本来就只读。
      */
     private static final Set<String> TICKET_READONLY_BLOCKED_INTENTS = Set.of(
             IntentResult.RECORD_EXPENSE, IntentResult.ADD_MEMO,
-            IntentResult.ADD_SCHEDULE);
+            IntentResult.ADD_SCHEDULE, IntentResult.UPDATE_SCHEDULE, IntentResult.DELETE_SCHEDULE,
+            IntentResult.ADD_KNOWLEDGE);
 
     /**
-     * 幂等覆盖范围（P0-01）：与「直接写入类意图」完全一致 —— 记账 / 备忘 / 日程。
+     * 幂等覆盖范围（P0-01）：与「直接写入类意图」完全一致 —— 记账 / 备忘 / 日程新增 /
+     * 日程改期 / 日程删除 / 攻略入库。三项新增意图同样是「收到即写库」，
+     * 弱网重放同一条请求（同一 requestId）必须只写一次，因此与 ADD_MEMO 同一口径。
      * 规划类不在此列：它们只产出待确认方案，重复规划不会重复落库，且需要保留多轮改稿。
      */
     private static final Set<String> IDEMPOTENT_WRITE_INTENTS = Set.of(
             IntentResult.RECORD_EXPENSE, IntentResult.ADD_MEMO,
-            IntentResult.ADD_SCHEDULE);
+            IntentResult.ADD_SCHEDULE, IntentResult.UPDATE_SCHEDULE, IntentResult.DELETE_SCHEDULE,
+            IntentResult.ADD_KNOWLEDGE);
 
     /** 票据只读会话拒绝写意图时返回的文案（明确告知原因与替代路径，不当作错误处理） */
     private static final String TICKET_READONLY_MESSAGE =
-            "当前连接为只读票据会话，记账/备忘/日程请在网页端操作。";
+            "当前连接为只读票据会话，记账/备忘/日程/攻略保存请在网页端操作。";
 
     /** SSE 断连计数：reason=complete|timeout|error（controller 记）＋ cancelled（引擎阶段边界短路记） */
     private static final String SSE_DISCONNECTS_METRIC = "sse.disconnects";
@@ -128,6 +135,8 @@ public class AgentEngine {
     private final ScheduleCommandHandler scheduleCommandHandler;
     /** 发票报销（RECORD_INVOICE）：识别最新发票照片并生成「记账 + 关联」的待确认方案 */
     private final InvoiceCommandHandler invoiceCommandHandler;
+    /** 对话内保存攻略（ADD_KNOWLEDGE）：写个人知识库后重建检索索引 */
+    private final KnowledgeCommandHandler knowledgeCommandHandler;
     private final PlanConfirmationService planConfirmation;
 
     /** P0-01 写入幂等闸门：记账 / 备忘 / 日程按 (userId, requestId) 最多执行一次 */
@@ -301,9 +310,13 @@ public class AgentEngine {
                 case IntentResult.ADD_MEMO -> assistantHandler.addMemo(ctx, intent);
                 case IntentResult.QUERY_MEMO -> assistantHandler.queryMemo(ctx, intent);
                 case IntentResult.ADD_SCHEDULE -> assistantHandler.addSchedule(ctx, intent);
+                case IntentResult.UPDATE_SCHEDULE -> assistantHandler.updateSchedule(ctx, intent);
+                case IntentResult.DELETE_SCHEDULE -> assistantHandler.deleteSchedule(ctx, intent);
                 case IntentResult.QUERY_SCHEDULE -> assistantHandler.querySchedule(ctx, intent);
                 case IntentResult.QUERY_FREE_TIME -> assistantHandler.queryFreeTime(ctx, intent);
                 case IntentResult.CLEAR_SCHEDULE -> scheduleCommandHandler.clearSchedule(ctx, intent);
+                // 攻略保存是写个人知识库（不是行程），所以不进规划链路；写入后立即 reload 索引
+                case IntentResult.ADD_KNOWLEDGE -> knowledgeCommandHandler.saveKnowledge(ctx, intent);
                 case IntentResult.INVOKE_TOOL -> answerInvokeTool(ctx, intent, intentReceipt.handle());
                 case IntentResult.PLAN_TRIP, IntentResult.MODIFY_ITINERARY ->
                         planAndPresent(ctx, intent, trip, intentReceipt.handle());

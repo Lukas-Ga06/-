@@ -51,9 +51,11 @@ public class IntentAgent {
 
     private static final List<String> INTENTS = List.of(
             IntentResult.PLAN_TRIP, IntentResult.MODIFY_ITINERARY, IntentResult.QUERY_BUDGET,
-            IntentResult.QUERY_KNOWLEDGE, IntentResult.RECORD_EXPENSE, IntentResult.RECORD_INVOICE,
+            IntentResult.QUERY_KNOWLEDGE, IntentResult.ADD_KNOWLEDGE,
+            IntentResult.RECORD_EXPENSE, IntentResult.RECORD_INVOICE,
             IntentResult.ADD_MEMO, IntentResult.QUERY_MEMO,
-            IntentResult.ADD_SCHEDULE, IntentResult.QUERY_SCHEDULE, IntentResult.QUERY_FREE_TIME,
+            IntentResult.ADD_SCHEDULE, IntentResult.UPDATE_SCHEDULE, IntentResult.DELETE_SCHEDULE,
+            IntentResult.QUERY_SCHEDULE, IntentResult.QUERY_FREE_TIME,
             IntentResult.CLEAR_SCHEDULE, IntentResult.INVOKE_TOOL, IntentResult.CHITCHAT);
 
     private final LlmClient llmClient;
@@ -121,6 +123,13 @@ public class IntentAgent {
                     QUERY_FREE_TIME（查询空闲时段，如「明天下午有空吗」「下周哪些时间空闲」）、
                     CLEAR_SCHEDULE（批量清空某段时间的全部日程，如「下周一清空所有日程」「删掉明天的所有提醒」；
                     只处理日程本身，不涉及行程条目；没给日期范围的也要归到这里，由后续步骤追问）、
+                    UPDATE_SCHEDULE（修改用户已有的一条日程：改日期/时间、改标题或标记完成，如「把明天的评审会改到下午4点」
+                    「把评审会改名为项目周会」「把周例会标记完成」；必须对得上用户日程里的某一条，
+                    对不上或对上多条时由后续步骤列出候选追问，不要硬猜）、
+                    DELETE_SCHEDULE（删除用户已有的一条日程，如「删掉明天的评审会」「取消周五的例会」；
+                    批量清空某段时间仍归 CLEAR_SCHEDULE）、
+                    ADD_KNOWLEDGE（把用户提供的攻略/笔记正文保存进个人知识库，如「保存攻略：杭州地铁攻略｜…」
+                    「把这段存成攻略：…」「记到攻略库：标题 正文」；只是询问攻略仍归 QUERY_KNOWLEDGE）、
                     CHITCHAT（其他闲聊）。
                     %s
                     target 为操作目标：OUTDOOR_ACTIVITY / SELECTED_ITEM / NONE。
@@ -337,6 +346,36 @@ public class IntentAgent {
         if (clearScheduleVerb && scheduleObject) {
             return IntentResult.builder()
                     .intent(IntentResult.CLEAR_SCHEDULE).target(IntentResult.TARGET_NONE)
+                    .constraints(new HashMap<>()).build();
+        }
+
+        // 0.1 对话内保存攻略（ADD_KNOWLEDGE）必须排在「修改 / 记账」之前：正文是用户自由文本，
+        //     里面可能出现「换成 / 删掉 / 记一笔」这类字眼；若被后面的关键词分支先命中，
+        //     用户真正要保存的那段文字会被当成行程修改或账单，正文就丢了。
+        //     只认「保存类动词 + 知识类名词」连写的命令句（见 KnowledgeCommandHandler#looksLikeSaveCommand），
+        //     「保存攻略在哪看」这类疑问句不匹配，仍走 QUERY_KNOWLEDGE。
+        if (KnowledgeCommandHandler.looksLikeSaveCommand(message)) {
+            return IntentResult.builder()
+                    .intent(IntentResult.ADD_KNOWLEDGE).target(IntentResult.TARGET_NONE)
+                    .constraints(new HashMap<>()).build();
+        }
+
+        // 0.2 单条日程的改 / 删（UPDATE_SCHEDULE / DELETE_SCHEDULE）必须排在「修改类关键词」之前：
+        //     「把评审会改到4点」「删掉明天的评审会」里的改/删本来是 MODIFY_ITINERARY 的触发词，
+        //     但它们动的是日程表里的一条，不是行程条目。命中条件比批量清空更严（都在解析类里）：
+        //       a) 消息必须指向日程对象（日程/排期/提醒/会议/例会/约…），否则仍按行程修改处理；
+        //       b) 改类还要带改动词或完成标记，疑问句不算（「日程完成了吗」是在问状态）；
+        //       c) 带「提醒我 / 记一下」的备忘句不参与（「提醒我明天完成签证」仍是 ADD_MEMO）。
+        //     改在前、删在后是有意的：「取消完成」既有删除动词「取消」又有完成标记，
+        //     先判改才能落到「置未完成」，否则会被当成删除一条日程。
+        if (ScheduleCommandParser.looksLikeUpdate(message)) {
+            return IntentResult.builder()
+                    .intent(IntentResult.UPDATE_SCHEDULE).target(IntentResult.TARGET_NONE)
+                    .constraints(new HashMap<>()).build();
+        }
+        if (ScheduleCommandParser.looksLikeDelete(message)) {
+            return IntentResult.builder()
+                    .intent(IntentResult.DELETE_SCHEDULE).target(IntentResult.TARGET_NONE)
                     .constraints(new HashMap<>()).build();
         }
 

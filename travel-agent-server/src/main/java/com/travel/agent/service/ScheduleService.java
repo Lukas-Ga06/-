@@ -69,6 +69,34 @@ public class ScheduleService {
                 .build());
     }
 
+    /**
+     * 单事务更新一条日程：只改传入的非空字段（null = 这一项不变），归属校验与
+     * {@link #toggle(Long, Long)} 同一口径——别人的日程一律按「不存在」处理。
+     *
+     * <p>对话式改期/改名/标记完成走这里，不绕开 service 直接改 repository：归属判断、
+     * 单事务与后续审计只有这一处实现。
+     */
+    @Transactional
+    public ScheduleItem update(Long userId, Long id, String title, LocalDate date,
+                               java.time.LocalTime time, Boolean done) {
+        ScheduleItem item = repository.findById(id)
+                .filter(s -> s.getUserId().equals(userId))
+                .orElseThrow(() -> new com.travel.agent.exception.BusinessException(404, "日程不存在"));
+        if (title != null && !title.isBlank()) {
+            item.setTitle(title);
+        }
+        if (date != null) {
+            item.setDate(date);
+        }
+        if (time != null) {
+            item.setTime(time);
+        }
+        if (done != null) {
+            item.setDone(done);
+        }
+        return repository.save(item);
+    }
+
     @Transactional
     public ScheduleItem toggle(Long userId, Long id) {
         ScheduleItem item = repository.findById(id)

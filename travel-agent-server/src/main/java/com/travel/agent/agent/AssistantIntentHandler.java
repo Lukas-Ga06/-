@@ -16,6 +16,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -25,7 +26,8 @@ import java.util.List;
  * 状态机、路由、取消与 SSE 事件仍由引擎控制。
  *
  * <p>P0 产品收缩后只保留与旅行相关的命令（行程备忘、出行日程提醒、空闲时段查询）：
- * 日报与健康意图已退役，不再有落库入口。
+ * 日报与健康意图已退役，不再有落库入口。日程支持对话内单条改期/改名/标记完成与删除，
+ * 定位规则与解析都在 {@link ScheduleCommandParser}，0 条或多条一律列候选追问。
  *
  * <p>备忘/日程会立即落库（记账在 {@link TravelQueryHandler}），因此票据只读会话在
  * 引擎路由前就被拦掉；空闲查询只读，不受该限制。
@@ -142,6 +144,164 @@ public class AssistantIntentHandler {
                 .message(sb.toString())
                 .warnings(new ArrayList<>())
                 .build());
+    }
+
+    /**
+     * 日程：单条改期 / 改名 / 标记完成（UPDATE_SCHEDULE）。
+     *
+     * <p>先唯一定位到用户自己的一条日程，再只更新解析到的字段；定位不到或对上多条时
+     * 列出候选并追问，绝不猜——改错一条的代价远大于多问一句。成功后回显旧值 → 新值。
+     */
+    public AgentDtos.AgentResult updateSchedule(AgentContext ctx, IntentResult intent) {
+        String message = ctx.getMessage() == null ? "" : ctx.getMessage();
+        ScheduleCommandParser.UpdateCommand command = ScheduleCommandParser.parseUpdate(message, LocalDate.now());
+        if (command.empty()) {
+            return complete(ctx, AgentDtos.AgentResult.builder()
+                    .intent(intent.getIntent())
+                    .status(AgentDtos.STATUS_COMPLETED)
+                    .message("要改成什么？可以说「把评审会改到明天下午4点」「把评审会改名为项目周会」"
+                            + "或「把评审会标记完成」。")
+                    .warnings(new ArrayList<>())
+                    .build());
+        }
+        List<ScheduleItem> matches = locate(ctx.getUserId(), command.locateText());
+        if (matches.size() != 1) {
+            return askWhichSchedule(ctx, intent, matches);
+        }
+        ScheduleItem item = matches.get(0);
+        String before = describe(item);
+        boolean unchanged = (command.newTitle() == null || command.newTitle().equals(item.getTitle()))
+                && (command.newDate() == null || command.newDate().equals(item.getDate()))
+                && (command.newTime() == null || command.newTime().equals(item.getTime()))
+                && (command.done() == null || command.done() == item.isDone());
+        if (unchanged) {
+            return complete(ctx, AgentDtos.AgentResult.builder()
+                    .intent(intent.getIntent())
+                    .status(AgentDtos.STATUS_COMPLETED)
+                    .message("📅「" + item.getTitle() + "」已经是这个样子了，没有需要改的内容。")
+                    .warnings(new ArrayList<>())
+                    .build());
+        }
+        ScheduleItem updated = scheduleService.update(ctx.getUserId(), item.getId(),
+                command.newTitle(), command.newDate(), command.newTime(), command.done());
+        log.info("对话内更新日程: user={} scheduleId={} {} -> {}",
+                ctx.getUsername(), item.getId(), before, describe(updated));
+        return complete(ctx, AgentDtos.AgentResult.builder()
+                .intent(intent.getIntent())
+                .status(AgentDtos.STATUS_COMPLETED)
+                .message("📅 已更新日程：" + before + " → " + describe(updated) + "。")
+                .warnings(new ArrayList<>())
+                .build());
+    }
+
+    /**
+     * 日程：删除单条（DELETE_SCHEDULE）。
+     *
+     * <p>批量清空仍走 CLEAR_SCHEDULE 的确认门（可撤销）；这里是用户明确指到某一条的删除，
+     * 定位规则与改期共用——0 条或多条一律追问。
+     */
+    public AgentDtos.AgentResult deleteSchedule(AgentContext ctx, IntentResult intent) {
+        List<ScheduleItem> matches = locate(ctx.getUserId(), ctx.getMessage());
+        if (matches.size() != 1) {
+            return askWhichSchedule(ctx, intent, matches);
+        }
+        ScheduleItem item = matches.get(0);
+        String text = describe(item);
+        scheduleService.delete(ctx.getUserId(), item.getId());
+        log.info("对话内删除日程: user={} scheduleId={} {}", ctx.getUsername(), item.getId(), text);
+        return complete(ctx, AgentDtos.AgentResult.builder()
+                .intent(intent.getIntent())
+                .status(AgentDtos.STATUS_COMPLETED)
+                .message("🗑 已删除日程：" + text + "。需要的话再说一次时间与事项就能重新加回来。")
+                .warnings(new ArrayList<>())
+                .build());
+    }
+
+    /**
+     * 定位用户自己的一条日程：标题（去掉「日程/提醒」后缀、长度≥2）出现在文本里即命中。
+     * 命中多条时用它所在那半句里明确说出的日期缩小范围（「把明天的评审会改到4点」）；
+     * 缩小后仍不是唯一就原样返回，由调用方追问。只查 {@code userId} 名下的日程，天然隔离他人数据。
+     */
+    private List<ScheduleItem> locate(Long userId, String locateText) {
+        List<ScheduleItem> byTitle = scheduleService.list(userId).stream()
+                .filter(item -> ScheduleCommandParser.matchesTitle(item.getTitle(), locateText))
+                .toList();
+        if (byTitle.size() <= 1) {
+            return byTitle;
+        }
+        // 只用「明确说出的日期」做过滤：parseScheduleRequest 对没提日期的输入默认今天，
+        // 把默认值当过滤条件会把「明天的那条」误筛成「今天的那条」。
+        MessageParser.DepartureDate explicit = MessageParser.extractDepartureDate(locateText, LocalDate.now());
+        if (!explicit.explicit() || explicit.date() == null) {
+            return byTitle;
+        }
+        List<ScheduleItem> sameDay = byTitle.stream()
+                .filter(item -> explicit.date().equals(item.getDate()))
+                .toList();
+        return sameDay.isEmpty() ? byTitle : sameDay;
+    }
+
+    /** 0 条或多条匹配：列出候选（最多 5 条）并追问，绝不猜 */
+    private AgentDtos.AgentResult askWhichSchedule(AgentContext ctx, IntentResult intent,
+                                                   List<ScheduleItem> matches) {
+        List<ScheduleItem> listed = matches.isEmpty() ? recent(ctx.getUserId()) : matches;
+        StringBuilder sb = new StringBuilder("📅 ");
+        if (matches.isEmpty()) {
+            sb.append("没找到匹配的日程。");
+        } else {
+            sb.append("匹配到 ").append(matches.size()).append(" 条日程，无法确定是哪一条。");
+        }
+        if (listed.isEmpty()) {
+            sb.append("\n你的日程表还是空的，说「明天下午3点去办签证」可以先建一条。");
+            return complete(ctx, AgentDtos.AgentResult.builder()
+                    .intent(intent.getIntent())
+                    .status(AgentDtos.STATUS_COMPLETED)
+                    .message(sb.toString())
+                    .warnings(new ArrayList<>())
+                    .build());
+        }
+        int shown = Math.min(listed.size(), MAX_LISTED_ITEMS);
+        sb.append("\n候选：");
+        for (int i = 0; i < shown; i++) {
+            sb.append("\n").append(i + 1).append(". ").append(describe(listed.get(i)));
+        }
+        if (listed.size() > shown) {
+            sb.append("\n（另有 ").append(listed.size() - shown).append(" 条未列出）");
+        }
+        sb.append("\n请说清是哪一条（带上日期或完整标题），我再执行。");
+        return complete(ctx, AgentDtos.AgentResult.builder()
+                .intent(intent.getIntent())
+                .status(AgentDtos.STATUS_COMPLETED)
+                .message(sb.toString())
+                .warnings(new ArrayList<>())
+                .build());
+    }
+
+    /** 「最近的日程」：离今天最近的至多 5 条，按日期时间正序展示，便于用户直接挑一条 */
+    private List<ScheduleItem> recent(Long userId) {
+        LocalDate today = LocalDate.now();
+        List<ScheduleItem> nearest = scheduleService.list(userId).stream()
+                .sorted(Comparator.comparingLong((ScheduleItem item)
+                        -> Math.abs(ChronoUnit.DAYS.between(today, item.getDate()))))
+                .limit(MAX_LISTED_ITEMS)
+                .toList();
+        return nearest.stream()
+                .sorted(Comparator.comparing((ScheduleItem item) -> item.getDate())
+                        .thenComparing(item -> item.getTime() == null ? LocalTime.MIN : item.getTime()))
+                .toList();
+    }
+
+    /** 日程的一句话描述：日期 时间「标题」（已完成）；没有具体时间时不写空位 */
+    private String describe(ScheduleItem item) {
+        StringBuilder sb = new StringBuilder(monthDay(item.getDate()));
+        if (item.getTime() != null) {
+            sb.append(' ').append(hm(item.getTime()));
+        }
+        sb.append("「").append(item.getTitle()).append("」");
+        if (item.isDone()) {
+            sb.append("（已完成）");
+        }
+        return sb.toString();
     }
 
     /** 空闲时段：只读查询，给出空闲段、建议槽位，并在末尾固定下一步引导 */

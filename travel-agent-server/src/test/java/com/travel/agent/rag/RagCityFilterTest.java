@@ -50,6 +50,8 @@ class RagCityFilterTest extends IntegrationTestSupport {
     @DisplayName("城市过滤规则：通用/未标注城市的文档始终命中")
     void cityFilterKeepsGenericDocuments() {
         assertThat(InMemoryVectorStore.matchesCity("通用", "上海")).isTrue();
+        // 个人知识库的占位城市：用户自己的攻略不应因为问题里提到目的地被过滤
+        assertThat(InMemoryVectorStore.matchesCity("个人", "上海")).isTrue();
         assertThat(InMemoryVectorStore.matchesCity(null, "上海")).isTrue();
         assertThat(InMemoryVectorStore.matchesCity("", "上海")).isTrue();
         assertThat(InMemoryVectorStore.matchesCity("上海", "上海")).isTrue();
