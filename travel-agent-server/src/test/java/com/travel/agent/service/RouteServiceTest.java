@@ -9,6 +9,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -80,6 +83,9 @@ class RouteServiceTest {
         assertThat(routeService.configured()).isTrue();   // 配置里确实有 Key
         assertThat(routeService.verified()).isFalse();    // 但一次都没验证成功
         assertThat(routeService.lastError()).contains("10001").doesNotContain("unit-test-invalid-key");
+        // 真实调用失败 → 只写失败时间；从未成功过，成功时间必须保持 null
+        assertThat(routeService.lastFailureAt()).isNotNull();
+        assertThat(routeService.lastSuccessAt()).isNull();
         f.server.verify();
     }
 
@@ -93,6 +99,9 @@ class RouteServiceTest {
         assertThat(routeService.verified()).isFalse();
         assertThat(routeService.provider()).isEqualTo(RouteService.SOURCE_ESTIMATED);
         assertThat(routeService.lastError()).isNull();
+        // 「从未验证」不能编一个时间出来（不拿 0 或当前时间伪装）
+        assertThat(routeService.lastSuccessAt()).isNull();
+        assertThat(routeService.lastFailureAt()).isNull();
         f.server.verify(); // 这里不应该发生任何 HTTP 调用
     }
 
@@ -110,7 +119,46 @@ class RouteServiceTest {
         assertThat(routeService.provider()).isEqualTo(RouteService.SOURCE_AMAP);
         assertThat(routeService.verified()).isTrue();
         assertThat(routeService.lastError()).isNull();
+        // 真实调用成功 → 只写成功时间
+        assertThat(routeService.lastSuccessAt()).isNotNull();
+        assertThat(routeService.lastFailureAt()).isNull();
         f.server.verify();
+    }
+
+    @Test
+    void timestampFollowsRealCallOutcomeOnTheInjectedClock() {
+        // 可控时钟 + 已知瞬间：断言「确实是这次真实调用发生的时间」，而不是随手取当前时间
+        Instant successInstant = Instant.parse("2026-11-27T13:55:02Z");
+        AtomicLong now = new AtomicLong(successInstant.toEpochMilli());
+        Fixture ok = fixture("unit-test-valid-key");
+        ok.server.expect(requestTo(containsString("/v3/direction/driving")))
+                .andRespond(withSuccess(DRIVE_JSON, MediaType.APPLICATION_JSON));
+        RouteService okService = new RouteService(ok.amap, now::get);
+
+        okService.route(FROM_LAT, FROM_LNG, TO_LAT, TO_LNG);
+
+        OffsetDateTime successAt = okService.lastSuccessAt();
+        assertThat(successAt).isNotNull();
+        assertThat(successAt.toInstant()).isEqualTo(successInstant);
+        // 带时区偏移（不是裸 epoch 毫秒）：偏移与 JVM 生效时区一致
+        assertThat(successAt.getOffset())
+                .isEqualTo(ZoneId.systemDefault().getRules().getOffset(successInstant));
+        ok.server.verify();
+
+        // 之后的失败调用只更新失败时间，不覆盖成功时间（状态页要能同时回答两个问题）
+        Instant failureInstant = successInstant.plusSeconds(90);
+        AtomicLong later = new AtomicLong(failureInstant.toEpochMilli());
+        Fixture bad = fixture("unit-test-invalid-key");
+        bad.server.expect(requestTo(containsString("/v3/direction/driving")))
+                .andRespond(withSuccess(INVALID_KEY_JSON, MediaType.APPLICATION_JSON));
+        RouteService badService = new RouteService(bad.amap, later::get);
+
+        badService.route(FROM_LAT, FROM_LNG, TO_LAT, TO_LNG);
+
+        assertThat(badService.lastFailureAt()).isNotNull();
+        assertThat(badService.lastFailureAt().toInstant()).isEqualTo(failureInstant);
+        assertThat(badService.lastSuccessAt()).isNull();
+        bad.server.verify();
     }
 
     @Test
@@ -171,5 +219,8 @@ class RouteServiceTest {
         assertThat(routeService.configured()).isFalse();
         assertThat(routeService.provider()).isEqualTo(RouteService.SOURCE_ESTIMATED);
         assertThat(routeService.lastError()).isNull();
+        // 没有真实数据源 = 没有真实调用：两个时间戳都保持 null，不把「没调过」记成失败
+        assertThat(routeService.lastSuccessAt()).isNull();
+        assertThat(routeService.lastFailureAt()).isNull();
     }
 }

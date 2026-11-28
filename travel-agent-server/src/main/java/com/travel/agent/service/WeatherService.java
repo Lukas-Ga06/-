@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,6 +71,9 @@ public class WeatherService {
     private volatile String lastError;
     /** 最近一次真实调用是否成功（null 语义：进程启动后还没调用过 → false） */
     private volatile boolean lastRealCallOk;
+    /** 最近一次真实外呼成功/失败的时间：各自独立 volatile，从未发生保持 null（不伪装成「刚刚验证过」） */
+    private volatile OffsetDateTime lastSuccessAt;
+    private volatile OffsetDateTime lastFailureAt;
 
     private record CachedWeather(WeatherInfo info, long at) {
     }
@@ -110,7 +114,7 @@ public class WeatherService {
             return WeatherLookup.available(simulated(city, date));
         }
         if (city == null || city.isBlank() || date == null) {
-            return unavailable(city, date, WeatherLookup.REASON_BAD_RESPONSE, null);
+            return unavailable(city, date, WeatherLookup.REASON_BAD_RESPONSE, null, false);
         }
         String key = cacheKey(city, date);
         CachedWeather cached = forecastCache.get(key);
@@ -158,6 +162,16 @@ public class WeatherService {
         return lastRealCallOk;
     }
 
+    /** 最近一次真实外呼成功的时间（带偏移）；从未成功为 null */
+    public OffsetDateTime lastSuccessAt() {
+        return lastSuccessAt;
+    }
+
+    /** 最近一次真实外呼失败的时间（带偏移）；从未失败为 null */
+    public OffsetDateTime lastFailureAt() {
+        return lastFailureAt;
+    }
+
     /** 真实外呼次数（预报 + 地理编码）：测试用来证明负缓存生效，不对外暴露 */
     int probeCount() {
         return probes.get();
@@ -168,11 +182,12 @@ public class WeatherService {
     private WeatherLookup fetchReal(String city, LocalDate date) {
         LocalDate today = LocalDate.now();
         if (date.isBefore(today) || date.isAfter(today.plusDays(FORECAST_WINDOW_DAYS))) {
-            return unavailable(city, date, WeatherLookup.REASON_OUTSIDE_WINDOW, null);
+            return unavailable(city, date, WeatherLookup.REASON_OUTSIDE_WINDOW, null, false);
         }
         Coords coords = resolveCoords(city);
         if (coords.failureReason() != null) {
-            return unavailable(city, date, coords.failureReason(), coords.error());
+            // 定位接口连不上算一次真实外呼失败；「服务可达但没有这个城市」是输入边界，不算
+            return unavailable(city, date, coords.failureReason(), coords.error(), coords.error() != null);
         }
         try {
             probes.incrementAndGet();
@@ -187,13 +202,14 @@ public class WeatherService {
                     .body(JsonNode.class);
             WeatherInfo info = parseForecast(city, date, resp);
             if (info == null) {
-                return unavailable(city, date, WeatherLookup.REASON_BAD_RESPONSE, null);
+                return unavailable(city, date, WeatherLookup.REASON_BAD_RESPONSE, null, true);
             }
             lastRealCallOk = true;
             lastError = null;
+            lastSuccessAt = OffsetDateTime.now();
             return WeatherLookup.available(info);
         } catch (RuntimeException e) {
-            return unavailable(city, date, ExternalDegradationMetrics.reasonOf(e), e);
+            return unavailable(city, date, ExternalDegradationMetrics.reasonOf(e), e, true);
         }
     }
 
@@ -289,15 +305,22 @@ public class WeatherService {
     // ==================== 失败口径 ====================
 
     /**
-     * 统一失败出口：记运行态（lastError/verified）+ 降级指标，返回 unavailable。
+     * 统一失败出口：记运行态（lastError/verified/失败时间）+ 降级指标，返回 unavailable。
      *
      * <p>指标只统计「外部依赖没给出可用结果」：有异常时按根因归类；没有异常（如 200 但字段缺失）
      * 按 {@code bad_response} 记一次。「超出窗口」「城市无法定位」不记指标——那不是依赖降级，
      * 记进去会让天气告警被用户输入的边界情况淹没。
+     *
+     * @param externalAttempt 本次不可用之前是否真的打过外部接口：只有真实外呼失败才写失败时间，
+     *                        纯输入边界（日期超窗口、城市定位不到、参数为空）不许伪装成「刚刚验证失败」
      */
-    private WeatherLookup unavailable(String city, LocalDate date, String reason, Throwable error) {
+    private WeatherLookup unavailable(String city, LocalDate date, String reason, Throwable error,
+                                      boolean externalAttempt) {
         lastRealCallOk = false;
         lastError = WeatherLookup.unavailable(reason).message();
+        if (externalAttempt) {
+            lastFailureAt = OffsetDateTime.now();
+        }
         if (error != null) {
             ExternalDegradationMetrics.record(registry, ExternalDegradationMetrics.PROVIDER_WEATHER, error);
         } else if (!WeatherLookup.REASON_OUTSIDE_WINDOW.equals(reason)

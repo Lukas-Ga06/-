@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { systemStatus, type SystemStatus } from '../../api/assistant';
 import { deleteAccountApi, exportAccountDataApi, signOut } from '../../api/auth';
 import { getErrorStatus } from '../../api/client';
+import { runtimeTimelineRows } from '../../lib/systemStatus';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 import { useTripStore } from '../../store/tripStore';
@@ -121,6 +122,8 @@ export default function Profile() {
   };
 
   const confirmed = trips.filter((t) => t.status === 'CONFIRMED').length;
+  // 最近一次真实验证的时间（LLM / 高德路线 / 天气 / 每个 MCP server）；旧后端不上报时为空数组
+  const timelines = runtimeTimelineRows(status);
 
   return (
     <AppShell active="profile">
@@ -187,6 +190,21 @@ export default function Profile() {
                 {status.geoHint}
                 <br />
                 时区：{status.timezone}
+                {/* P0 运维可见性：只回答「最近一次真实验证发生在什么时候」，没发生过就说没发生过 */}
+                {timelines.length > 0 && (
+                  <div data-testid="runtime-verification-times" style={{ marginTop: 6 }}>
+                    <b style={{ color: 'var(--ink)' }}>最近一次真实验证</b>
+                    {timelines.map((row) => (
+                      <div
+                        key={row.key}
+                        data-testid={`verification-${row.key}`}
+                        style={{ color: 'var(--ink-3)' }}
+                      >
+                        {row.label}：{row.detail}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </>
             ) : (
               <>
