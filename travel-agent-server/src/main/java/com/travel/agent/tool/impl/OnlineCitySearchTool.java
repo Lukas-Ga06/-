@@ -35,7 +35,13 @@ public class OnlineCitySearchTool implements AgentTool {
 
     @Override
     public List<ToolParameter> getParameters() {
-        return List.of(new ToolParameter("city", true, "string", "城市"));
+        return List.of(new ToolParameter("city", true, "string", "城市中文名，如「景德镇」"));
+    }
+
+    /** 景德镇不在内置目录里，正是这个工具的典型输入 */
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("city", "景德镇");
     }
 
     @Override

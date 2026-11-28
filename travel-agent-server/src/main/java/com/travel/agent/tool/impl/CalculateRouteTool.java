@@ -8,6 +8,7 @@ import com.travel.agent.tool.ToolArgs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,10 +37,20 @@ public class CalculateRouteTool implements AgentTool {
     @Override
     public List<ToolParameter> getParameters() {
         return List.of(
-                new ToolParameter("fromLat", true, "number", "起点纬度"),
-                new ToolParameter("fromLng", true, "number", "起点经度"),
-                new ToolParameter("toLat", true, "number", "终点纬度"),
-                new ToolParameter("toLng", true, "number", "终点经度"));
+                new ToolParameter("fromLat", true, "number", "起点纬度（数字，如 30.259）"),
+                new ToolParameter("fromLng", true, "number", "起点经度（数字，如 120.130）"),
+                new ToolParameter("toLat", true, "number", "终点纬度（数字，如 30.241）"),
+                new ToolParameter("toLng", true, "number", "终点经度（数字，如 120.101）"));
+    }
+
+    @Override
+    public Map<String, Object> exampleArgs() {
+        Map<String, Object> example = new LinkedHashMap<>();
+        example.put("fromLat", 30.259);
+        example.put("fromLng", 120.130);
+        example.put("toLat", 30.241);
+        example.put("toLng", 120.101);
+        return example;
     }
 
     @Override

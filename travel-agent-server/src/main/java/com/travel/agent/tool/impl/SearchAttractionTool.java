@@ -36,11 +36,17 @@ public class SearchAttractionTool implements AgentTool {
     @Override
     public List<ToolParameter> getParameters() {
         return List.of(
-                new ToolParameter("city", true, "string", "城市"),
-                new ToolParameter("venue", false, "string", "室内/室外"),
-                new ToolParameter("nearLat", false, "number", "数字"),
-                new ToolParameter("nearLng", false, "number", "数字"),
-                new ToolParameter("exclude", false, "string-list", "逗号分隔"));
+                new ToolParameter("city", true, "string", "城市中文名，如「杭州」"),
+                new ToolParameter("venue", false, "string", "可选 indoor 或 outdoor"),
+                new ToolParameter("nearLat", false, "number", "附近中心纬度（数字，如 30.259）"),
+                new ToolParameter("nearLng", false, "number", "附近中心经度（数字，如 120.130）"),
+                new ToolParameter("exclude", false, "string-list", "排除的景点名，逗号分隔或数组"));
+    }
+
+    /** 参数名以真实键 city/venue 自解释：模型照抄这两个键即可，不需要再猜 location/keyword */
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("city", "杭州", "venue", "indoor");
     }
 
     @Override

@@ -37,7 +37,13 @@ public class CalculateBudgetTool implements AgentTool {
 
     @Override
     public List<ToolParameter> getParameters() {
-        return List.of(new ToolParameter("tripId", true, "number", "行程 ID"));
+        return List.of(new ToolParameter("tripId", true, "number", "行程 ID（数字，取当前行程）"));
+    }
+
+    /** tripId 只是键名示例：真实调用必须换成当前行程上下文里的 ID */
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("tripId", 1);
     }
 
     @Override
