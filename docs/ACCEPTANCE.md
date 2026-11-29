@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | 真实 S3 兼容存储 | **BLOCKED** | `.env.local` 的 `S3_ENDPOINT`/`S3_BUCKET`/`S3_ACCESS_KEY`/`S3_SECRET_KEY` 全为空 | 真实 MinIO/AWS/OSS 的端点、桶、AK/SK |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
-| 真实 Embedding + RAG 质量 | **BLOCKED** | SiliconFlow `/embeddings` 返回 HTTP 401「Token is invalid」（2026-11-29 复验仍 401），服务按设计锁存降级为本地哈希 | 有效 `EMBEDDING_API_KEY` |
+| 真实 Embedding + RAG 质量 | **BLOCKED** | 2026-11-29 换新 Key 后 SiliconFlow `/embeddings` 返回 HTTP 402 / code 30001「account balance is insufficient」（Key 本身有效，账户余额不足），服务按设计锁存降级为本地哈希 | 有余额的 `EMBEDDING_API_KEY` |
 
 非阻塞项（2026-11-29 复验）：高德真实链路 PASS —— POI/地理编码质量 8/8，真实规划路线段 6/7 为 `amap`（1 段瞬时 QPS 降级），状态页 `amapVerified` 随真实调用翻转为 true；详见 [`capability-boundaries.md`](guide/capability-boundaries.md) 与 `.e2e/amap-key-*`、`.e2e/poi-quality-*` 证据。
 
@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.
 
 ## 3. 真实 Embedding + RAG 质量
 
-前置：在 `.env.local` 填入有效 `EMBEDDING_API_KEY`（2026-11-29 复验仍 401，code=30014）。
+前置：在 `.env.local` 填入有余额的 `EMBEDDING_API_KEY`（2026-11-29 复验：新 Key 有效，但返回 402 / code=30001 余额不足）。
 
 ```powershell
 $env:EMBEDDING_LIVE='true'; $env:EMBEDDING_ENABLED='true'
