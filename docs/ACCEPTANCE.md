@@ -9,7 +9,7 @@
 
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
-| 真实 S3 兼容存储 | **BLOCKED** | `.env.local` 的 `S3_ENDPOINT`/`S3_BUCKET`/`S3_ACCESS_KEY`/`S3_SECRET_KEY` 全为空 | 真实 MinIO/AWS/OSS 的端点、桶、AK/SK |
+| 真实 S3 兼容存储 | **PASS**（2026-11-29） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true，上传 → 读回 sha256 一致 → 删除 |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
 | 真实 Embedding + RAG 质量 | **BLOCKED** | 2026-11-29 换新 Key 后 SiliconFlow `/embeddings` 返回 HTTP 402 / code 30001「account balance is insufficient」（Key 本身有效，账户余额不足），服务按设计锁存降级为本地哈希 | 有余额的 `EMBEDDING_API_KEY` |
 
@@ -25,6 +25,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\s3-real-e2e.ps1 -End
 
 通过标准：退出码 0，完成签名上传 → HTTPS 读回 → 删除，产出 `.evidence/s3-real-*`。
 备注：`S3_ENDPOINT` 为 localhost 时脚本视为本机桩，须显式 `-AllowLocalStub` 且结论只能标 `STUB-ONLY`。
+
+**2026-11-29 结果：PASS**。阿里 OSS（`https://s3.oss-cn-beijing.aliyuncs.com`，bucket `travel-agent-photos`，`pathStyle=false`，`checksum=true`），1–6 全部通过，证据 `.evidence/s3-real-20261129-211502`；AK/SK 只存 `.env.local`，不写证据。
 
 ## 2. 告警真实渠道送达
 
