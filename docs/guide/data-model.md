@@ -1858,7 +1858,11 @@ V13 负责补齐，脚本都写成幂等，存量库上逐条空转。
 
 存量库若历史上被 `ddl-auto=update` 建过「类型与实体不一致」的列，也会在这里暴露——极端旧库若
 
-`health_record.weight` 还是 `DECIMAL(5,1)`、`operation_history.*_state` 还是 `JSON`，需手工 `MODIFY`（类型以 entity 注解为准）。
+`operation_history.*_state` 还是 `JSON`，已由 `V37__legacy_operation_history_types.sql` 收敛为 `TEXT`；
+`MySqlLegacyOperationHistoryMigrationTest` 会构造 V36 历史 + JSON 列 + 数据，验证增量迁移与 validate。
+
+`health_record.weight` 的 `DECIMAL(5,1)` 只存在于已退役且无实体映射的历史表：Hibernate validate
+不校验该表，不能为它制造无消费者迁移。若后续重新引入 `HealthRecord` 实体，必须同步新增迁移。
 
 
 

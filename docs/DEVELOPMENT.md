@@ -352,9 +352,11 @@ antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
    V19 旅行闭环迁移为后续增量，未纳入该次证据；
    证据 `.evidence/mysql84-3307-20261119-144026/`、脚本 `.e2e/acceptance/mysql-native-3307-acceptance.ps1`。
    遗留：Flyway 对 8.4 仅 WARN（建议升级）；现网库 V13 大表 DDL 影响仍建议低峰窗口验收；
-3. **P1 极端旧库列类型收敛**：若某库自 `init.sql` 之后从未跑过 `ddl-auto=update`，
-   `health_record.weight` 可能还是 `DECIMAL(5,1)`、`operation_history.*_state` 还是 `JSON`，
-   `validate` 会报类型不符——需按 deployment 文档清单手工 `MODIFY`；
+3. **P1 极端旧库列类型收敛（已完成 2026-11-29）**：`operation_history.before_state/after_state`
+   由 `V37__legacy_operation_history_types.sql` 从 JSON 收敛到 TEXT；真实 MySQL 8.4 用
+   `MySqlLegacyOperationHistoryMigrationTest` 复现 V36 历史 + JSON 列 + 数据后增量 V37，
+   Hibernate validate 32 实体通过。`health_record.weight=DECIMAL(5,1)` 属已退役无实体表，
+   validate 不映射，不再要求手工 MODIFY；
 4. **P1 前端组件测试**：ChatPanel 核心交互的 jsdom 组件测试（PlanDiff 确认流程已由 e2e 覆盖；
    `BudgetExecution`、`themeStore`、`OfflineBanner` 已有单测）；
 5. **P2 暗色深水区**：echarts/maplibre 读不到 CSS 变量，目前是页内手写配色，个别图表/弹窗仍硬编码；

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import ChatPanel from './index';
 import { useAgentStore } from '../../store/agentStore';
+import { useUIStore } from '../../store/uiStore';
 import type { ActivityEvent } from '../../store/stageText';
 import type { ExecutionModule, ExecutionSummary } from '../../types/agent';
 
@@ -18,6 +19,13 @@ const api = vi.hoisted(() => ({
   getRunDetail: vi.fn(),
 }));
 
+const conversationApi = vi.hoisted(() => ({
+  listConversations: vi.fn(),
+  getConversationMessages: vi.fn(),
+  deleteConversation: vi.fn(),
+  renameConversation: vi.fn(),
+}));
+
 vi.mock('../../api/agent', () => ({
   retryExecution: api.retryExecution,
   getRuns: api.getRuns,
@@ -29,6 +37,7 @@ vi.mock('../../api/agent', () => ({
   clearConversation: vi.fn(),
   streamAgentChat: vi.fn(),
   streamAgentChatPost: vi.fn(),
+  ...conversationApi,
 }));
 
 const realSend = useAgentStore.getState().send;
@@ -43,12 +52,20 @@ afterEach(() => {
     activity: [],
     warnings: [],
     lastExecution: null,
+    conversationId: null,
     send: realSend,
     abort: realAbort,
   });
+  useUIStore.setState({ selectedDay: 1, selectedElement: null });
   api.retryExecution.mockReset();
   api.getRuns.mockReset();
   api.getRunDetail.mockReset();
+  conversationApi.listConversations.mockReset();
+  conversationApi.getConversationMessages.mockReset();
+  conversationApi.deleteConversation.mockReset();
+  conversationApi.renameConversation.mockReset();
+  delete window.SpeechRecognition;
+  delete window.webkitSpeechRecognition;
 });
 
 function ev(event: string, data: any, time = Date.now() - 1000): ActivityEvent {
@@ -345,5 +362,203 @@ describe('ChatPanel · 结构化结果卡与下一步建议（阶段 C）', () =
     renderPanel();
 
     expect(screen.queryByTestId('chat-followups')).toBeNull();
+  });
+});
+
+describe('ChatPanel · 核心输入、上下文与会话边界', () => {
+  it('空输入禁用发送按钮，Enter 也不会触发 store.send', () => {
+    const send = vi.fn();
+    useAgentStore.setState({ send, messages: [] });
+    const { container } = renderPanel();
+
+    const sendBtn = container.querySelector(
+      '.chat-input-area button.ant-btn-primary',
+    ) as HTMLButtonElement;
+    expect(sendBtn.disabled).toBe(true);
+
+    const textarea = screen.getByPlaceholderText(/输入旅行需求/) as HTMLTextAreaElement;
+    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13, shiftKey: false } as any);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('Enter 发送并清空输入；Shift+Enter 换行且不发送', () => {
+    const send = vi.fn();
+    useAgentStore.setState({ send, messages: [] });
+    renderPanel();
+
+    const textarea = screen.getByPlaceholderText(/输入旅行需求/) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: '把第二天改成雨天方案' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13, shiftKey: false } as any);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: '把第二天改成雨天方案' }));
+    expect(textarea.value).toBe('');
+
+    fireEvent.change(textarea, { target: { value: '补充：带小孩' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13, shiftKey: true } as any);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(textarea.value).toBe('补充：带小孩');
+  });
+
+  it('发送携带当前日期与选中地图元素上下文', () => {
+    const send = vi.fn();
+    useAgentStore.setState({ send, messages: [] });
+    useUIStore.setState({
+      selectedDay: 2,
+      selectedElement: { type: 'poi', id: 9, title: '外滩' },
+    });
+    renderPanel();
+    fireEvent.change(screen.getByPlaceholderText(/输入旅行需求/), {
+      target: { value: '把这个景点加到第二天' },
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText(/输入旅行需求/), {
+      key: 'Enter',
+      keyCode: 13,
+      shiftKey: false,
+    } as any);
+
+    expect(send).toHaveBeenCalledWith({
+      message: '把这个景点加到第二天',
+      tripId: null,
+      currentDay: 2,
+      selectedElement: { type: 'poi', id: 9, title: '外滩' },
+    });
+  });
+
+  it('取消选中元素后，下一次发送不再携带旧地图上下文', () => {
+    const send = vi.fn();
+    useAgentStore.setState({ send, messages: [] });
+    useUIStore.setState({
+      selectedDay: 3,
+      selectedElement: { type: 'poi', id: 12, title: '豫园' },
+    });
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: '取消选中：豫园' }));
+    expect(useUIStore.getState().selectedElement).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText(/输入旅行需求/), {
+      target: { value: '按当前上下文继续' },
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText(/输入旅行需求/), {
+      key: 'Enter',
+      keyCode: 13,
+      shiftKey: false,
+    } as any);
+
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ currentDay: 3, selectedElement: null }),
+    );
+  });
+
+  it('新对话必须经过确认；确认后清空消息并更换会话标识', async () => {
+    const newConversation = useAgentStore.getState().newConversation;
+    useAgentStore.setState({
+      messages: [{ id: 'm1', role: 'user', content: '旧上下文', time: '2026-11-20T10:00:00Z' }],
+      conversationId: 'conversation-old',
+    });
+    renderPanel();
+
+    // aria-label 是入口图标；Popconfirm 的确认按钮是同名文案，必须区分开
+    fireEvent.click(screen.getByLabelText('开新对话'));
+    expect(await screen.findByText('会清空当前聊天记录和上下文记忆')).toBeTruthy();
+    expect(useAgentStore.getState().conversationId).toBe('conversation-old');
+
+    const confirmButton = (await screen.findByText('开新对话')).closest('button');
+    expect(confirmButton).toBeTruthy();
+    fireEvent.click(confirmButton as HTMLElement);
+    await waitFor(() => expect(useAgentStore.getState().messages).toHaveLength(0));
+    const nextId = useAgentStore.getState().conversationId;
+    expect(nextId).not.toBe('conversation-old');
+    expect(nextId).toBeTruthy();
+    expect(newConversation).toBeInstanceOf(Function);
+  });
+
+  it('失败模块重试接口异常时不回写结果，并显示后端错误提示', async () => {
+    api.retryExecution.mockRejectedValue(new Error('服务繁忙，请稍后再试'));
+    const failed = execution();
+    useAgentStore.setState({ lastExecution: failed });
+    const { container } = renderPanel();
+
+    fireEvent.click(container.querySelector('.em-retry-btn') as HTMLElement);
+
+    await waitFor(() => expect(api.retryExecution).toHaveBeenCalledWith('exec-1'));
+    expect(await screen.findByText('服务繁忙，请稍后再试')).toBeTruthy();
+    expect(useAgentStore.getState().lastExecution?.status).toBe('PARTIAL_FAILED');
+  });
+
+  it('最近会话抽屉打开时拉取服务端列表', async () => {
+    conversationApi.listConversations.mockResolvedValue([]);
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: '最近会话' }));
+
+    await waitFor(() => expect(conversationApi.listConversations).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('conversation-drawer')).toBeTruthy());
+  });
+
+  it('会话列表为空时仍可新建对话：清空消息并生成新标识', async () => {
+    conversationApi.listConversations.mockResolvedValue([]);
+    useAgentStore.setState({
+      messages: [{ id: 'm1', role: 'user', content: '即将开新对话', time: '2026-11-20T10:00:00Z' }],
+      conversationId: 'conversation-empty-list',
+    });
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: '最近会话' }));
+    const drawer = await screen.findByTestId('conversation-drawer');
+    expect(conversationApi.listConversations).toHaveBeenCalledTimes(1);
+
+    // 抽屉按钮是文案入口，避免和 ChatPanel 图标 aria-label 混淆
+    const drawerButtons = screen.getAllByRole('button');
+    const newDrawerButton = drawerButtons.find(
+      (button) => button.textContent?.trim() === '新建对话',
+    );
+    expect(newDrawerButton).toBeTruthy();
+    fireEvent.click(newDrawerButton as HTMLElement);
+    await waitFor(() => expect(useAgentStore.getState().messages).toHaveLength(0));
+    expect(useAgentStore.getState().conversationId).not.toBe('conversation-empty-list');
+    expect(drawer).toBeTruthy();
+  });
+
+  it('支持浏览器语音识别时，识别文本回填输入框但不自动发送', () => {
+    const send = vi.fn();
+    useAgentStore.setState({ send, messages: [] });
+    const instances: any[] = [];
+    class FakeSpeechRecognition {
+      lang = '';
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult: ((event: any) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start = vi.fn();
+      constructor() {
+        instances.push(this);
+      }
+    }
+    window.SpeechRecognition = FakeSpeechRecognition;
+
+    renderPanel();
+    const voiceButton = document.querySelector(
+      '.chat-input-area button.ant-btn-circle',
+    ) as HTMLButtonElement;
+    expect(voiceButton).toBeTruthy();
+    fireEvent.click(voiceButton);
+    expect(instances).toHaveLength(1);
+    expect(instances[0].lang).toBe('zh-CN');
+    expect(instances[0].start).toHaveBeenCalledTimes(1);
+
+    // Web Speech 回调来自浏览器异步事件；React 受控更新需在 act 中收敛
+    act(() => {
+      instances[0].onresult({
+        results: [[{ transcript: '  帮我查上海明天天气  ' }]],
+      });
+    });
+    const textarea = screen.getByPlaceholderText(/输入旅行需求/) as HTMLTextAreaElement;
+    expect(textarea.value).toBe('  帮我查上海明天天气  ');
+    expect(send).not.toHaveBeenCalled();
   });
 });

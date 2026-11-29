@@ -145,6 +145,8 @@ class MigrationBaselineTest {
         core.add(35);
         // V36：旅行日记（travel_diary / travel_diary_photo），建表 + 普通索引，双方言中性 SQL
         core.add(36);
+        // V37：极端旧库 operation_history 快照列 JSON → TEXT，双方言 MODIFY COLUMN
+        core.add(37);
         Set<Integer> mysqlExpected = new LinkedHashSet<>(core);
         mysqlExpected.addAll(List.of(8, 12, 13));
         Set<Integer> h2Expected = new LinkedHashSet<>(core);
