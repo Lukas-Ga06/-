@@ -12,6 +12,19 @@ const api = vi.hoisted(() => ({
   listPhotos: vi.fn(),
   deletePhoto: vi.fn(),
   uploadPhoto: vi.fn(),
+  listFootprints: vi.fn(),
+  listDiaries: vi.fn(),
+  createFootprint: vi.fn(),
+  deleteFootprint: vi.fn(),
+  listFootprintPhotos: vi.fn(),
+  uploadFootprintPhoto: vi.fn(),
+  deleteFootprintPhoto: vi.fn(),
+  createDiary: vi.fn(),
+  deleteDiary: vi.fn(),
+  updateDiary: vi.fn(),
+  listDiaryPhotos: vi.fn(),
+  uploadDiaryPhoto: vi.fn(),
+  deleteDiaryPhoto: vi.fn(),
 }));
 
 vi.mock('../../api/trip', () => ({ getTripsMap: api.getTripsMap }));
@@ -23,6 +36,25 @@ vi.mock('../../api/photo', () => ({
   photoSrc: (photo: { url: string }, ticket: string | null) =>
     ticket ? `${photo.url}?ticket=${ticket}` : photo.url,
 }));
+
+vi.mock('../../api/footprint', () => ({
+  listFootprints: api.listFootprints,
+  listDiaries: api.listDiaries,
+  createFootprint: api.createFootprint,
+  deleteFootprint: api.deleteFootprint,
+  listFootprintPhotos: api.listFootprintPhotos,
+  uploadFootprintPhoto: api.uploadFootprintPhoto,
+  deleteFootprintPhoto: api.deleteFootprintPhoto,
+  createDiary: api.createDiary,
+  deleteDiary: api.deleteDiary,
+  updateDiary: api.updateDiary,
+  listDiaryPhotos: api.listDiaryPhotos,
+  uploadDiaryPhoto: api.uploadDiaryPhoto,
+  deleteDiaryPhoto: api.deleteDiaryPhoto,
+  footprintPhotoSrc: (photo: { url: string }, ticket: string | null) =>
+    ticket ? `${photo.url}?ticket=${ticket}` : photo.url,
+}));
+vi.mock('../../api/ticket', () => ({ useAccessTicket: () => 'media-ticket' }));
 
 // 壳层与 maplibre 地图都不是本用例的被测对象：只验证页面交给地图的 props 与回调
 vi.mock('../../components/AppShell', () => ({
@@ -112,6 +144,8 @@ beforeEach(() => {
     recent: [],
   });
   api.listPhotos.mockResolvedValue([]);
+  api.listFootprints.mockResolvedValue({ items: [], pagination: null });
+  api.listDiaries.mockResolvedValue({ items: [], pagination: null });
 });
 
 afterEach(() => {
@@ -199,5 +233,40 @@ describe('Footprint · 足迹照片入口（按城市 / 时间线）', () => {
     expect(await screen.findByTestId('footprint-empty')).toBeTruthy();
     expect(screen.getByTestId('footprint-map-empty')).toBeTruthy();
     expect(screen.queryByTestId('fp-map')).toBeNull();
+  });
+
+  it('侧栏可切到足迹记录与旅行日记：列表来自 footprint/diary 接口', async () => {
+    api.getTripsMap.mockResolvedValue([SHANGHAI]);
+    api.listFootprints.mockResolvedValue({
+      items: [
+        {
+          id: 9,
+          placeName: '西湖',
+          cityName: '杭州',
+          visitedAt: '2026-11-20T10:30:00',
+          source: 'manual',
+        },
+      ],
+      pagination: null,
+    });
+    api.listDiaries.mockResolvedValue({
+      items: [
+        {
+          id: 3,
+          diaryDate: '2026-11-20',
+          content: '今天绕着西湖走了一圈，风很舒服。',
+        },
+      ],
+      pagination: null,
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('radio', { name: '足迹' }));
+    expect(await screen.findByText('西湖')).toBeTruthy();
+    expect(screen.getByText('手工')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('radio', { name: '日记' }));
+    expect(await screen.findByText(/今天绕着西湖走了一圈/)).toBeTruthy();
   });
 });

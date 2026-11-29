@@ -1,0 +1,112 @@
+import { getPage, request, type PageResult } from './client';
+import type {
+  Footprint,
+  FootprintPayload,
+  FootprintPhoto,
+  TravelDiary,
+  TravelDiaryPayload,
+  TravelDiaryPhoto,
+} from '../types/footprint';
+
+export interface FootprintQuery {
+  tripId?: number;
+  city?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function listFootprints(query: FootprintQuery = {}): Promise<PageResult<Footprint>> {
+  return getPage<Footprint>('/footprints', {
+    tripId: query.tripId,
+    city: query.city,
+    limit: query.limit,
+    offset: query.offset,
+  });
+}
+
+export function createFootprint(payload: FootprintPayload): Promise<Footprint> {
+  return request<Footprint>({ url: '/footprints', method: 'post', data: payload });
+}
+
+export function updateFootprint(
+  id: number,
+  payload: Partial<FootprintPayload>,
+): Promise<Footprint> {
+  return request<Footprint>({ url: `/footprints/${id}`, method: 'put', data: payload });
+}
+
+export function deleteFootprint(id: number): Promise<void> {
+  return request<void>({ url: `/footprints/${id}`, method: 'delete' });
+}
+
+/** 把一条已到访的行程项同步成足迹（按 user + item 幂等） */
+export function footprintFromItinerary(itemId: number): Promise<Footprint> {
+  return request<Footprint>({ url: `/footprints/from-itinerary/${itemId}`, method: 'post' });
+}
+
+export function listFootprintPhotos(footprintId: number): Promise<FootprintPhoto[]> {
+  return request<FootprintPhoto[]>({ url: `/footprints/${footprintId}/photos` });
+}
+
+export function uploadFootprintPhoto(footprintId: number, file: File): Promise<FootprintPhoto> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<FootprintPhoto>({
+    url: `/footprints/${footprintId}/photos`,
+    method: 'post',
+    data: form,
+  });
+}
+
+export function deleteFootprintPhoto(id: number): Promise<void> {
+  return request<void>({ url: `/footprint-photos/${id}`, method: 'delete' });
+}
+
+export function listDiaries(
+  query: {
+    tripId?: number;
+    footprintId?: number;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<PageResult<TravelDiary>> {
+  return getPage<TravelDiary>('/diaries', query);
+}
+
+export function createDiary(payload: TravelDiaryPayload): Promise<TravelDiary> {
+  return request<TravelDiary>({ url: '/diaries', method: 'post', data: payload });
+}
+
+export function updateDiary(
+  id: number,
+  payload: Partial<TravelDiaryPayload>,
+): Promise<TravelDiary> {
+  return request<TravelDiary>({ url: `/diaries/${id}`, method: 'put', data: payload });
+}
+
+export function deleteDiary(id: number): Promise<void> {
+  return request<void>({ url: `/diaries/${id}`, method: 'delete' });
+}
+
+export function listDiaryPhotos(diaryId: number): Promise<TravelDiaryPhoto[]> {
+  return request<TravelDiaryPhoto[]>({ url: `/diaries/${diaryId}/photos` });
+}
+
+export function uploadDiaryPhoto(diaryId: number, file: File): Promise<TravelDiaryPhoto> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<TravelDiaryPhoto>({
+    url: `/diaries/${diaryId}/photos`,
+    method: 'post',
+    data: form,
+  });
+}
+
+export function deleteDiaryPhoto(id: number): Promise<void> {
+  return request<void>({ url: `/diary-photos/${id}`, method: 'delete' });
+}
+
+/** 原图地址：<img> 不能自定义请求头，带上 media-read 短期票据 */
+export function footprintPhotoSrc(photo: { url: string }, ticket: string | null): string {
+  return ticket ? `${photo.url}?ticket=${encodeURIComponent(ticket)}` : photo.url;
+}

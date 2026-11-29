@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -61,6 +61,7 @@ travel-agent-web/
     │   ├── auth.ts            # 登录/注册/me/登出；signOut() 是唯一登出入口
     │   ├── ticket.ts          # 短期只读票据：缓存 + 并发合并 + useAccessTicket()
     │   ├── trip.ts / expense.ts / memo.ts      # 行程与条目（含状态推进）、回顾/事件、记账、备忘
+    │   ├── footprint.ts                       # 足迹、足迹照片、旅行日记、日记照片（P1-1）
     │   ├── knowledge.ts       # 旅行知识库：录入 / 检索 / 版本 / 回滚
     │   ├── assistant.ts       # 日程 + 系统状态（办公类接口已删除）
     │   ├── reminder.ts / photo.ts              # 提醒看板、行程照片（原图带票据）
@@ -246,13 +247,15 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 
 ### 4.8 Footprint（`/footprint`）
 
-全屏足迹地图 + 行程列表 + 按时间回放；统计由 `footprintData.ts` 在本地算。API：`getTripsMap`。
-**只统计 `visited === true` 的行程**：计划地点、计划日期与「当前行程」都不计入「去过」。
-支持「按行程 / 按城市」切换：城市模式点地图节点、或时间线每行的「照片」按钮，都会打开 `CityDrawer`，
-在该城市详情里查看/上传/删除照片（复用行程照片接口与 `media-read` 票据）；`spendByTrip` 来自
-`getExpenseOverview`，用于展示计划 vs 实际。
+全屏足迹地图 + 行程时间线 + 按时间回放；侧栏有「行程 / 足迹 / 日记」三段切换。
+地图仍按行程聚合真实打卡（`getTripsMap`，只认 `visited === true`，计划地点与计划日期都不算「去过」）；
+「足迹」段来自 `GET /api/footprints`，支持手工新增/删除、按城市/到访时间展示、每个足迹的照片墙；
+「日记」段来自 `GET /api/diaries`，按日期新增/编辑/删除，并可上传日记照片。
+照片统一走 `media-read` 短期票据（`useAccessTicket`），足迹/日记照片与行程照片共用同一套配额。
+`spendByTrip` 仍来自 `getExpenseOverview`，用于城市抽屉里展示计划 vs 实际。
 组件：`FootprintMap`（maplibre 球体投影 + 高德栅格底图，运行时探测 `setProjection`，旧版本退回平面 3D；
-底图由 `VITE_FOOTPRINT_BASEMAP` 控制，默认 `amap`，设 `osm` 可退回原 OSM/OpenFreeMap）。
+底图由 `VITE_FOOTPRINT_BASEMAP` 控制，默认 `amap`，设 `osm` 可退回原 OSM/OpenFreeMap）；
+`FootprintRecords` / `DiaryList` / `PhotoWall` 分别承载足迹记录、日记列表与照片墙。
 
 ### 4.9 Assistant（全局抽屉 + `/assistant` 兜底）
 
@@ -597,7 +600,10 @@ export function clearAccessTicketCache(): void;                                 
 | `PlanDiff` | `PlanDiff/index.tsx` | `open`, `result`, `onConfirm`, `onCancel`, `loading?` | 方案确认弹窗：ADD/REMOVE/MODIFY diff 行、预算前后、HIGH 风险提示；P1 起展示 `result.citations`（知识依据），空数组不渲染 |
 | `BudgetChart` | `BudgetChart/index.tsx` | `items`, `budget?` | ECharts 双图：按类型饼图 + 按天柱图 |
 | `BudgetExecution` | `BudgetExecution/index.tsx` | `data: BudgetExecution \| null` | 预算执行摘要：预算/计划/实际/偏差四宫格 + 分类对账（`data` 为空不渲染） |
-| `ExpensePanel` | `ExpensePanel/index.tsx` | `tripId`, `budget`, `planned` | 行程记账面板：增删支出、分类统计图、预算对比进度 |
+| `ExpensePanel` | `ExpensePanel/index.tsx` | `tripId`, `budget`, `planned`, `autoFocusAmount?` | 行程记账面板：增删改支出、分类统计图、预算对比进度 |
+| `FootprintRecords` | `pages/Footprint/FootprintRecords.tsx` | `footprints`, `loading`, `ticket`, `onChanged` | 足迹记录列表 + 手工新增 + 删除 + 单条足迹照片抽屉 |
+| `DiaryList` | `pages/Footprint/DiaryList.tsx` | `diaries`, `loading`, `ticket`, `onChanged` | 旅行日记列表 + 新增/编辑/删除 + 日记照片抽屉 |
+| `PhotoWall` | `pages/Footprint/PhotoWall.tsx` | `photos`, `ticket`, `uploading`, `onUpload`, `onDelete` | 足迹/日记共用照片墙：上传、缩略图（带票据）、删除 |
 | `FootprintMap` | `FootprintMap/index.tsx` | 见 7.3 | 全屏足迹地图（球体/平面 3D、城市标记、按时间回放） |
 | `ReminderBell` | `ReminderBell/index.tsx` | 无 | 侧栏铃铛：60s 轮询 `/reminders`、抽屉列表、「知道了」忽略、后台时发系统通知 |
 | `VoiceButton` | `VoiceButton/index.tsx` | `onText(text: string)` | Web Speech API 语音输入；**不支持的浏览器直接 `return null`** |

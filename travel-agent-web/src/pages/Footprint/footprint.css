@@ -770,3 +770,88 @@
 .hero-globe {
   box-shadow: var(--shadow-2);
 }
+
+/* ============================================================
+   足迹记录 / 日记 / 照片墙（P1-1）
+   ============================================================ */
+.fp-aside .ant-segmented {
+  margin-bottom: 10px;
+}
+
+.fp-records {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.fp-records-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 10px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.fp-record-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fp-diary-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fpw-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fpw-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fpw-hint {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.fpw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+
+.fpw-item {
+  position: relative;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+  aspect-ratio: 1;
+}
+
+.fpw-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fpw-item .fpw-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.fpw-item .fpw-delete:hover {
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+}
