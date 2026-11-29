@@ -100,16 +100,12 @@ const server = createServer((req, res) => {
 
     const safeReceiver = String(summary.receiver).replace(/[^A-Za-z0-9_.-]/g, '_');
     const safeStatus = String(summary.status).replace(/[^A-Za-z0-9_.-]/g, '_');
-    const safeAlertNames = summary.alerts.map((a) => String(a.alertname).replace(/[^A-Za-z0-9_.-]/g, '_'));
     const name = `${String(seq).padStart(3, '0')}-${receivedAt.replace(/[:.]/g, '-')}-${safeReceiver}-${safeStatus}.json`;
     writeFileSync(join(deliveriesDir, name), body, 'utf8');
     summary.rawFile = `deliveries/${name}`;
     appendFileSync(jsonlPath, `${JSON.stringify(summary)}\n`, 'utf8');
 
-    console.log(
-      `[recv] #${seq} receiver=${safeReceiver} status=${safeStatus} alerts=${summary.alertCount} ` +
-        `[${safeAlertNames.join(',')}]`,
-    );
+    console.log(`[recv] #${seq} delivery saved (${Number(summary.alertCount)} alerts)`);
 
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end('{"ok":true}');
