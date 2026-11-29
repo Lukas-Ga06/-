@@ -778,7 +778,7 @@ return undefined;
   `e2e/support-amap.ts` 的替身 SDK 在第三方边界上提供，点击链路仍是应用真实代码。
 
 另有**独立的视觉回归套件**（不在此列，因为不需要后端与登录）：`npm run test:visual`，
-`playwright.visual.config.ts` + `e2e/visual/`，10 张关键页面截图基线（规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
+`playwright.visual.config.ts` + `e2e/visual/`，9 张关键页面截图基线（规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
 
 ---
 
