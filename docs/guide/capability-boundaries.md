@@ -118,9 +118,9 @@
 | 前端回归 | typecheck + lint + format + Vitest 覆盖率 + 构建预算 + OpenAPI 类型漂移 | ✅ CI 硬门禁 |
 | 端到端 | `npm run e2e:isolated`：独立 H2，LLM / Embedding / AMAP / MCP 全关，天气用模拟开关 | ✅ CI 硬门禁（不联网） |
 | 真实模型 | 2026-11-22 手工快照：2 次真实调用（余额 ¥0.80），已验证 `llmVerified=true`；模型名默认值已修正为 `deepseek-flash` | ❌ 手工验收，未进门禁 |
-| 真实 Embedding | 2026-11-29 复验：新 Key 有效但 SiliconFlow 返回 402（code 30001 余额不足），锁存降级到哈希；评估集仍是哈希基线 0.857/0.714，待有余额的 Key（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
+| 真实 Embedding | 2026-11-29 真实 provider PASS：千问AI平台 `text-embedding-v4`（`maas.qianwenaiapi.com`），`external.degraded=0`；RAG 评估 Recall@5=1.000 / MRR=1.000（与哈希基线 0.857/0.714 不同）；知识库重建待授权（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
 | 真实高德 / MCP | POI/地理编码质量 8/8（2026-11-29 复验 PASS：5 个跨城地标 + 3 个地址，命中/同城/坐标合规）；真实规划链路 PASS（2026-11-29：7 段中 6 段 `amap`、1 段瞬时 QPS 降级；状态页随真实调用翻转为 `amap`）；生产 Key 容器内与长期配额未验 | ❌ 手工验收，未进门禁 |
-| 真实 S3 兼容存储 | 2026-11-24 用本地 S3 协议桩验通上传/读回/删除；2026-11-28 复核 `.env.local` 的端点/桶/AK/SK 均为空，真实端点验收未执行（脚本以退出码 2 拦在凭证校验），**不是** `STUB-ONLY` 通过（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
+| 真实 S3 兼容存储 | 2026-11-29 真实 OSS PASS：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true，上传 → 读回 sha256 一致 → 删除；证据 `.evidence/s3-real-20261129-211502`（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
 | 真实发票 OCR | 未做质量验收：缺百度云 Key（2026-11-27）；CI 只覆盖响应解析与未配置/失败路径，**真实票面识别率未知** | ❌ 手工验收，未进门禁 |
 | 移动端 / Linux 视觉基线 | 移动端布局与模拟套件已移除（2026-11-27）：只承诺桌面布局，手机浏览器仅保证不横向溢出；Linux 视觉基线 2026-11-29 已按当前 UI 重建（9 张，CI `visual` job 为硬门禁） | 移动端 ❌ 不在承诺范围；Linux 基线 ✅ |
 

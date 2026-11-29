@@ -9,9 +9,9 @@
 
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
-| 真实 S3 兼容存储 | **BLOCKED** | `.env.local` 的 `S3_ENDPOINT`/`S3_BUCKET`/`S3_ACCESS_KEY`/`S3_SECRET_KEY` 全为空 | 真实 MinIO/AWS/OSS 的端点、桶、AK/SK |
+| 真实 S3 兼容存储 | **PASS**（2026-11-29） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true，上传 → 读回 sha256 一致 → 删除 |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
-| 真实 Embedding + RAG 质量 | **BLOCKED** | 2026-11-29 换新 Key 后 SiliconFlow `/embeddings` 返回 HTTP 402 / code 30001「account balance is insufficient」（Key 本身有效，账户余额不足），服务按设计锁存降级为本地哈希 | 有余额的 `EMBEDDING_API_KEY` |
+| 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
 
 非阻塞项（2026-11-29 复验）：高德真实链路 PASS —— POI/地理编码质量 8/8，真实规划路线段 6/7 为 `amap`（1 段瞬时 QPS 降级），状态页 `amapVerified` 随真实调用翻转为 true；详见 [`capability-boundaries.md`](guide/capability-boundaries.md) 与 `.e2e/amap-key-*`、`.e2e/poi-quality-*` 证据。
 
@@ -25,6 +25,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\s3-real-e2e.ps1 -End
 
 通过标准：退出码 0，完成签名上传 → HTTPS 读回 → 删除，产出 `.evidence/s3-real-*`。
 备注：`S3_ENDPOINT` 为 localhost 时脚本视为本机桩，须显式 `-AllowLocalStub` 且结论只能标 `STUB-ONLY`。
+
+**2026-11-29 结果：PASS**。阿里 OSS（`https://s3.oss-cn-beijing.aliyuncs.com`，bucket `travel-agent-photos`，`pathStyle=false`，`checksum=true`），1–6 全部通过，证据 `.evidence/s3-real-20261129-211502`；AK/SK 只存 `.env.local`，不写证据。
 
 ## 2. 告警真实渠道送达
 
@@ -40,9 +42,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.
 
 ## 3. 真实 Embedding + RAG 质量
 
-前置：在 `.env.local` 填入有余额的 `EMBEDDING_API_KEY`（2026-11-29 复验：新 Key 有效，但返回 402 / code=30001 余额不足）。
+前置：在 `.env.local` 填入有效且有余额的 `EMBEDDING_API_KEY`，并配置对应 `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL`（2026-11-29 使用千问AI平台：`https://maas.qianwenaiapi.com/compatible-mode/v1` + `text-embedding-v4`）。
 
 ```powershell
+# mvn 不会自动读 .env.local：先把 EMBEDDING_* 注入当前进程
+Get-Content travel-agent-server\.env.local | Where-Object { $_ -match '^EMBEDDING_' } | ForEach-Object {
+  $k, $v = $_ -split '=', 2
+  Set-Item "Env:$k" $v.Trim()
+}
 $env:EMBEDDING_LIVE='true'; $env:EMBEDDING_ENABLED='true'
 cd travel-agent-server
 mvn -B -Dtest=EmbeddingLiveTest -DfailIfNoTests=false test
@@ -51,6 +58,8 @@ mvn -B -Dtest=RagEvaluationTest -DfailIfNoTests=false test
 
 通过标准：`EmbeddingLiveTest` 全程未发生降级（测试已断言，降级即失败）；`RagEvaluationTest` 在真实向量上重跑 Recall@5 / MRR，**不得**与哈希基线（0.857 / 0.714）雷同——雷同即说明仍在降级。
 通过后动作：重建知识库（真实向量），再评估是否上调检索阈值。
+
+**2026-11-29 结果：PASS**。千问AI平台 `text-embedding-v4`，`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1，`external.degraded{provider=embedding}=0`；`Recall@5=1.000`、`MRR=1.000`，与哈希基线（0.857 / 0.714）不同，确认真实向量生效。知识库重建需清空 `rag_document` / `rag_chunk` / `rag_document_version`（数据删除操作，本次未执行，需单独授权）。
 
 ## 4. 已知测试缺陷修复记录
 
