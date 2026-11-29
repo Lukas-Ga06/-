@@ -1,8 +1,10 @@
 package com.travel.agent.repository;
 
 import com.travel.agent.entity.PlanOutbox;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,6 +29,17 @@ public interface PlanOutboxRepository extends JpaRepository<PlanOutbox, Long> {
     List<PlanOutbox> findByPlanIdOrderByIdAsc(String planId);
 
     List<PlanOutbox> findByPlanIdAndStatusInOrderByIdAsc(String planId, Collection<String> statuses);
+
+    /**
+     * 序列化同一方案的执行台账读改写：所有台账写入者先按 id 顺序锁定该方案全部 Outbox 行。
+     *
+     * <p>不同模块可由确认请求、手动补投或多实例投递器并发领取；若各自先读 {@code plan_execution}
+     * 再保存，后提交事务会覆盖先提交模块，表现为 Outbox 全部 DONE 但台账只剩最后一个模块。
+     * 固定按 id 排序锁定可避免多行锁死锁；锁粒度只限当前方案，不影响其它方案吞吐。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from PlanOutbox o where o.planId = :planId order by o.id asc")
+    List<PlanOutbox> lockByPlanIdForExecution(@Param("planId") String planId);
 
     /** 行程删除时清理该行程的待投递事件（与执行台账/同步日程同一事务） */
     long deleteByTripId(Long tripId);

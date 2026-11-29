@@ -113,6 +113,8 @@ public class PlanExecutionService {
      */
     private AgentDtos.ExecutionSummary dispatchForPlan(String planId, Long userId, Long tripId,
                                                        List<PlanOutbox> due) {
+        // 确认请求内同步也是台账写入者：先和补投路径竞争同一把方案级锁。
+        outboxRepository.lockByPlanIdForExecution(planId);
         PlanExecution execution = executionRepository.findByPlanId(planId).orElse(null);
         List<AgentDtos.ExecutionSummary.ExecutionModule> modules =
                 execution == null ? new ArrayList<>() : readModules(execution);
@@ -148,6 +150,9 @@ public class PlanExecutionService {
     @Transactional
     public AgentDtos.ExecutionSummary.ExecutionModule executeDispatched(PlanOutbox outbox) {
         String planId = outbox.getPlanId();
+        // 投递器逐行调用，但不同模块可能由多个投递者并发执行。
+        // 先按方案串行化，再读台账；否则并发「读空 → 各自 save」会覆盖成只剩一个模块。
+        outboxRepository.lockByPlanIdForExecution(planId);
         PlanExecution execution = executionRepository.findByPlanId(planId).orElse(null);
         List<AgentDtos.ExecutionSummary.ExecutionModule> modules =
                 execution == null ? new ArrayList<>() : readModules(execution);
