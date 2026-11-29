@@ -208,15 +208,27 @@ public class KnowledgeCommandHandler {
         return -1;
     }
 
+    /** 标题边缘可剥离字符；用双指针扫描替代正则，避免用户长输入触发回溯 */
+    private static final String TITLE_LEADING_PUNCTUATION = "「『\"'《:：,，、";
+    private static final String TITLE_TRAILING_PUNCTUATION = "」』\"'》。.！!？?，,；;";
+
     /** 标题清洗：去引号/书名号/冒号与首尾空白，按列宽截断；空串返回 null */
     private static String cleanTitle(String raw) {
         if (raw == null) {
             return null;
         }
-        String title = raw.trim()
-                .replaceAll("^[「『\"'《:：,，、]+", "")
-                .replaceAll("[」』\"'》。.！!？?，,；;]+$", "")
-                .trim();
+        String title = raw.trim();
+        int start = 0;
+        int end = title.length();
+        while (start < end
+                && TITLE_LEADING_PUNCTUATION.indexOf(title.charAt(start)) >= 0) {
+            start++;
+        }
+        while (end > start
+                && TITLE_TRAILING_PUNCTUATION.indexOf(title.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        title = title.substring(start, end).trim();
         if (title.isEmpty()) {
             return null;
         }
