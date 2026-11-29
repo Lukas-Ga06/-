@@ -77,13 +77,13 @@ public class McpAgentTool implements AgentTool {
                     serverName, remoteName, System.currentTimeMillis() - startedAt, governor.auditTag());
             return result;
         } catch (BusinessException e) {
-            governor.recordFailure(e.getMessage());
+            governor.recordFailure();
             log.warn("[MCP-Audit] server={} tool={} outcome=failure durationMs={} reason={} {}",
                     serverName, remoteName, System.currentTimeMillis() - startedAt,
                     sanitize(e.getMessage()), governor.auditTag());
             throw e;
         } catch (Exception e) {
-            governor.recordFailure(e.getMessage());
+            governor.recordFailure();
             log.error("[MCP-Audit] server={} tool={} outcome=failure durationMs={} reason={} {}",
                     serverName, remoteName, System.currentTimeMillis() - startedAt,
                     sanitize(e.getMessage()), governor.auditTag());

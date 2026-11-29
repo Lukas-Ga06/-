@@ -61,7 +61,8 @@ public class AgentRunSpendService {
         try {
             return repository.findByRunId(runId);
         } catch (RuntimeException e) {
-            log.warn("读取 Agent 花费快照失败（按无记录处理）: runId={} {}", runId, e.toString());
+            log.warn("读取 Agent 花费快照失败（按无记录处理）: runId={} {}",
+                    runId.replace("\r", "_").replace("\n", "_"), e.toString());
             return Optional.empty();
         }
     }

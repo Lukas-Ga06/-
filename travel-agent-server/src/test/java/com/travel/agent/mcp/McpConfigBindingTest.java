@@ -107,7 +107,7 @@ class McpConfigBindingTest {
         // 熔断阈值与冷却：换一个干净窗口的闸门，避免配额拒绝先于熔断拒绝
         McpGovernor circuit = new McpGovernor("amap", amap, now::get);
         for (int i = 0; i < 5; i++) {
-            circuit.recordFailure("10021");
+            circuit.recordFailure();
         }
         assertEquals(McpGovernor.CircuitState.OPEN, circuit.snapshot().circuit(), "连续失败 5 次即打开熔断");
         McpGovernor.Decision fastFail = circuit.beforeCall("maps_geo");
@@ -134,7 +134,7 @@ class McpConfigBindingTest {
         McpGovernor governor = new McpGovernor("amap", amap, () -> 1_000_000L);
         for (int i = 0; i < 50; i++) {
             assertTrue(governor.beforeCall("maps_any_tool").allowed(), "默认配置不应拒绝调用");
-            governor.recordFailure("boom " + i);
+            governor.recordFailure();
         }
         assertEquals(McpGovernor.CircuitState.CLOSED, governor.snapshot().circuit(), "阈值为 0 时不熔断");
         assertEquals(0, governor.snapshot().callsThisMinute(), "未配置配额时不统计分钟窗口");

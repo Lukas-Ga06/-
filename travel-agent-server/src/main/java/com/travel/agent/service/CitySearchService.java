@@ -200,27 +200,28 @@ public class CitySearchService {
 
     /** 高德地理编码（不落 Nominatim）：在独立池里跑，主线程最多等 {@value #AMAP_BUDGET_MS} 毫秒 */
     private double[] locateOnline(String q) {
+        String safeQ = q.replace("\r", "_").replace("\n", "_");
         Future<double[]> future;
         try {
             future = amapPool.submit(() -> geoLocator.locateCityViaAmap(q));
         } catch (RejectedExecutionException e) {
             // 池已关闭/拒绝任务：降级为内置结果，补全接口不允许因为定位线程池打满而 500
-            log.warn("城市在线补全线程池拒绝任务，本次只返回内置候选: {}", q);
+            log.warn("城市在线补全线程池拒绝任务，本次只返回内置候选: {}", safeQ);
             return null;
         }
         try {
             return future.get(AMAP_BUDGET_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             future.cancel(true);
-            log.warn("城市在线补全超时（>{} ms），本次只返回内置候选: {}", AMAP_BUDGET_MS, q);
+            log.warn("城市在线补全超时（>{} ms），本次只返回内置候选: {}", AMAP_BUDGET_MS, safeQ);
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             future.cancel(true);
-            log.warn("城市在线补全被中断，本次只返回内置候选: {}", q);
+            log.warn("城市在线补全被中断，本次只返回内置候选: {}", safeQ);
             return null;
         } catch (ExecutionException e) {
-            log.warn("城市在线补全失败，本次只返回内置候选: {} - {}", q, e.getCause() == null ? e.toString() : e.getCause().toString());
+            log.warn("城市在线补全失败，本次只返回内置候选: {} - {}", safeQ, e.getCause() == null ? e.toString() : e.getCause().toString());
             return null;
         }
     }

@@ -216,7 +216,9 @@ public class AgentController {
             }, agentTaskExecutor);
         } catch (RejectedExecutionException e) {
             // 线程池已满：明确告诉用户，而不是让连接一直挂着
-            log.warn("Agent 线程池已满，拒绝请求: user={}", user.getUsername());
+            String safeUser = user.getUsername() == null ? "null"
+                    : user.getUsername().replace("\r", "_").replace("\n", "_");
+            log.warn("Agent 线程池已满，拒绝请求: user={}", safeUser);
             ctx.emit("error", java.util.Map.of("message", "服务器繁忙，请稍后重试"));
             lifecycle.markFinished();
             emitter.complete();
@@ -397,7 +399,7 @@ public class AgentController {
         try {
             CompletableFuture.runAsync(() -> resumeLoop(emitter, run, afterSeq), agentTaskExecutor);
         } catch (RejectedExecutionException e) {
-            log.warn("Agent 线程池已满，无法续传: runId={}", runId);
+            log.warn("Agent 线程池已满，无法续传: runId={}", runId.replace("\r", "_").replace("\n", "_"));
             throw new BusinessException(503, "服务器繁忙，请稍后重试");
         }
         return emitter;
@@ -458,7 +460,8 @@ public class AgentController {
             completeQuietly(emitter);
         } catch (Exception e) {
             // 客户端断开 / 查询失败：静默结束本连接，原始运行不受影响
-            log.debug("SSE 续传结束: runId={} err={}", runId, e.getMessage());
+            log.debug("SSE 续传结束: runId={} err={}",
+                    runId.replace("\r", "_").replace("\n", "_"), e.getMessage());
             completeQuietly(emitter);
         }
     }

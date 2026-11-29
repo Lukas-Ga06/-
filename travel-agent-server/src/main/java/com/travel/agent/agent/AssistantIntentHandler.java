@@ -184,8 +184,12 @@ public class AssistantIntentHandler {
         }
         ScheduleItem updated = scheduleService.update(ctx.getUserId(), item.getId(),
                 command.newTitle(), command.newDate(), command.newTime(), command.done());
+        String safeUser = ctx.getUsername() == null ? "null"
+                : ctx.getUsername().replace("\r", "_").replace("\n", "_");
+        String safeBefore = before.replace("\r", "_").replace("\n", "_");
+        String safeAfter = describe(updated).replace("\r", "_").replace("\n", "_");
         log.info("对话内更新日程: user={} scheduleId={} {} -> {}",
-                ctx.getUsername(), item.getId(), before, describe(updated));
+                safeUser, item.getId(), safeBefore, safeAfter);
         return complete(ctx, AgentDtos.AgentResult.builder()
                 .intent(intent.getIntent())
                 .status(AgentDtos.STATUS_COMPLETED)

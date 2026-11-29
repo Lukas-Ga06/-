@@ -43,7 +43,7 @@ class McpGovernorTest {
         for (int i = 0; i < 50; i++) {
             McpGovernor.Decision decision = governor.beforeCall("maps_geo");
             assertTrue(decision.allowed(), "默认配置不应拒绝调用");
-            governor.recordFailure("boom " + i);
+            governor.recordFailure();
         }
         McpGovernor.Snapshot snapshot = governor.snapshot();
         assertEquals(50, snapshot.calls());
@@ -107,11 +107,11 @@ class McpGovernorTest {
         McpGovernor governor = new McpGovernor("amap", cfg, clock::get);
 
         assertTrue(governor.beforeCall("maps_geo").allowed());
-        governor.recordFailure("timeout-1");
+        governor.recordFailure();
         assertEquals(McpGovernor.CircuitState.CLOSED, governor.snapshot().circuit(),
                 "一次失败未到阈值，仍为闭合");
         assertTrue(governor.beforeCall("maps_geo").allowed());
-        governor.recordFailure("timeout-2");
+        governor.recordFailure();
         assertEquals(McpGovernor.CircuitState.OPEN, governor.snapshot().circuit());
 
         McpGovernor.Decision fastFail = governor.beforeCall("maps_geo");
@@ -125,7 +125,7 @@ class McpGovernorTest {
         assertEquals(McpGovernor.CircuitState.HALF_OPEN, governor.snapshot().circuit());
         McpGovernor.Decision duringProbe = governor.beforeCall("maps_geo");
         assertFalse(duringProbe.allowed(), "半开探测进行中不允许其它并发调用");
-        governor.recordFailure("probe-failed");
+        governor.recordFailure();
         assertEquals(McpGovernor.CircuitState.OPEN, governor.snapshot().circuit(),
                 "探测失败立即重新打开");
 

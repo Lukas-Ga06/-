@@ -99,14 +99,16 @@ const server = createServer((req, res) => {
     };
 
     const safeReceiver = String(summary.receiver).replace(/[^A-Za-z0-9_.-]/g, '_');
-    const name = `${String(seq).padStart(3, '0')}-${receivedAt.replace(/[:.]/g, '-')}-${safeReceiver}-${summary.status}.json`;
+    const safeStatus = String(summary.status).replace(/[^A-Za-z0-9_.-]/g, '_');
+    const safeAlertNames = summary.alerts.map((a) => String(a.alertname).replace(/[^A-Za-z0-9_.-]/g, '_'));
+    const name = `${String(seq).padStart(3, '0')}-${receivedAt.replace(/[:.]/g, '-')}-${safeReceiver}-${safeStatus}.json`;
     writeFileSync(join(deliveriesDir, name), body, 'utf8');
     summary.rawFile = `deliveries/${name}`;
     appendFileSync(jsonlPath, `${JSON.stringify(summary)}\n`, 'utf8');
 
     console.log(
-      `[recv] #${seq} receiver=${summary.receiver} status=${summary.status} alerts=${summary.alertCount} ` +
-        `[${summary.alerts.map((a) => a.alertname).join(',')}]`,
+      `[recv] #${seq} receiver=${safeReceiver} status=${safeStatus} alerts=${summary.alertCount} ` +
+        `[${safeAlertNames.join(',')}]`,
     );
 
     res.writeHead(200, { 'content-type': 'application/json' });

@@ -180,11 +180,8 @@ public final class McpGovernor {
         circuit = CircuitState.CLOSED;
     }
 
-    /**
-     * 调用失败：累计连续失败；达到阈值（或半开探测失败）打开熔断。
-     * {@code reason} 只进日志，不进状态快照，避免把上游错误文本带进无鉴权的接口。
-     */
-    public synchronized void recordFailure(String reason) {
+    /** 调用失败：累计连续失败；达到阈值（或半开探测失败）打开熔断 */
+    public synchronized void recordFailure() {
         failures++;
         consecutiveFailures++;
         if (failureThreshold <= 0) {

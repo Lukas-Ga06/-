@@ -427,9 +427,18 @@ public final class MessageParser {
             return 0;
         }
         if (Character.isDigit(raw.charAt(0))) {
-            return Integer.parseInt(raw);
+            return parseIntOrDefault(raw, 0);
         }
         return CN_NUM.getOrDefault(raw.charAt(0), 0);
+    }
+
+    /** 解析数字文本：溢出或混入非数字时返回兜底值，不让用户输入打断意图识别 */
+    private static int parseIntOrDefault(String raw, int fallback) {
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     /** 记账请求解析结果 */
@@ -556,14 +565,14 @@ public final class MessageParser {
             Matcher cnHour = CN_HOUR_DURATION.matcher(text);
             Matcher minute = MINUTE_DURATION.matcher(text);
             if (hour.find()) {
-                minutes = Integer.parseInt(hour.group(1)) * 60;
+                minutes = parseIntOrDefault(hour.group(1), 0) * 60;
             } else if (cnHour.find()) {
                 Integer hours = CN_NUM.get(cnHour.group(1).charAt(0));
                 if (hours != null) {
                     minutes = hours * 60;
                 }
             } else if (minute.find()) {
-                minutes = Integer.parseInt(minute.group(1));
+                minutes = parseIntOrDefault(minute.group(1), minutes);
             }
         }
         return Math.min(Math.max(minutes, MIN_MEETING_MINUTES), MAX_MEETING_MINUTES);

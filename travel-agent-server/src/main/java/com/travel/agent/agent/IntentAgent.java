@@ -76,7 +76,7 @@ public class IntentAgent {
             ctx.recordBudgetDegradation(AgentBudget.STAGE_INTENT,
                     "预算不足，跳过 LLM 意图识别，改用规则引擎");
         }
-        IntentResult rule = ruleDetect(ctx, trip, message);
+        IntentResult rule = ruleDetect(ctx, message);
         // 规则路径同样产出需求槽位（FR-01）：追问与规划都依赖这份确定性解析
         if (rule != null && rule.getSlots() == null) {
             rule.setSlots(RequirementSlots.fromMessage(message));
@@ -292,8 +292,8 @@ public class IntentAgent {
         return sb.append('\n').toString();
     }
 
-    private IntentResult ruleDetect(AgentContext ctx, Trip trip, String message) {
-        IntentResult detected = detectByRules(ctx, trip, message);
+    private IntentResult ruleDetect(AgentContext ctx, String message) {
+        IntentResult detected = detectByRules(ctx, message);
         // 清空日程的追问续接：只把「本来会落到 CHITCHAT 的纯日期回答」升级成清空，
         // 这一轮若明确说了别的事（排日程、记账…）仍按原意图处理（其余意图保持优先）。
         IntentResult continuation = clearScheduleFollowUp(ctx, message);
@@ -331,7 +331,7 @@ public class IntentAgent {
         return false;
     }
 
-    private IntentResult detectByRules(AgentContext ctx, Trip trip, String message) {
+    private IntentResult detectByRules(AgentContext ctx, String message) {
         // 0. 批量清空日程必须排在「修改类关键词」（删掉/取消/移除…）之前，
         //    否则「删掉明天所有日程」会被 MODIFY_ITINERARY 抢走，落到行程修改而不是日程。
         //    对象只认「日程」；「提醒」单独出现不算（「提醒我明天清空购物车」是备忘），
