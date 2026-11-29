@@ -2,11 +2,11 @@
 
 
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
 
 
 
-本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**28 个 JPA 实体对应 28 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **34 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
+本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**32 个 JPA 实体对应 32 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **38 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
 
 
 
@@ -26,7 +26,7 @@
 
 | --- | --- | --- |
 
-| 无 JPA 关联 | 全部实体只用 `Long xxxId` 扁平外键，没有 `@ManyToOne` / `@OneToMany` / `@JoinColumn` | 全部 28 张映射表（旧表不再有实体） |
+| 无 JPA 关联 | 全部实体只用 `Long xxxId` 扁平外键，没有 `@ManyToOne` / `@OneToMany` / `@JoinColumn` | 全部 32 张映射表（旧表不再有实体） |
 
 | 无数据库外键 | 引用完整性由 Service 层保证，DDL 里没有 `FOREIGN KEY` | 全部 |
 
@@ -78,6 +78,13 @@ erDiagram
     trip ||--o{ trip_city : "行程城市（有序）"
     trip ||--o{ trip_place : "行程地点（可归属城市）"
     trip ||--o{ trip_budget : "分类预算"
+    users ||--o{ footprint : "足迹归属"
+    trip ||--o{ footprint : "行程足迹（可解绑）"
+    footprint ||--o{ footprint_photo : "足迹照片"
+    users ||--o{ travel_diary : "日记归属"
+    trip ||--o{ travel_diary : "行程日记（可解绑）"
+    footprint ||--o{ travel_diary : "足迹日记（可解绑）"
+    travel_diary ||--o{ travel_diary_photo : "日记照片"
 
     trip ||--o{ operation_history : "行程域变更快照（SCHEDULE 域无行程）"
 
@@ -164,6 +171,14 @@ erDiagram
 
 | `trip_budget`（`TripBudget`） | 预算（V34） | `id` |
 
+| `footprint`（`Footprint`） | 足迹（P1-1 / V35） | `id` |
+
+| `footprint_photo`（`FootprintPhoto`） | 足迹照片（P1-1 / V35） | `id` |
+
+| `travel_diary`（`TravelDiary`） | 日记（P1-1 / V36） | `id` |
+
+| `travel_diary_photo`（`TravelDiaryPhoto`） | 日记照片（P1-1 / V36） | `id` |
+
 | `operation_history`（`OperationHistory`） | 撤销 | `id` |
 
 | `pending_plan`（`PendingPlanRecord`） | Agent | `plan_id` |
@@ -215,7 +230,7 @@ erDiagram
 
 
 
-> 上表前 28 张由 JPA 实体映射；后 6 张**已代码下线，数据保留，退役由后续 forward-only 迁移按环境决定**。
+> 上表前 32 张由 JPA 实体映射；后 6 张**已代码下线，数据保留，退役由后续 forward-only 迁移按环境决定**。
 
 > 23 张表用 `@GeneratedValue(strategy = GenerationType.IDENTITY)` 自增；唯一例外是 `pending_plan`：
 
@@ -506,6 +521,58 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 | `amount` | `DECIMAL(10,2)` | 否 | 分类预算上限，非负 |
 | `created_at` | `TIMESTAMP` | 是 | 创建时间 |
 | `updated_at` | `TIMESTAMP` | 是 | 更新时间 |
+
+### 2.5.4 `footprint` — 旅行足迹（V35，唯一键 `uk_footprint_user_item (user_id, itinerary_item_id)`、索引 `idx_footprint_user_visited (user_id, visited_at)`、`idx_footprint_trip (trip_id)`）
+
+足迹是独立于行程的「真的到过」事实：`trip_id` / `itinerary_item_id` 都是可空逻辑外键，
+删行程只解绑 `trip_id`，不删足迹；手工足迹的 `itinerary_item_id` 为空（唯一键允许多个 NULL）。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `user_id` | `BIGINT` | 否 | 归属用户 |
+| `trip_id` | `BIGINT` | 是 | 关联行程；删行程时置空，足迹保留 |
+| `itinerary_item_id` | `BIGINT` | 是 | 自动足迹来源行程项；手工足迹为空 |
+| `city_name` | `VARCHAR(100)` | 是 | 城市名（自动足迹取 `trip.destination`） |
+| `place_name` | `VARCHAR(200)` | 否 | 到访地点名 |
+| `latitude` / `longitude` | `DOUBLE` | 是 | WGS-84 坐标 |
+| `visited_at` | `DATETIME` | 否 | **只认真实到访时间**；计划时间不算到访 |
+| `note` | `VARCHAR(500)` | 是 | 备注 |
+| `source` | `VARCHAR(20)` | 否 | `manual`（手工）/ `itinerary`（完成行程项自动同步或 V35 回填） |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+
+### 2.5.5 `footprint_photo` — 足迹照片（V35，索引 `idx_footprint_photo_footprint (footprint_id)`、`idx_footprint_photo_user (user_id)`）
+
+复用 `PhotoStore` 与照片配额（`trip_photo + footprint_photo + travel_diary_photo` 三表合计），
+不新建存储实现；原图读取走 `/api/footprint-photos/{id}/raw` + `media-read` 票据。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `footprint_id` | `BIGINT` | 否 | 所属足迹 |
+| `user_id` | `BIGINT` | 否 | 归属用户（越权校验用） |
+| `stored_name` | `VARCHAR(120)` | 否 | 磁盘文件名（UUID + 扩展名） |
+| `original_name` / `content_type` / `size_bytes` | `VARCHAR(200)` / `VARCHAR(80)` / `BIGINT` | 是 | 元数据 |
+| `sort_order` | `INT` | 否 | 排序，默认 0 |
+| `created_at` | `TIMESTAMP` | 是 | 上传时间 |
+
+### 2.5.6 `travel_diary` — 旅行日记（V36，索引 `idx_travel_diary_user_date (user_id, diary_date)`、`idx_travel_diary_trip (trip_id)`、`idx_travel_diary_footprint (footprint_id)`）
+
+自由文本 + 日期；`trip_id` / `footprint_id` 都可空，删行程/删足迹只解绑对应列，正文保留。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `user_id` | `BIGINT` | 否 | 归属用户 |
+| `trip_id` | `BIGINT` | 是 | 关联行程；删行程置空 |
+| `footprint_id` | `BIGINT` | 是 | 关联足迹；删足迹置空 |
+| `diary_date` | `DATE` | 否 | 日记日期 |
+| `content` | `TEXT` | 否 | 正文（去空白后非空） |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+
+### 2.5.7 `travel_diary_photo` — 日记照片（V36，索引 `idx_travel_diary_photo_diary (diary_id)`、`idx_travel_diary_photo_user (user_id)`）
+
+与 `footprint_photo` 同构，挂 `diary_id`；读取走 `/api/diary-photos/{id}/raw`，配额与行程/足迹照片共用。
 
 ### 2.6 `operation_history` — 操作历史（索引 `idx_history_trip_status (trip_id, status)`、`idx_history_user_domain (user_id, domain, status)`）
 
@@ -1301,6 +1368,12 @@ tripCityRepository.deleteByTripId(trip.getId());
 
 tripBudgetRepository.deleteByTripId(trip.getId());
 
+// P1-1：足迹与日记是旅行历史，不随计划删除，只解绑 trip_id
+
+footprintRepository.clearTripId(trip.getId());
+
+travelDiaryRepository.clearTripId(trip.getId());
+
 planExecutionService.cleanupForTrip(trip.getId());
 
 // 3. 最后删主表
@@ -1514,6 +1587,10 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 33 | `V33__trip_city_place.sql` | `db/migration` | 新增 `trip_city` / `trip_place` 两表及索引；`itinerary_item.trip_place_id`、`trip_photo.trip_place_id` 可空列；把存量 `trip.destination` 回填为 `trip_city.source='migration'` | 多城市行程与地点库；回填用 `LEFT(TRIM(destination), 100)`，幂等口径见回滚注释 |
 
 | 34 | `V34__trip_budget_category.sql` | `db/migration` | 新增 `trip_budget` 表 + 唯一键/索引 | 分类预算与总额并存；金额 `DECIMAL(10,2)`，分类由 `Expense` 常量校验 |
+
+| 35 | `V35__footprint.sql` | `db/migration` | 新增 `footprint` / `footprint_photo` 两表及索引；把 `itinerary_item.visited_at IS NOT NULL` 的行回填为 `source='itinerary'` 足迹 | 足迹与行程解耦；计划地点不生成足迹，`NOT EXISTS` + 唯一键保证回填幂等 |
+
+| 36 | `V36__travel_diary.sql` | `db/migration` | 新增 `travel_diary` / `travel_diary_photo` 两表及索引 | 日记可挂日期/行程/足迹，三个归属均可空；照片配额与行程/足迹共用 |
 
 
 
@@ -2162,7 +2239,7 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
 
 
 
-**验收结论**：实体文件 28 个 ↔ 本文映射表 28 张，一一对应；另有 6 张已退役旧表明确标注、不再映射。
+**验收结论**：实体文件 32 个 ↔ 本文映射表 32 张，一一对应；另有 6 张已退役旧表明确标注、不再映射。
 
 每个表名、列名、索引名都能在 `entity/` 或 `db/migration*/` 中检索命中。
 

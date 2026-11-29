@@ -60,10 +60,10 @@ cd travel-agent-web && npm test             # 前端单元测试
 cd travel-agent-web && npm run typecheck    # 仅类型检查
 ```
 
-当前规模（源码静态计数，实际以 CI 输出为准）：后端 465 个 `@Test`（110 个测试文件；认证/越权、Agent 计划与撤销、
+当前规模（源码静态计数，实际以 CI 输出为准）：后端 873 个 `@Test`（184 个测试文件；认证/越权、Agent 计划与撤销、
 工具层契约、RAG 过滤与引用、日期映射、意图路由、冲突检查、记账对账、时区、微信渠道、POST 流式端点、迁移基线、并发确认、
-P1 旅行闭环），前端 216 个用例（agent store、SSE 客户端、axios 401 分流、足迹数据、规划表单、浏览器通知、高德地图 Provider、
-地图标记、票据、知识库/回顾契约），e2e 5 个（Playwright：登录建行程路书、PWA 资源、结构化表单攻略/从零闭环）。
+P1 旅行闭环），前端 727 个用例（agent store、SSE 客户端、axios 401 分流、足迹/日记、规划表单、浏览器通知、高德地图 Provider、
+地图标记、票据、知识库/回顾契约），e2e 20 个（Playwright：登录建行程路书、PWA 资源、结构化表单攻略/从零闭环、时间线↔地图联动、离线与状态语义）。
 
 > 在 Linux/macOS 或 CI 上 `mvn test` 可全绿；**Windows 本地若出现 `Could not self-attach to current VM`**，
 > 是 Mockito/ByteBuddy 自附加被本机策略拦截（与代码无关），在 CI 或容器里跑测试即可。

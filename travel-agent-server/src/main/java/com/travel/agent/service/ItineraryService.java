@@ -42,6 +42,12 @@ public class ItineraryService {
     private final TripEventService tripEventService;
     /** V33：行程项可关联地点，写入时校验地点属于本行程 */
     private final TripPlaceRepository tripPlaceRepository;
+    /**
+     * P1-1：完成行程项自动生成足迹、回退状态时撤销自动足迹（同一事务）。
+     * 只注入同步协作类而不是 FootprintService：后者依赖 TripService，而 TripService 依赖本类，
+     * 直接注入会形成构造环。
+     */
+    private final FootprintItinerarySync footprintItinerarySync;
 
     public List<ItineraryDtos.ItineraryItemDTO> listByTrip(Long tripId) {
         Pageable pageable = PageRequest.of(0, MAX_ITINERARY_ROWS,
@@ -174,6 +180,13 @@ public class ItineraryService {
         }
         item.setStatus(normalized);
         ItineraryItem saved = repository.save(item);
+        // P1-1：足迹与状态在同一事务里同步。完成 → upsert 自动足迹；开始/跳过/重置 → 只删自动足迹
+        // （手工足迹不动，重置回未开始不该抹掉用户自己记的「去过」）。
+        if (ItineraryItem.STATUS_COMPLETED.equals(normalized)) {
+            footprintItinerarySync.upsertFromItinerary(trip, saved);
+        } else {
+            footprintItinerarySync.deleteAutoFromItinerary(trip, saved);
+        }
         // 打卡/完成/跳过写旅行事件；重置回未开始不记事件（避免把「撤销打卡」记成一次打卡）
         if (!ItineraryItem.STATUS_PENDING.equals(normalized)) {
             String summary = switch (normalized) {
@@ -196,6 +209,8 @@ public class ItineraryService {
         ItineraryItem item = repository.findById(itemId)
                 .filter(i -> i.getTripId().equals(trip.getId()))
                 .orElseThrow(() -> new BusinessException(404, "行程条目不存在"));
+        // 删除已完成条目时，自动足迹不能留下悬空 itineraryItemId
+        footprintItinerarySync.deleteAutoFromItinerary(trip, item);
         repository.delete(item);
     }
 
@@ -204,7 +219,12 @@ public class ItineraryService {
     public void applyOperations(Long tripId, List<PlanOperation> operations) {
         for (PlanOperation op : operations) {
             switch (op.getType()) {
-                case "REMOVE_ITEM" -> repository.delete(requireItemOfTrip(tripId, op.getTargetItemId()));
+                case "REMOVE_ITEM" -> {
+                    ItineraryItem removed = requireItemOfTrip(tripId, op.getTargetItemId());
+                    footprintItinerarySync.deleteAutoFromItinerary(
+                            tripRepository.findById(tripId).orElse(null), removed);
+                    repository.delete(removed);
+                }
                 case "ADD_ITEM" -> {
                     ItineraryItem draft = op.getDraft();
                     if (draft == null) {
@@ -278,6 +298,9 @@ public class ItineraryService {
         existing.stream()
                 .filter(item -> item.getId() != null && !kept.contains(item.getId()))
                 .forEach(repository::delete);
+        // 撤销链直接重写整表，不走逐条状态接口：同一事务内把自动足迹对账回当前状态
+        footprintItinerarySync.reconcileTrip(tripId,
+                repository.findByTripIdOrderByDayIndexAscStartTimeAsc(tripId));
     }
 
     /** 把快照条目（desired）的字段就地写到已有实体（target）上，保持 id 与 tripId 归属 */

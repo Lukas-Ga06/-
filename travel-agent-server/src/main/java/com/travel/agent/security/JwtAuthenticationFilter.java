@@ -24,7 +24,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** 票据唯一允许的三类只读路径（精确匹配，不做前缀/后缀放宽） */
     private static final String SSE_URI = "/api/agent/stream";
     private static final Pattern SSE_RESUME_URI = Pattern.compile("^/api/agent/runs/[A-Za-z0-9_-]{1,64}/events$");
-    private static final Pattern PHOTO_RAW_URI = Pattern.compile("^/api/photos/\\d+/raw$");
+    /** 三个照片通道的原图地址（行程 / 足迹 / 日记），都要能用 media-read 票据给 &lt;img&gt; 兜底 */
+    private static final Pattern MEDIA_RAW_URI =
+            Pattern.compile("^/api/(photos|footprint-photos|diary-photos)/\\d+/raw$");
 
     private final JwtService jwtService;
     private final AccessTicketService accessTicketService;
@@ -109,7 +111,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /**
      * 查询参数票据只对"无法自定义请求头"的三个只读场景生效：
      * GET /api/agent/stream（EventSource）、GET /api/agent/runs/{runId}/events（断线续传，
-     * 同为 EventSource）与 GET /api/photos/{id}/raw（&lt;img&gt;）。
+     * 同为 EventSource）与三个照片原图地址（&lt;img&gt;）：{@code /api/photos/{id}/raw}、
+     * {@code /api/footprint-photos/{id}/raw}、{@code /api/diary-photos/{id}/raw}。
      *
      * <p>票据会随 URL 进入代理/网关日志、浏览器历史与 Referer，因此必须收窄用途：
      * 之前对任意 method/path 都接受票据，等于"泄漏一条日志 = 完整账号接管"，
@@ -130,7 +133,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String expectedPurpose;
         if (SSE_URI.equals(uri) || SSE_RESUME_URI.matcher(uri).matches()) {
             expectedPurpose = AccessTicketService.PURPOSE_AGENT_STREAM;
-        } else if (PHOTO_RAW_URI.matcher(uri).matches()) {
+        } else if (MEDIA_RAW_URI.matcher(uri).matches()) {
             expectedPurpose = AccessTicketService.PURPOSE_MEDIA_READ;
         } else {
             return null;

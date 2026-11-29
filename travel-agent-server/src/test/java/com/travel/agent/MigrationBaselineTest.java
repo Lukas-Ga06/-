@@ -140,6 +140,11 @@ class MigrationBaselineTest {
         core.add(33);
         // V34：行程分类预算（trip_budget），建表 + 唯一索引，双方言中性 SQL
         core.add(34);
+        // V35：旅行足迹（footprint / footprint_photo）+ 存量 visited_at 回填，建表 + 唯一索引 +
+        // INSERT...SELECT（NOT EXISTS 幂等），H2(MODE=MySQL) 与 MySQL 8.0 都成立
+        core.add(35);
+        // V36：旅行日记（travel_diary / travel_diary_photo），建表 + 普通索引，双方言中性 SQL
+        core.add(36);
         Set<Integer> mysqlExpected = new LinkedHashSet<>(core);
         mysqlExpected.addAll(List.of(8, 12, 13));
         Set<Integer> h2Expected = new LinkedHashSet<>(core);

@@ -5,26 +5,16 @@ import com.travel.agent.dto.TripDtos;
 import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.entity.Trip;
 import com.travel.agent.exception.BusinessException;
-import com.travel.agent.repository.ExpenseRepository;
 import com.travel.agent.repository.ItineraryItemRepository;
-import com.travel.agent.repository.OperationHistoryRepository;
-import com.travel.agent.repository.TripBudgetRepository;
-import com.travel.agent.repository.TripCityRepository;
-import com.travel.agent.repository.TripEventRepository;
-import com.travel.agent.repository.TripPhotoRepository;
-import com.travel.agent.repository.TripPlaceRepository;
 import com.travel.agent.repository.TripRepository;
 import com.travel.agent.util.Dates;
 import com.travel.agent.util.Paging;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,7 +24,6 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class TripService {
 
     /**
@@ -51,23 +40,11 @@ public class TripService {
 
     private final TripRepository tripRepository;
     private final ItineraryItemRepository itineraryItemRepository;
-    private final ExpenseRepository expenseRepository;
-    private final OperationHistoryRepository operationHistoryRepository;
-    private final TripPhotoRepository tripPhotoRepository;
-    /** V33：行程城市与地点随行程删除（地点先删，再删城市） */
-    private final TripCityRepository tripCityRepository;
-    private final TripPlaceRepository tripPlaceRepository;
-    /** V34：分类预算随行程删除 */
-    private final TripBudgetRepository tripBudgetRepository;
-    /** P1：旅行事件随行程删除（只追加的事件流，不做跨行程保留） */
-    private final TripEventRepository tripEventRepository;
-    /** P1：行程关联的日程与备忘随行程删除（可空关联，只删挂在该行程上的） */
-    private final com.travel.agent.repository.ScheduleItemRepository scheduleItemRepository;
-    private final com.travel.agent.repository.MemoRepository memoRepository;
-    private final PhotoStore photoStorage;
     private final ItineraryService itineraryService;
     /** V2.2 FR-09：删除行程时清理确认同步出来的日程与执行台账（该服务只依赖仓库，无循环依赖） */
     private final PlanExecutionService planExecutionService;
+    /** 删行程的子表级联（照片/账单/历史/行程项/事件/日程/备忘/地点/城市/预算 + 足迹/日记解绑） */
+    private final TripCascadeService tripCascadeService;
 
     public List<TripDtos.TripResponse> list(Long userId) {
         return tripRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
@@ -196,65 +173,21 @@ public class TripService {
     }
 
     /**
-     * 删除行程：DB 级联清理在一个事务里完成；
-     * 照片文件属于外部副作用（磁盘/S3 不参与 JDBC 事务），改成事务提交后再删。
+     * 删除行程：数据库级联在一个事务里完成（子表清理见 {@link TripCascadeService}）；
+     * 照片文件属于外部副作用（磁盘/S3 不参与 JDBC 事务），由级联服务安排到事务提交后再删。
      *
-     * 旧实现先删文件再删行：一旦后续 DB 删除失败回滚，行还在而照片已被永久删除（不可逆裂图）。
+     * <p>旧实现先删文件再删行：一旦后续 DB 删除失败回滚，行还在而照片已被永久删除（不可逆裂图）。
      * 现在回滚只会留下孤儿文件（可后台补偿清理），不再丢用户数据。
+     *
+     * <p>P1-1 起足迹与日记**不随行程删除**：只把它们的 {@code trip_id} 置空。
      */
     @Transactional
     public void delete(Long tripId, Long userId) {
         Trip trip = getOwned(tripId, userId);
-        List<String> photoFiles = tripPhotoRepository.findByTripIdOrderByCreatedAtDesc(trip.getId()).stream()
-                .map(com.travel.agent.entity.TripPhoto::getStoredName)
-                .filter(java.util.Objects::nonNull)
-                .toList();
-        // 级联清理元数据：照片、账单、操作历史、行程项
-        tripPhotoRepository.deleteByTripId(trip.getId());
-        expenseRepository.deleteByTripId(trip.getId());
-        operationHistoryRepository.deleteByTripId(trip.getId());
-        itineraryItemRepository.deleteByTripId(trip.getId());
-        tripEventRepository.deleteByTripId(trip.getId());
-        scheduleItemRepository.deleteByTripId(trip.getId());
-        memoRepository.deleteByTripId(trip.getId());
-        // V33：先删地点再删城市（两者都是行程私有数据，删除顺序保证不留指向已删城市的行）
-        tripPlaceRepository.deleteByTripId(trip.getId());
-        tripCityRepository.deleteByTripId(trip.getId());
-        tripBudgetRepository.deleteByTripId(trip.getId());
+        tripCascadeService.deleteChildren(trip.getId());
         // V2.2 FR-09：确认时同步出来的日程时间块与执行台账一并清理，避免孤儿日程
         planExecutionService.cleanupForTrip(trip.getId());
         tripRepository.delete(trip);
-        // 文件删除安排在 afterCommit：提交成功才删，失败只记日志
-        deletePhotoFilesAfterCommit(photoFiles);
-    }
-
-    /** 把「删照片文件」挂到当前事务提交之后；没有事务时直接执行（保持方法单独调用也能工作） */
-    private void deletePhotoFilesAfterCommit(List<String> storedNames) {
-        if (storedNames == null || storedNames.isEmpty()) {
-            return;
-        }
-        if (TransactionSynchronizationManager.isSynchronizationActive()
-                && TransactionSynchronizationManager.isActualTransactionActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    deletePhotoFilesQuietly(storedNames);
-                }
-            });
-        } else {
-            deletePhotoFilesQuietly(storedNames);
-        }
-    }
-
-    /** 删除失败只告警：DB 已提交，残留文件不影响功能，也不能再影响删除结果 */
-    private void deletePhotoFilesQuietly(List<String> storedNames) {
-        for (String storedName : storedNames) {
-            try {
-                photoStorage.deleteQuietly(storedName);
-            } catch (RuntimeException e) {
-                log.warn("照片文件删除失败（行程记录已删除，残留文件待清理）: {}", storedName, e);
-            }
-        }
     }
 
     /** Agent 确认后创建行程（含完整行程条目） */

@@ -61,7 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>MySQL 版本链</b>：{@code mysql} profile 的 locations 是
  * {@code classpath:db/migration,classpath:db/migration-mysql}，看到的是
- * V1–V13（V8/V12/V13 为 MySQL 方言版）+ V15–V29，共 28 个迁移；
+ * V1–V13（V8/V12/V13 为 MySQL 方言版）+ V15–V36；
  * <b>没有 V14</b>（{@code V14__llm_quota_unique_h2.sql} 是 H2 专属）。
  * 实际版本集合从 classpath 动态枚举；{@link #DOCUMENTED_MYSQL_VERSIONS} 记录链尾，
  * 新增迁移时两处一起改，避免清单与脚本各说各话。
@@ -82,26 +82,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("mysql")
 class MySqlFlywayMigrationTest {
 
-    /** MySQL 迁移链的版本集合：V1–V13 + V15–V29（V14 是 H2 专属）。 */
+    /** MySQL 迁移链的版本集合：V1–V13 + V15–V36（V14 是 H2 专属）。 */
     private static final List<String> DOCUMENTED_MYSQL_VERSIONS = documentedMysqlVersions();
 
-    /** 28 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
+    /** 32 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
     private static final List<String> MAPPED_TABLES = List.of(
             "agent_command_dedupe", "agent_run", "agent_run_event", "agent_run_spend", "agent_run_stage", "agent_task",
-            "conversation_message", "conversation_meta", "expense", "itinerary_item",
-            "llm_quota_usage", "memo", "operation_history", "pending_plan", "plan_execution",
-            "plan_outbox", "rag_chunk", "rag_document", "rag_document_version", "schedule_item",
-            "tool_call_trace", "trip", "trip_budget", "trip_city", "trip_event", "trip_photo",
-            "trip_place", "users");
+            "conversation_message", "conversation_meta", "expense", "footprint", "footprint_photo",
+            "itinerary_item", "llm_quota_usage", "memo", "operation_history", "pending_plan",
+            "plan_execution", "plan_outbox", "rag_chunk", "rag_document", "rag_document_version",
+            "schedule_item", "tool_call_trace", "travel_diary", "travel_diary_photo", "trip",
+            "trip_budget", "trip_city", "trip_event", "trip_photo", "trip_place", "users");
 
-    /** 28 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
+    /** 32 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
     private static final List<String> MAPPED_ENTITIES = List.of(
             "AgentCommandDedupe",
             "AgentRun", "AgentRunEvent", "AgentRunSpend", "AgentRunStage", "AgentTask",
-            "ConversationMessage", "ConversationMeta", "Expense", "ItineraryItem",
-            "LlmQuotaUsage", "Memo", "OperationHistory", "PendingPlanRecord", "PlanExecution",
-            "PlanOutbox", "RagChunk", "RagDocument", "RagDocumentVersion", "ScheduleItem",
-            "ToolCallTrace", "Trip", "TripBudget", "TripCity", "TripEvent", "TripPhoto", "TripPlace", "User");
+            "ConversationMessage", "ConversationMeta", "Expense", "Footprint", "FootprintPhoto",
+            "ItineraryItem", "LlmQuotaUsage", "Memo", "OperationHistory", "PendingPlanRecord",
+            "PlanExecution", "PlanOutbox", "RagChunk", "RagDocument", "RagDocumentVersion",
+            "ScheduleItem", "ToolCallTrace", "TravelDiary", "TravelDiaryPhoto", "Trip",
+            "TripBudget", "TripCity", "TripEvent", "TripPhoto", "TripPlace", "User");
 
     /** 迁移脚本必须建出的关键列（表 -> 列），按版本分组，失败信息带列名。 */
     private static final Map<String, List<String>> REQUIRED_COLUMNS = requiredColumns();
@@ -214,7 +215,7 @@ class MySqlFlywayMigrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("空库全量 Flyway 迁移（V1..V29 MySQL 链）+ Hibernate validate 28 个实体")
+    @DisplayName("空库全量 Flyway 迁移（V1..V36 MySQL 链）+ Hibernate validate 32 个实体")
     void freshDatabaseAppliesEveryMigrationAndMatchesEntities() throws Exception {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertThat(schema)
@@ -251,7 +252,7 @@ class MySqlFlywayMigrationTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(expectedVersions)
-                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V24，V14 仅 H2）")
+                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V36，V14 仅 H2）")
                 .containsAll(DOCUMENTED_MYSQL_VERSIONS);
         assertThat(expectedVersions)
                 .as("V14 是 H2 专属脚本，MySQL locations 不应包含它")
@@ -271,7 +272,7 @@ class MySqlFlywayMigrationTest {
                 .as("flyway_schema_history 中 success=0 的行数")
                 .isZero();
 
-        // 2) 关键表：27 个实体映射的表必须全部存在
+        // 2) 关键表：32 个实体映射的表必须全部存在
         Set<String> tables = jdbc.queryForList(
                         "SELECT table_name FROM information_schema.tables "
                                 + "WHERE table_schema = ? AND table_type = 'BASE TABLE'",
@@ -283,21 +284,21 @@ class MySqlFlywayMigrationTest {
                     .contains(table);
         }
 
-        // 3) 关键列：V13（MySQL 方言补齐）/ V16 / V17 / V18 / V19 / V21 / V23 / V24 的产物（V22 只加唯一索引）
+        // 3) 关键列：V13（MySQL 方言补齐）/ V16–V19 / V21 / V23 / V24 / V33–V36 的产物（V22 只加唯一索引）
         REQUIRED_COLUMNS.forEach((table, columns) -> {
             for (String column : columns) {
                 assertColumnExists(schema, table, column);
             }
         });
 
-        // 4) 关键索引：V13 的索引补齐 + V15/V19/V21/V22/V23 的新索引 + V8/V11 的唯一键
+        // 4) 关键索引：V13 的索引补齐 + V15/V19/V21/V22/V23/V33/V34/V35/V36 的新索引 + V8/V11 的唯一键
         REQUIRED_INDEXES.forEach((table, indexes) -> {
             for (String index : indexes) {
                 assertIndexExists(schema, table, index);
             }
         });
 
-        // 5) Hibernate 元模型：27 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
+        // 5) Hibernate 元模型：32 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
         Set<String> entityNames = entityManagerFactory.getMetamodel().getEntities().stream()
                 .map(EntityType::getName)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -415,7 +416,7 @@ class MySqlFlywayMigrationTest {
 
     private static List<String> documentedMysqlVersions() {
         List<String> versions = new ArrayList<>();
-        for (int version = 1; version <= 29; version++) {
+        for (int version = 1; version <= 36; version++) {
             if (version != 14) { // V14 是 H2 专属（llm_quota_usage 唯一键）
                 versions.add(String.valueOf(version));
             }
@@ -483,6 +484,19 @@ class MySqlFlywayMigrationTest {
         addRequired(required, "trip_photo", "trip_place_id");
         // V34 分类预算
         addRequired(required, "trip_budget", "trip_id", "category", "amount", "created_at", "updated_at");
+        // V35 旅行足迹 + 足迹照片
+        addRequired(required, "footprint",
+                "user_id", "trip_id", "itinerary_item_id", "city_name", "place_name",
+                "latitude", "longitude", "visited_at", "note", "source", "created_at");
+        addRequired(required, "footprint_photo",
+                "footprint_id", "user_id", "stored_name", "original_name", "content_type",
+                "size_bytes", "sort_order", "created_at");
+        // V36 旅行日记 + 日记照片
+        addRequired(required, "travel_diary",
+                "user_id", "trip_id", "footprint_id", "diary_date", "content", "created_at");
+        addRequired(required, "travel_diary_photo",
+                "diary_id", "user_id", "stored_name", "original_name", "content_type",
+                "size_bytes", "sort_order", "created_at");
         // 其他实体基线列（证明表不是空壳）
         addRequired(required, "users", "username", "password", "nickname");
         addRequired(required, "rag_document", "doc_key", "fingerprint", "user_id");
@@ -540,6 +554,14 @@ class MySqlFlywayMigrationTest {
         addRequired(required, "trip_place", "idx_trip_place_trip", "idx_trip_place_city");
         // V34 同行程同分类唯一 + 按行程取设置
         addRequired(required, "trip_budget", "uk_trip_budget_category", "idx_trip_budget_trip");
+        // V35 足迹：行程项唯一（自动同步幂等）+ 列表/行程过滤 + 照片两向查询
+        addRequired(required, "footprint",
+                "uk_footprint_user_item", "idx_footprint_user_visited", "idx_footprint_trip");
+        addRequired(required, "footprint_photo", "idx_footprint_photo_footprint", "idx_footprint_photo_user");
+        // V36 日记：用户+日期 / 行程 / 足迹三个过滤索引 + 照片两向查询
+        addRequired(required, "travel_diary",
+                "idx_travel_diary_user_date", "idx_travel_diary_trip", "idx_travel_diary_footprint");
+        addRequired(required, "travel_diary_photo", "idx_travel_diary_photo_diary", "idx_travel_diary_photo_user");
         addRequired(required, "conversation_meta", "uk_conv_meta_user_conv");
         addRequired(required, "memo", "idx_memo_trip");
         return required;

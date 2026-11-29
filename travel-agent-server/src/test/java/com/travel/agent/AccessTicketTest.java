@@ -1,11 +1,15 @@
 package com.travel.agent;
 
+import com.travel.agent.dto.DiaryDtos;
+import com.travel.agent.dto.FootprintDtos;
 import com.travel.agent.dto.TripDtos;
 import com.travel.agent.entity.Trip;
 import com.travel.agent.entity.TripPhoto;
 import com.travel.agent.security.AccessTicketService;
 import com.travel.agent.security.JwtService;
+import com.travel.agent.service.FootprintService;
 import com.travel.agent.service.PhotoService;
+import com.travel.agent.service.TravelDiaryService;
 import com.travel.agent.service.TripService;
 import com.travel.agent.support.IntegrationTestSupport;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +44,12 @@ class AccessTicketTest extends IntegrationTestSupport {
 
     @Autowired
     private PhotoService photoService;
+
+    @Autowired
+    private FootprintService footprintService;
+
+    @Autowired
+    private TravelDiaryService travelDiaryService;
 
     @Autowired
     private JwtService jwtService;
@@ -201,6 +211,45 @@ class AccessTicketTest extends IntegrationTestSupport {
         // 对照：Bearer 登录态可正常签发票据
         mockMvc.perform(post("/api/access-ticket").header("Authorization", account.bearer()))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("media-read 票据可读足迹/日记照片原图；用途不符、无凭证都被拒绝")
+    void mediaTicketCoversFootprintAndDiaryPhotos() throws Exception {
+        Account account = registerNew();
+        MockMultipartFile file = new MockMultipartFile("file", "外滩.png", "image/png", pngBytes());
+
+        FootprintDtos.FootprintRequest footprintRequest = new FootprintDtos.FootprintRequest();
+        footprintRequest.setPlaceName("外滩");
+        footprintRequest.setVisitedAt("2026-05-02T20:00:00");
+        Long footprintId = footprintService.create(account.id(), footprintRequest).getId();
+        Long footprintPhotoId = footprintService.uploadPhoto(footprintId, account.id(), file).getId();
+
+        DiaryDtos.TravelDiaryRequest diaryRequest = new DiaryDtos.TravelDiaryRequest();
+        diaryRequest.setDiaryDate("2026-05-02");
+        diaryRequest.setContent("票据测试日记");
+        Long diaryId = travelDiaryService.create(account.id(), diaryRequest).getId();
+        Long diaryPhotoId = travelDiaryService.uploadPhoto(diaryId, account.id(), file).getId();
+
+        String ticket = issueTicket(account, AccessTicketService.PURPOSE_MEDIA_READ);
+        mockMvc.perform(get("/api/footprint-photos/" + footprintPhotoId + "/raw").param("ticket", ticket))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", "private, no-store"));
+        mockMvc.perform(get("/api/diary-photos/" + diaryPhotoId + "/raw").param("ticket", ticket))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Referrer-Policy", "no-referrer"));
+
+        // 用途不符：SSE 票据不能读照片；无凭证直接 401
+        String streamTicket = issueDefaultTicket(account);
+        mockMvc.perform(get("/api/footprint-photos/" + footprintPhotoId + "/raw").param("ticket", streamTicket))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/diary-photos/" + diaryPhotoId + "/raw").param("ticket", streamTicket))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/footprint-photos/" + footprintPhotoId + "/raw"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/diary-photos/" + diaryPhotoId + "/raw"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
