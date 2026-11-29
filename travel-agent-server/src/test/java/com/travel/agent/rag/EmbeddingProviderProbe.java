@@ -70,7 +70,7 @@ final class EmbeddingProviderProbe {
                     .append("、model=").append(properties.getModel()).append("）");
         }
         reason.append("；external.degraded{provider=embedding}=").append(countersText())
-                .append("；上游原始错误见同一轮日志里的「真实 Embedding 调用失败」一行（401 Unauthorized 打在这里）");
+                .append("；上游原始错误见同一轮日志里的「真实 Embedding 调用失败」一行（HTTP 状态与供应商错误码以那一行为准）");
         return reason.toString();
     }
 
