@@ -47,10 +47,15 @@ public class QueryTravelKnowledgeTool implements AgentTool {
     @Override
     public List<ToolParameter> getParameters() {
         return List.of(
-                new ToolParameter("query", true, "string", "检索词"),
-                new ToolParameter("city", false, "string", "城市"),
-                new ToolParameter("topK", false, "number", "返回条数 1-8"),
-                new ToolParameter("userId", false, "number", "用户 ID（通常不需要）"));
+                new ToolParameter("query", true, "string", "检索词，如「西湖 门票预约」"),
+                new ToolParameter("city", false, "string", "城市中文名，如「杭州」"),
+                new ToolParameter("topK", false, "number", "返回条数，整数 1-8，默认 3"),
+                new ToolParameter("userId", false, "number", "用户 ID（数字，通常不需要）"));
+    }
+
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("query", "西湖 门票预约", "city", "杭州");
     }
 
     @Override

@@ -4,7 +4,9 @@ import {
   ArrowLeftOutlined,
   BarChartOutlined,
   BookOutlined,
+  CalendarOutlined,
   CloudSyncOutlined,
+  EnvironmentOutlined,
   MoreOutlined,
   ReadOutlined,
   UndoOutlined,
@@ -35,6 +37,8 @@ interface Props {
   onExportGuidebook: () => void;
   onOpenBudget: () => void;
   onOpenExpense: () => void;
+  onOpenSchedule: () => void;
+  onOpenPlaces: () => void;
 }
 
 /**
@@ -59,6 +63,8 @@ export default function TripHeader({
   onExportGuidebook,
   onOpenBudget,
   onOpenExpense,
+  onOpenSchedule,
+  onOpenPlaces,
 }: Props) {
   /**
    * 更多菜单：低频与危险动作收在这里。
@@ -85,6 +91,18 @@ export default function TripHeader({
       label: '撤销上一次 AI 修改',
       disabled: undoing,
       onClick: onUndoAiChange,
+    },
+    {
+      key: 'schedule',
+      icon: <CalendarOutlined />,
+      label: '全部日程',
+      onClick: onOpenSchedule,
+    },
+    {
+      key: 'places',
+      icon: <EnvironmentOutlined />,
+      label: '城市与地点',
+      onClick: onOpenPlaces,
     },
     {
       key: 'review',

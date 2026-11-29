@@ -17,8 +17,8 @@ description = '测试专用固定密钥、文档占位符与本地文件：均�
 # 3) 2026-11-24 第一次在 CI 跑全历史时逐条核过的 7 条历史命中（judged non-secret）：
 #    - .env.production.example 的 `MCP_ENABLED=true` 被 generic-api-key 误判为密钥（布尔开关）；
 #    - 两个只用于本地 .e2e 实例的 base64 JWT_SECRET，值本身写明 local-only；
-#    - `INVALID_RESILIENCE_TEST_KEY_0001`（显式无效占位，出现在 .e2e 证据与 docs/review）；
-#    - `docs/guide/api-reference.md` 里的 `eyJhbGciOiJIUzI1NiJ9.xxx` 示例 token。
+#    - `INVALID_RESILIENCE_TEST_KEY_0001`（显式无效占位，出现在 .e2e 证据与历史评审文档）；
+#    - 历史 api-reference 文档里的 `eyJhbGciOiJIUzI1NiJ9.xxx` 示例 token（文档已删，见 git 历史）。
 #    全部按精确值放行，不做目录级豁免；将来真出现真实密钥仍会命中。
 regexes = [
   '''zH5p\+FxWgj8rMvkAbh49f7lG7jON\+493C\+/qTaxuJ4I92t\+NNB0QA\+fdyB4VQYf9''',

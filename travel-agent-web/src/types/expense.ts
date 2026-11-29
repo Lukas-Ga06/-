@@ -56,8 +56,16 @@ export interface ExpenseOverview {
 
 export interface CategoryBudget {
   category: string;
+  /** 用户设置的分类预算；旧后端不返回时为 0 */
+  budget?: number;
   planned: number;
   actual: number;
+}
+
+/** 分类预算设置项（GET/PUT /trips/{id}/budget/categories） */
+export interface CategoryBudgetSetting {
+  category: string;
+  amount: number;
 }
 
 /** 按天偏差：day=0 表示行程日期之外的支出（行前/行后采购，只有实际没有计划） */

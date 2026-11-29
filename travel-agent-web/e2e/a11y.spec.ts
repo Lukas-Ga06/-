@@ -38,26 +38,24 @@ const PAGES: Array<{
     },
   },
   {
-    name: 'AI 助手',
-    path: '/assistant',
-    anchor: async (page) => {
-      await expect(page.getByRole('heading', { name: /AI 助手/ })).toBeVisible({ timeout: 15_000 });
-    },
-  },
-  {
-    name: '旅行列表',
+    name: '旅行计划',
     path: '/travel',
     anchor: async (page) => {
       await expect(page.getByTestId('app-shell-brand')).toBeVisible({ timeout: 15_000 });
     },
   },
   {
-    name: '旅行回顾',
-    path: '/review',
+    name: '预算账单',
+    path: '/expenses',
     anchor: async (page) => {
-      await expect(page.getByRole('heading', { name: /旅行回顾/ })).toBeVisible({
-        timeout: 15_000,
-      });
+      await expect(page.getByTestId('app-shell-brand')).toBeVisible({ timeout: 15_000 });
+    },
+  },
+  {
+    name: '旅行足迹',
+    path: '/footprint',
+    anchor: async (page) => {
+      await expect(page.getByTestId('app-shell-brand')).toBeVisible({ timeout: 15_000 });
     },
   },
 ];

@@ -21,6 +21,12 @@ public final class MessageParser {
             Map.entry('四', 4), Map.entry('五', 5), Map.entry('六', 6), Map.entry('七', 7),
             Map.entry('八', 8), Map.entry('九', 9), Map.entry('十', 10));
 
+    /** 口语人数：「两个大人」「一位成人」「带两个孩子」——数字在单位前，原结构化正则只认数字在后 */
+    private static final Pattern ADULT_CN = Pattern.compile(
+            "(\\d{1,2}|[一两二三四五六七八九十])\\s{0,4}(?:个|位|名)?\\s{0,4}(?:大人|成人|成年人|家长)");
+    private static final Pattern KID_CN = Pattern.compile(
+            "(\\d{1,2}|[一两二三四五六七八九十])\\s{0,4}(?:个|位|名)?\\s{0,4}(?:儿童|孩子|小孩|小朋友)");
+
     private MessageParser() {
     }
 
@@ -137,6 +143,21 @@ public final class MessageParser {
                 if (city != null) {
                     return city;
                 }
+            }
+        }
+        // 剥掉出发地从句后只剩一个城市名（「从太原出发到香港」→「香港」）：
+        // 前面几个句式都要求有动词/行程词，这里补一档「整段就是城市」的兜底。
+        // 只在确实剥掉了出发地时才生效：否则「两个人」「从上海出发」这类片段会被
+        // stripLeading 拼成假城市（既有回归用例明确要求这两类返回 null）。
+        String bare = destinationText.trim();
+        boolean originStripped = !destinationText.equals(text);
+        if (originStripped && !bare.isEmpty() && bare.codePoints()
+                .allMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN)
+                && extractDays(bare) <= 0 && extractPartySize(bare) <= 0 && extractBudget(bare) == null) {
+            String normalized = CityNames.normalize(bare);
+            int length = normalized.codePointCount(0, normalized.length());
+            if (length >= 2 && length <= 4) {
+                return cleanCityCandidate(normalized);
             }
         }
         return null;
@@ -349,10 +370,24 @@ public final class MessageParser {
                 return clampParty(count);
             }
         }
-        // 2) 「2大1小」
-        Matcher bigSmall = Pattern.compile("(\\d{1,2})\\s*大\\s*(\\d{1,2})\\s*小").matcher(text);
+        // 1.5) 中文数量词在单位前：「两个大人」「两个成人」「一位成人」
+        //      （上面的结构化分支只认「大人 2」这种数字在后的写法，口语里数字通常在前）
+        Matcher adultCn = ADULT_CN.matcher(text);
+        Matcher kidCn = KID_CN.matcher(text);
+        boolean hasAdultCn = adultCn.find();
+        boolean hasKidCn = kidCn.find();
+        if (hasAdultCn || hasKidCn) {
+            int count = (hasAdultCn ? cnCount(adultCn.group(1)) : 0)
+                    + (hasKidCn ? cnCount(kidCn.group(1)) : 0);
+            if (count > 0) {
+                return clampParty(count);
+            }
+        }
+        // 2) 「2大1小」/「两大一小」
+        Matcher bigSmall = Pattern.compile("(\\d{1,2}|[一两二三四五六七八九十])\\s*大\\s*"
+                + "(\\d{1,2}|[一两二三四五六七八九十])\\s*小").matcher(text);
         if (bigSmall.find()) {
-            return clampParty(Integer.parseInt(bigSmall.group(1)) + Integer.parseInt(bigSmall.group(2)));
+            return clampParty(cnCount(bigSmall.group(1)) + cnCount(bigSmall.group(2)));
         }
         // 3) 「一家三口」
         Matcher family = Pattern.compile("一家([三四五六七八九十])口").matcher(text);
@@ -386,6 +421,26 @@ public final class MessageParser {
         return Math.min(Math.max(count, 1), RequirementSlots.MAX_PARTY_SIZE);
     }
 
+    /** 「两个」/「2 个」里的数量：阿拉伯数字直接解析，中文数字查表；不认识返回 0 */
+    private static int cnCount(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return 0;
+        }
+        if (Character.isDigit(raw.charAt(0))) {
+            return parseIntOrDefault(raw, 0);
+        }
+        return CN_NUM.getOrDefault(raw.charAt(0), 0);
+    }
+
+    /** 解析数字文本：溢出或混入非数字时返回兜底值，不让用户输入打断意图识别 */
+    private static int parseIntOrDefault(String raw, int fallback) {
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
     /** 记账请求解析结果 */
     public record ExpenseRequest(java.math.BigDecimal amount, String category, int dayOffset, String paymentMethod) {}
 
@@ -411,18 +466,8 @@ public final class MessageParser {
         if (amount == null || amount.signum() <= 0) {
             return null;
         }
-        String category = "其他";
-        if (mentions(text, "门票", "景区票", "门票钱")) {
-            category = "门票";
-        } else if (mentions(text, "酒店", "住宿", "房费", "民宿")) {
-            category = "住宿";
-        } else if (mentions(text, "打车", "出租", "地铁", "公交", "高铁", "火车", "机票", "加油", "停车", "船票")) {
-            category = "交通";
-        } else if (mentions(text, "早", "午", "晚", "餐", "饭", "面", "小吃", "咖啡", "奶茶", "烧烤", "火锅", "小吃")) {
-            category = "餐饮";
-        } else if (mentions(text, "买", "购物", "纪念", "特产", "手信")) {
-            category = "购物";
-        }
+        // 分类词表与发票报销共用一处（util.ExpenseCategories），避免两条入口各维护一份
+        String category = com.travel.agent.util.ExpenseCategories.of(text);
         int dayOffset = mentions(text, "昨天", "昨日") ? -1 : 0;
         String payment = "现金";
         if (mentions(text, "微信")) {
@@ -494,6 +539,43 @@ public final class MessageParser {
             text = "日程事项";
         }
         return new ScheduleRequest(date, time, text, recurrence);
+    }
+
+    /** 会议时长：默认 1 小时，支持「半小时/30分钟」与「X小时/一小时/两小时」 */
+    public static final int DEFAULT_MEETING_MINUTES = 60;
+    public static final int MIN_MEETING_MINUTES = 30;
+    public static final int MAX_MEETING_MINUTES = 480;
+
+    private static final Pattern HOUR_DURATION = Pattern.compile("(\\d{1,2})\\s{0,2}(?:个)?\\s*小时");
+    private static final Pattern CN_HOUR_DURATION = Pattern.compile("([一两二三四五六七八九十])\\s{0,2}(?:个)?\\s*小时");
+    private static final Pattern MINUTE_DURATION = Pattern.compile("(\\d{1,3})\\s{0,2}分钟");
+
+    /** 从消息里解析会议时长（分钟）；解析不出按 1 小时，结果收敛到 30..480 */
+    public static int parseMeetingMinutes(String text) {
+        if (text == null || text.isBlank()) {
+            return DEFAULT_MEETING_MINUTES;
+        }
+        int minutes = DEFAULT_MEETING_MINUTES;
+        if (mentions(text, "一个半小时")) {
+            minutes = 90;
+        } else if (mentions(text, "半小时", "半个小时")) {
+            minutes = MIN_MEETING_MINUTES;
+        } else {
+            Matcher hour = HOUR_DURATION.matcher(text);
+            Matcher cnHour = CN_HOUR_DURATION.matcher(text);
+            Matcher minute = MINUTE_DURATION.matcher(text);
+            if (hour.find()) {
+                minutes = parseIntOrDefault(hour.group(1), 0) * 60;
+            } else if (cnHour.find()) {
+                Integer hours = CN_NUM.get(cnHour.group(1).charAt(0));
+                if (hours != null) {
+                    minutes = hours * 60;
+                }
+            } else if (minute.find()) {
+                minutes = parseIntOrDefault(minute.group(1), minutes);
+            }
+        }
+        return Math.min(Math.max(minutes, MIN_MEETING_MINUTES), MAX_MEETING_MINUTES);
     }
 
     /** 提取备忘内容：去掉「记一下/备忘/提醒我」等前缀词，返回剩余正文 */
@@ -673,6 +755,102 @@ public final class MessageParser {
     private static LocalDate rollForward(LocalDate base, int month, int day) {
         LocalDate date = LocalDate.of(base.getYear(), month, day);
         return date.isBefore(base) ? date.plusYears(1) : date;
+    }
+
+    /** 空闲查询的日期范围（含首尾） */
+    public record DateRange(LocalDate from, LocalDate to) {
+    }
+
+    /** 日期范围的人话表述：同一天写单日，跨天写「A 至 B」 */
+    public static String formatRange(DateRange range) {
+        if (range == null || range.from() == null || range.to() == null) {
+            return "";
+        }
+        return range.from().equals(range.to())
+                ? range.from().toString()
+                : range.from() + " 至 " + range.to();
+    }
+
+    /** 「下周」后面直接跟星期几（下周X）时按单日解析，不按整周解析 */
+    private static final Pattern WEEKDAY_AFTER_WEEK =
+            Pattern.compile("(下周|下个星期|本星期|这星期|本周|这周|这个星期)[一二三四五六日天]");
+
+    /** 「下下周」：带星期几是单日，不带是整周（基准：下下周的周一） */
+    private static final Pattern WEEK_AFTER_NEXT = Pattern.compile("下下周([一二三四五六日天])?");
+
+    /** 下下周的周一 = 今天所在周的下一周的下一周 */
+    private static LocalDate mondayAfterNext(LocalDate base) {
+        return base.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(1);
+    }
+
+    /**
+     * 解析消息里<b>明确说出</b>的日期范围；一条日期词都没有时返回 {@code null}（由调用方决定默认值）。
+     *
+     * <p>支持：今天 / 今晚 / 明天 / 后天 / 大后天；下周（下周一至周日）、下下周（下下周一至周日）；
+     * 本周 / 这周（今天起至本周日）；下周X、下下周X、周X 等单日写法与 10月1日 / 2026-10-01
+     * （复用 {@link #extractDepartureDate}）。
+     *
+     * <p>返回 null 与「默认明天」的区别是语义上的：空闲查询可以默认明天，
+     * 而「清空日程」这类破坏性操作必须先问清范围，绝不能替用户猜。
+     */
+    public static DateRange parseExplicitRange(String text, LocalDate today) {
+        LocalDate base = today == null ? LocalDate.now() : today;
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        if (text.contains("大后天")) {
+            return new DateRange(base.plusDays(3), base.plusDays(3));
+        }
+        if (text.contains("明天")) {
+            return new DateRange(base.plusDays(1), base.plusDays(1));
+        }
+        if (text.contains("后天")) {
+            return new DateRange(base.plusDays(2), base.plusDays(2));
+        }
+        if (text.contains("今天") || text.contains("今晚")) {
+            return new DateRange(base, base);
+        }
+        // 「下下周」必须先于「下周」判断：「下下周一」里含有子串「下周一」，先命中会早一周
+        Matcher weekAfterNext = WEEK_AFTER_NEXT.matcher(text);
+        if (weekAfterNext.find()) {
+            LocalDate monday = mondayAfterNext(base);
+            DayOfWeek target = weekAfterNext.group(1) == null ? null : weekdayOf(weekAfterNext.group(1));
+            if (target == null) {
+                return new DateRange(monday, monday.plusDays(6));
+            }
+            LocalDate day = monday.plusDays(target.getValue() - 1L);
+            return new DateRange(day, day);
+        }
+        boolean explicitWeekday = WEEKDAY_AFTER_WEEK.matcher(text).find();
+        if (text.contains("下周") && !explicitWeekday && !text.contains("下周末")) {
+            LocalDate nextMonday = base.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+            return new DateRange(nextMonday, nextMonday.plusDays(6));
+        }
+        if ((text.contains("本周") || text.contains("这周") || text.contains("这个星期"))
+                && !explicitWeekday && !text.contains("本周末") && !text.contains("这周末")) {
+            LocalDate monday = base.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            LocalDate sunday = monday.plusDays(6);
+            return new DateRange(base, sunday.isBefore(base) ? base : sunday);
+        }
+        DepartureDate explicit = extractDepartureDate(text, base);
+        if (explicit.explicit() && explicit.date() != null) {
+            return new DateRange(explicit.date(), explicit.date());
+        }
+        return null;
+    }
+
+    /**
+     * 解析空闲查询的日期范围：显式日期优先，没说就是明天一天。
+     * 范围最多 7 天，超出由 {@code FreeTimeService#clampRangeEnd} 截断。
+     */
+    public static DateRange parseFreeTimeRange(String text, LocalDate today) {
+        LocalDate base = today == null ? LocalDate.now() : today;
+        DateRange explicit = parseExplicitRange(text, base);
+        if (explicit != null) {
+            return explicit;
+        }
+        LocalDate tomorrow = base.plusDays(1);
+        return new DateRange(tomorrow, tomorrow);
     }
 
     /** 日期到行程天的映射结果：outsideTrip=true 表示用户提到的日期并不在行程区间内 */

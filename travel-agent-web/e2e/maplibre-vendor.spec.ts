@@ -8,7 +8,7 @@ import { expect, expectOk } from './support';
  * 地图引擎的运行时按需加载（包体预算的守门用例）。
  *
  * 背景：maplibre-gl 已被移出 Rollup 的 import 图，改为真正渲染地图时再从
- * `/vendor/maplibre/<version>/maplibre-gl.mjs` 动态加载（见 docs/guide/frontend-performance.md）。
+ * `/vendor/maplibre/<version>/maplibre-gl.mjs` 动态加载（性能口径见 docs/guide/quality-gates.md）。
  * 这条链路有两个断点，现有用例都覆盖不到：
  *   1) vendor 文件是否被正确发布（构建产物 / nginx MIME）；
  *   2) 浏览器能否真的把该 URL 当 ES module 执行 —— `.mjs` 被发成 application/octet-stream 时

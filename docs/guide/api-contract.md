@@ -1,9 +1,9 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-19 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
-本文只讲**机器契约的生成、校验与破坏性变更流程**。每个接口的业务语义、错误码、字段口径仍以
-[api-reference.md](api-reference.md) 为准；两者关系见第 7 节。
+本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
+`docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
 
 ---
 
@@ -34,7 +34,7 @@ Controller + dto/  ──springdoc──▶  GET /v3/api-docs  ──OpenApiSnap
 | `travel-agent-web/src/types/api-contract.ts` | 手写（类型级断言，无运行时代码） | 是 | `npm run typecheck` |
 | `/swagger-ui/index.html` | springdoc 自动提供 | 否（运行时） | 人工阅读，仅本地/受控环境使用 |
 
-当前快照规模（以实际生成为准，不必手改）：`paths` 52 条、`components.schemas` 98 个、约 110 KB；生成的前端类型约 86 KB。
+当前快照规模（以实际生成为准，不必手改）：`paths` 76 条、`components.schemas` 147 个、约 180 KB；生成的前端类型约 130 KB。
 
 ## 3. 生成 / 更新
 
@@ -149,16 +149,11 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 
 新增/修改字段的流程：**只改 Java 代码** → 重建快照 → 重新生成 TS → 若手写类型需要同步则一起改 → `npm run typecheck`。不要为了让测试过而手工改 `openapi.json`。
 
-## 7. 与 api-reference.md 的分工
+## 7. 人读语义去哪了
 
-| | 本文 + `docs/api/openapi.json` | [api-reference.md](api-reference.md) |
-| --- | --- | --- |
-| 定位 | **机器契约**：路径、方法、字段名/类型、必填、长度/正则约束 | **人读语义**：业务规则、字段口径、错误码、权限、示例、边界 |
-| 来源 | 从代码自动推导，禁止手写 | 人工维护，逐接口对照源码 |
-| 谁消费 | 前端生成的类型、OAS 工具链、`oasdiff`、第三方 SDK | 开发者、集成者、评审者 |
-| 何时改 | 任何 Controller/DTO 变化 | 业务行为/语义变化；字段变化也应同步 |
-
-同步规则：**行为变化 → 两边都改；纯类型/新增字段 → OpenAPI 与前端类型必须改，api-reference 至少补字段说明**。api-reference 顶部提供「机器契约见本文」的入口即可，不必在 api-reference 里重复枚举所有 schema。
+原 `api-reference.md`（逐接口的业务规则、错误码、权限、示例）已在 2026-11-28 文档精简中删除，历史版本见 git。
+当前口径：**机器契约以 `docs/api/openapi.json` 为准；业务语义直接读 Controller / DTO 源码**，
+其中错误语义（400/401/403/404/409/500）是测试契约，权威在 `src/test` 的断言里。
 
 ## 8. 并发编辑与冲突处理
 
@@ -169,7 +164,7 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 
 ## 9. 已知限制
 
-- springdoc 2.8.13 输出 **OpenAPI 3.1**；项目未声明 `securitySchemes`，认证方式（Cookie/Bearer、SSE 票据）由 api-reference 与前端代码说明，schema 不建模。
-- SSE 端点（`/api/agent/stream`）只描述请求参数，不描述事件名与事件 payload；事件契约见 api-reference 与前端 `api/agent.ts` 的 `EVENT_NAMES`。
+- springdoc 2.8.13 输出 **OpenAPI 3.1**；项目未声明 `securitySchemes`，认证方式（Cookie/Bearer、SSE 票据）由本文与前端代码说明，schema 不建模。
+- SSE 端点（`/api/agent/stream`）只描述请求参数，不描述事件名与事件 payload；事件契约见前端 `api/agent.ts` 的 `EVENT_NAMES`。
 - 路径参数命名不统一（`{id}` 与 `{tripId}` 并存）是现状；重命名属于破坏性变更，需按第 5 节评估，不要顺手改。
-- 快照不包含示例值（`example`）与错误响应 schema，避免把演示数据固化进契约；错误码以 api-reference 为准。
+- 快照不包含示例值（`example`）与错误响应 schema，避免把演示数据固化进契约；错误码以集成测试断言为准。

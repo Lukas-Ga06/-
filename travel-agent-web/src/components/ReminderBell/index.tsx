@@ -49,7 +49,9 @@ export default function ReminderBell() {
   );
   const permissionRef = useRef(permission);
   const notifiedRef = useRef<Set<string>>(loadNotified());
-  permissionRef.current = permission;
+  useEffect(() => {
+    permissionRef.current = permission;
+  }, [permission]);
 
   const load = () =>
     getReminders()
@@ -112,7 +114,7 @@ export default function ReminderBell() {
 
   const go = (item: ReminderItem) => {
     setOpen(false);
-    navigate(item.type === 'TRIP' ? `/trip/${item.refId}` : '/travel?tab=schedule');
+    navigate(item.type === 'TRIP' ? `/trip/${item.refId}` : '/travel');
   };
 
   const count = board?.count ?? 0;

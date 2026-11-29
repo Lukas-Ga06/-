@@ -58,7 +58,7 @@ class ItineraryPriceReferenceTest extends IntegrationTestSupport {
     private ItineraryItem addItem(Trip trip, String type, String title, String start, String end,
                                   BigDecimal cost, Double lat, Double lng) {
         return itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
-                1, type, title, start, end, cost, lat, lng, null, null));
+                1, type, title, start, end, cost, lat, lng, null, null, null));
     }
 
     @Test

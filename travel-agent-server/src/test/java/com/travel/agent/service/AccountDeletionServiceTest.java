@@ -70,7 +70,7 @@ class AccountDeletionServiceTest {
     }
 
     /** 一次 seed 产生的所有行引用与照片文件路径（不做实体映射，按真实列名插入）。 */
-    private record Seeded(long userId, String username, String storedName, Path photoFile, List<RowRef> rows) {
+    private record Seeded(long userId, String username, List<Path> photoFiles, List<RowRef> rows) {
     }
 
     @Test
@@ -87,34 +87,41 @@ class AccountDeletionServiceTest {
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 publicTitle, "成都", "guide", "公共内容", "test", null, "fp-public",
                 RagDocumentKeys.of(null, publicTitle, "成都"), LocalDateTime.now().withNano(0));
-        assertThat(Files.exists(userA.photoFile())).as("seed 必须真的落一张照片文件").isTrue();
-        assertThat(Files.exists(userB.photoFile())).isTrue();
+        assertThat(userA.photoFiles()).hasSize(3).allSatisfy(file ->
+                assertThat(Files.exists(file)).as("seed 必须真的落照片文件: %s", file).isTrue());
+        assertThat(userB.photoFiles()).allSatisfy(file -> assertThat(Files.exists(file)).isTrue());
 
         AccountDeletionService.DeletionResult result =
                 accountDeletionService.deleteAccount(userA.userId(), userA.username());
 
         // 结果只含聚合数字，且覆盖全部目标表
         assertThat(result.deletedRows()).containsKeys(
-                "tool_call_trace", "agent_task", "agent_run", "agent_command_dedupe", "plan_execution",
+                "tool_call_trace", "agent_task", "agent_run", "agent_run_event", "agent_run_stage",
+                "agent_command_dedupe", "plan_execution", "plan_outbox",
                 "pending_plan", "operation_history", "conversation_message", "conversation_meta",
                 "expense", "memo", "schedule_item", "llm_quota_usage", "rag_chunk",
                 "rag_document_version", "rag_document", "itinerary_item", "trip_event",
-                "trip_photo", "trip", "users");
+                "trip_photo", "footprint_photo", "footprint", "travel_diary_photo", "travel_diary",
+                "trip", "users");
         assertThat(result.deletedRows().get("trip")).isEqualTo(1);
+        assertThat(result.deletedRows().get("footprint")).isEqualTo(1);
+        assertThat(result.deletedRows().get("travel_diary")).isEqualTo(1);
         assertThat(result.deletedRows().get("users")).isEqualTo(1);
-        assertThat(result.photoFileCount()).isEqualTo(1);
+        assertThat(result.photoFileCount()).isEqualTo(3);
 
         // A：逐表按主键计数，必须为 0
         for (RowRef ref : userA.rows()) {
             assertThat(count(ref)).as("注销后 %s 仍残留用户 A 的行", ref.table()).isZero();
         }
-        assertThat(Files.exists(userA.photoFile())).as("A 的照片文件应在事务提交后被删除").isFalse();
+        assertThat(userA.photoFiles()).allSatisfy(file ->
+                assertThat(Files.exists(file)).as("A 的照片文件应在事务提交后被删除: %s", file).isFalse());
 
         // B：同样的表逐行保留，证明按 user_id 隔离
         for (RowRef ref : userB.rows()) {
             assertThat(count(ref)).as("用户 B 的 %s 被误删", ref.table()).isEqualTo(1);
         }
-        assertThat(Files.exists(userB.photoFile())).as("B 的照片文件不能受影响").isTrue();
+        assertThat(userB.photoFiles()).allSatisfy(file ->
+                assertThat(Files.exists(file)).as("B 的照片文件不能受影响: %s", file).isTrue());
 
         // B 的关联数据内容未被改写
         assertThat(jdbcTemplate.queryForObject(
@@ -140,7 +147,8 @@ class AccountDeletionServiceTest {
         for (RowRef ref : user.rows()) {
             assertThat(count(ref)).as("事务回滚后 %s 必须恢复", ref.table()).isEqualTo(1);
         }
-        assertThat(Files.exists(user.photoFile())).as("事务未提交时不能删照片文件").isTrue();
+        assertThat(user.photoFiles()).allSatisfy(file ->
+                assertThat(Files.exists(file)).as("事务未提交时不能删照片文件: %s", file).isTrue());
     }
 
     @Test
@@ -202,13 +210,35 @@ class AccountDeletionServiceTest {
                 tripId, itineraryItemId, "CHECK_IN", "user", "打卡-" + suffix, now);
 
         String storedName = "collapse-" + suffix + ".png";
-        Path photoFile = Paths.get(photoDir).resolve(storedName).toAbsolutePath();
-        Files.createDirectories(photoFile.getParent());
-        Files.writeString(photoFile, "fake-image-bytes", StandardCharsets.UTF_8);
+        Path photoFile = writePhotoFile(storedName);
         long photoId = insert("INSERT INTO trip_photo "
                         + "(trip_id, user_id, stored_name, original_name, content_type, size_bytes, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 tripId, userId, storedName, "照片.png", "image/png", 16L, now);
+
+        // P1-1：足迹 + 足迹照片（source=itinerary，唯一键 user_id + itinerary_item_id）
+        long footprintId = insert("INSERT INTO footprint "
+                        + "(user_id, trip_id, itinerary_item_id, city_name, place_name, visited_at, source, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                userId, tripId, itineraryItemId, "成都", "宽窄巷子-" + suffix, now, "itinerary", now);
+        String footprintPhotoStored = "fp-" + suffix + ".png";
+        Path footprintPhotoFile = writePhotoFile(footprintPhotoStored);
+        long footprintPhotoId = insert("INSERT INTO footprint_photo "
+                        + "(footprint_id, user_id, stored_name, original_name, content_type, size_bytes, sort_order, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                footprintId, userId, footprintPhotoStored, "足迹照片.png", "image/png", 16L, 0, now);
+
+        // P1-1：旅行日记 + 日记照片
+        long diaryId = insert("INSERT INTO travel_diary "
+                        + "(user_id, trip_id, footprint_id, diary_date, content, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                userId, tripId, footprintId, LocalDate.of(2026, 5, 1), "日记-" + suffix, now);
+        String diaryPhotoStored = "diary-" + suffix + ".png";
+        Path diaryPhotoFile = writePhotoFile(diaryPhotoStored);
+        long diaryPhotoId = insert("INSERT INTO travel_diary_photo "
+                        + "(diary_id, user_id, stored_name, original_name, content_type, size_bytes, sort_order, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                diaryId, userId, diaryPhotoStored, "日记照片.png", "image/png", 16L, 0, now);
 
         long expenseId = insert("INSERT INTO expense "
                         + "(trip_id, user_id, category, amount, note, spent_at, payment_method, created_at) "
@@ -297,8 +327,20 @@ class AccountDeletionServiceTest {
                 new RowRef("rag_document", "id", ragDocumentId),
                 new RowRef("rag_document_version", "id", ragVersionId),
                 new RowRef("rag_chunk", "id", ragChunkId),
-                new RowRef("llm_quota_usage", "user_name", username));
-        return new Seeded(userId, username, storedName, photoFile, rows);
+                new RowRef("llm_quota_usage", "user_name", username),
+                new RowRef("footprint", "id", footprintId),
+                new RowRef("footprint_photo", "id", footprintPhotoId),
+                new RowRef("travel_diary", "id", diaryId),
+                new RowRef("travel_diary_photo", "id", diaryPhotoId));
+        return new Seeded(userId, username,
+                List.of(photoFile, footprintPhotoFile, diaryPhotoFile), rows);
+    }
+
+    private Path writePhotoFile(String storedName) throws Exception {
+        Path file = Paths.get(photoDir).resolve(storedName).toAbsolutePath();
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "fake-image-bytes", StandardCharsets.UTF_8);
+        return file;
     }
 
     private long count(RowRef ref) {

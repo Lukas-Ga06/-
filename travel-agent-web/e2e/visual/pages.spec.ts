@@ -53,29 +53,18 @@ test('行程详情（桌面双栏）', async ({ page }) => {
   await expect(page).toHaveScreenshot('04-trip.png', { fullPage: true });
 });
 
-test('行程详情（390px 移动分段视图）', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/trip/1');
-  await settle(page);
-  await expect(page).toHaveScreenshot('05-trip-mobile.png', { fullPage: true });
-});
-
 test('规划器（三步表单）', async ({ page }) => {
   await page.goto('/planner');
   await settle(page);
   await expect(page).toHaveScreenshot('06-planner.png', { fullPage: true });
 });
 
-test('AI 助手（空会话）', async ({ page }) => {
-  await page.goto('/assistant');
+test('AI 助手（全局抽屉）', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('assistant-fab').click();
+  await expect(page.getByTestId('chat-empty')).toBeVisible({ timeout: 15_000 });
   await settle(page);
   await expect(page).toHaveScreenshot('07-assistant.png', { fullPage: true });
-});
-
-test('旅行回顾列表', async ({ page }) => {
-  await page.goto('/review');
-  await settle(page);
-  await expect(page).toHaveScreenshot('08-reviews.png', { fullPage: true });
 });
 
 test('攻略库', async ({ page }) => {

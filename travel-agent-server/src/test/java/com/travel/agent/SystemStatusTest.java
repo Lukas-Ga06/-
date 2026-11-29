@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,6 +46,16 @@ class SystemStatusTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.weatherProvider").value("simulated"))
                 .andExpect(jsonPath("$.data.weatherLastError").value(nullValue()))
                 .andExpect(jsonPath("$.data.weatherHint").value(org.hamcrest.Matchers.containsString("模拟天气")))
+                // 时间戳字段是纯加法：6 个键必须在（null 也要序列化出来，前端才分得清「从未发生」）
+                .andExpect(jsonPath("$.data").value(allOf(
+                        hasKey("llmLastVerifiedAt"), hasKey("llmLastFailureAt"),
+                        hasKey("amapLastVerifiedAt"), hasKey("amapLastFailureAt"),
+                        hasKey("weatherLastVerifiedAt"), hasKey("weatherLastFailureAt"))))
+                // 测试 profile 没有高德 Key、天气只跑模拟：两个组件都没有发生过真实外呼 → 时间戳必须是 null
+                .andExpect(jsonPath("$.data.amapLastVerifiedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.amapLastFailureAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.weatherLastVerifiedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.weatherLastFailureAt").value(nullValue()))
                 .andReturn();
 
         String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);

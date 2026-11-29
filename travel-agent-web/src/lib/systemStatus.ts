@@ -9,6 +9,9 @@ import type { SystemStatus } from '../api/assistant';
  *
  * 前端只做一件事：**绝不把「配置了」画成「可用」**。
  * 旧后端没有 verified 字段时，状态是「已配置但无法确认」，而不是「已验证」。
+ *
+ * 时间戳（`*LastVerifiedAt` / `*LastFailureAt`）接着回答「最近一次真实验证发生在什么时候」：
+ * null = 真的从未发生，字段缺失 = 旧后端未上报；两者都不许被渲染成某个具体时间。
  */
 
 export type CapabilityState =
@@ -122,4 +125,134 @@ export function formatRouteCapability(status: RouteFields | null | undefined): C
     }`,
     actual: provider === 'amap' ? '高德真实路径（未验证）' : '本地距离估算',
   };
+}
+
+/* ==================== 最近一次真实验证的时间 ==================== */
+
+/**
+ * 运行态时间戳字段（`/api/system/status` 的加法字段）。
+ *
+ * - ISO-8601 带时区偏移，例 `2026-11-27T21:55:02+08:00`；
+ * - `null` = 真的从未发生（不拿 1970 / 当前时间伪装）；
+ * - 字段缺失（旧后端）= `undefined`：整块不渲染，既不显示成「从未验证」，也不编一个时间。
+ */
+export interface RuntimeTimestampFields {
+  llmLastVerifiedAt?: string | null;
+  llmLastFailureAt?: string | null;
+  amapLastVerifiedAt?: string | null;
+  amapLastFailureAt?: string | null;
+  weatherLastVerifiedAt?: string | null;
+  weatherLastFailureAt?: string | null;
+  mcpServers?: readonly McpServerRuntimeRow[] | null;
+}
+
+/** MCP server 行里与时间戳相关的部分（治理计数在别处消费，这里只关心时间） */
+export interface McpServerRuntimeRow {
+  name?: string;
+  lastVerifiedAt?: string | null;
+  lastFailureAt?: string | null;
+}
+
+export interface RuntimeTimeline {
+  /** 稳定 key（用于 React key 与测试定位）：llm / route / weather / mcp:<server> */
+  key: string;
+  /** 展示名 */
+  label: string;
+  /** 最近一次成功的时间（已格式化）；从未发生为 null */
+  verifiedAt: string | null;
+  /** 最近一次失败的时间（已格式化）；从未发生为 null */
+  failureAt: string | null;
+  /** 一行可读结论（含「从未验证」「未上报」） */
+  detail: string;
+}
+
+const ISO_OFFSET_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * 把后端时间戳渲染成可读文本：`2026-11-27T21:55:02+08:00` → `2026-11-27 21:55:02 (+08:00)`。
+ *
+ * 不做时区换算：偏移由后端给出（服务端配置的时区），运维要拿它和日志逐字对齐；
+ * 前端换算成浏览器本地时区反而会让「21:55 的服务端日志」和「13:55 的页面」对不上。
+ * 不是预期格式的非空值原样返回——后端给的事实不隐藏，也不猜一个时间出来。
+ */
+export function formatStatusTimestamp(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const raw = value.trim();
+  if (!raw) {
+    return null;
+  }
+  const matched = ISO_OFFSET_RE.exec(raw);
+  if (!matched) {
+    return raw;
+  }
+  const [, date, time, zone] = matched;
+  return `${date} ${time} (${zone === 'Z' ? 'UTC' : zone})`;
+}
+
+/** 两个时间合成一句：成功/失败各自独立，从未发生就说从未发生，不拿「正常」糊过去 */
+export function describeVerification(verifiedAt: string | null, failureAt: string | null): string {
+  const parts: string[] = [];
+  if (verifiedAt) {
+    parts.push(`最近成功 ${verifiedAt}`);
+  }
+  if (failureAt) {
+    parts.push(`最近失败 ${failureAt}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : '尚无真实验证记录';
+}
+
+function timelineRow(
+  key: string,
+  label: string,
+  verifiedRaw: string | null | undefined,
+  failureRaw: string | null | undefined,
+): RuntimeTimeline | null {
+  // 旧后端两个字段都不上报：不产出这一行（而不是显示「从未验证」）
+  if (verifiedRaw === undefined && failureRaw === undefined) {
+    return null;
+  }
+  const verifiedAt = formatStatusTimestamp(verifiedRaw);
+  const failureAt = formatStatusTimestamp(failureRaw);
+  return { key, label, verifiedAt, failureAt, detail: describeVerification(verifiedAt, failureAt) };
+}
+
+/** 新后端才有的时间戳字段：一个都没有说明是旧后端响应 */
+function hasTimestampFields(
+  status: RuntimeTimestampFields | SystemStatus,
+): status is RuntimeTimestampFields {
+  return (
+    'llmLastVerifiedAt' in status ||
+    'amapLastVerifiedAt' in status ||
+    'weatherLastVerifiedAt' in status ||
+    'mcpServers' in status
+  );
+}
+
+/**
+ * 各运行态组件的「最近一次真实验证」时间行：LLM / 高德路线 / 天气 / 每个 MCP server。
+ *
+ * 入参既可以是 {@link SystemStatus}（`/api/system/status` 的既有响应类型），也可以是只带时间戳的
+ * {@link RuntimeTimestampFields}：旧后端的响应里没有这些字段，此时返回空数组——调用方据此不渲染这一块，
+ * 而不是把「未上报」说成「从未验证」。
+ */
+export function runtimeTimelineRows(
+  status: RuntimeTimestampFields | SystemStatus | null | undefined,
+): RuntimeTimeline[] {
+  if (!status || !hasTimestampFields(status)) {
+    return [];
+  }
+  const rows: (RuntimeTimeline | null)[] = [
+    timelineRow('llm', '大模型', status.llmLastVerifiedAt, status.llmLastFailureAt),
+    timelineRow('route', '高德路线', status.amapLastVerifiedAt, status.amapLastFailureAt),
+    timelineRow('weather', '天气', status.weatherLastVerifiedAt, status.weatherLastFailureAt),
+  ];
+  for (const server of status.mcpServers ?? []) {
+    const name = server.name?.trim() || 'unnamed';
+    rows.push(
+      timelineRow(`mcp:${name}`, `MCP · ${name}`, server.lastVerifiedAt, server.lastFailureAt),
+    );
+  }
+  return rows.filter((row): row is RuntimeTimeline => row !== null);
 }

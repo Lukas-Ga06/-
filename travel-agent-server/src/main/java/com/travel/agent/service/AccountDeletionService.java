@@ -25,7 +25,8 @@ import java.util.Map;
  * 让 H2(MODE=MySQL) 与 MySQL 8 在任何外键策略下都能执行。
  *
  * <p>照片文件不能进数据库事务：文件删除不可回滚。因此先在事务内收集
- * {@code trip_photo.stored_name}，等事务真正提交后再调 {@link PhotoStore#deleteQuietly(String)}；
+ * {@code trip_photo} / {@code footprint_photo} / {@code travel_diary_photo} 的 {@code stored_name}，
+ * 等事务真正提交后再调 {@link PhotoStore#deleteQuietly(String)}；
  * 文件删失败只记 WARN，不影响已提交的账号删除（残留对象不可再通过接口访问）。
  *
  * <p>日志只写 userId 与删除行数，不写用户名、密码或照片文件名。
@@ -57,9 +58,14 @@ public class AccountDeletionService {
             throw new BusinessException(401, "用户不存在");
         }
 
-        // 文件删除在事务提交后执行，名字必须先收集（随后 trip_photo 行会被删掉）
+        // 文件删除在事务提交后执行，名字必须先收集（随后照片元数据行会被删掉）。
+        // P1-1：足迹照片与日记照片与行程照片共用同一个 PhotoStore，必须一并收集，否则文件成永久孤儿。
         List<String> storedNames = new ArrayList<>(jdbcTemplate.queryForList(
                 "SELECT stored_name FROM trip_photo WHERE user_id = ?", String.class, userId));
+        storedNames.addAll(jdbcTemplate.queryForList(
+                "SELECT stored_name FROM footprint_photo WHERE user_id = ?", String.class, userId));
+        storedNames.addAll(jdbcTemplate.queryForList(
+                "SELECT stored_name FROM travel_diary_photo WHERE user_id = ?", String.class, userId));
 
         // V24：先让该用户已签发的 token 全部失效（版本+1），再删行。
         // 提交后旧 token 的 uid 查不到用户、ver 也对不上，双保险；回滚时版本一起回滚，不留半状态。
@@ -69,9 +75,18 @@ public class AccountDeletionService {
         // ---- Agent 追踪/执行派生数据（子表先删） ----
         delete(rows, "tool_call_trace", "DELETE FROM tool_call_trace WHERE user_id = ?", userId);
         delete(rows, "agent_task", "DELETE FROM agent_task WHERE user_id = ?", userId);
+        // V28/V27：SSE 事件与状态迁移历史只有 run_id，按用户所属 run 删除
+        delete(rows, "agent_run_event",
+                "DELETE FROM agent_run_event WHERE run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)",
+                userId);
+        delete(rows, "agent_run_stage",
+                "DELETE FROM agent_run_stage WHERE run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)",
+                userId);
         delete(rows, "agent_run", "DELETE FROM agent_run WHERE user_id = ?", userId);
         delete(rows, "agent_command_dedupe", "DELETE FROM agent_command_dedupe WHERE user_id = ?", userId);
         delete(rows, "plan_execution", "DELETE FROM plan_execution WHERE user_id = ?", userId);
+        // V26：确认同步 Outbox 待办属于该用户的行程派生数据
+        delete(rows, "plan_outbox", "DELETE FROM plan_outbox WHERE user_id = ?", userId);
         delete(rows, "pending_plan", "DELETE FROM pending_plan WHERE user_id = ?", userId);
 
         // ---- 行程关联数据：user_id 为空的旧行也要删，因此 OR trip_id 子查询 ----
@@ -91,6 +106,12 @@ public class AccountDeletionService {
         delete(rows, "schedule_item", "DELETE FROM schedule_item WHERE user_id = ?", userId);
         delete(rows, "llm_quota_usage", "DELETE FROM llm_quota_usage WHERE user_name = ?", username);
 
+        // ---- P1-1 足迹与日记：先照片元数据、再主体（顺序与删行程/删足迹一致） ----
+        delete(rows, "footprint_photo", "DELETE FROM footprint_photo WHERE user_id = ?", userId);
+        delete(rows, "travel_diary_photo", "DELETE FROM travel_diary_photo WHERE user_id = ?", userId);
+        delete(rows, "footprint", "DELETE FROM footprint WHERE user_id = ?", userId);
+        delete(rows, "travel_diary", "DELETE FROM travel_diary WHERE user_id = ?", userId);
+
         // ---- 个人知识库：chunk → version → document（公共知识 user_id 为空，不受影响） ----
         delete(rows, "rag_chunk",
                 "DELETE FROM rag_chunk WHERE document_id IN (SELECT id FROM rag_document WHERE user_id = ?)",
@@ -107,6 +128,11 @@ public class AccountDeletionService {
         delete(rows, "itinerary_item",
                 "DELETE FROM itinerary_item WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
         delete(rows, "trip_photo", "DELETE FROM trip_photo WHERE user_id = ?", userId);
+        // V33：行程城市与地点是该行程的私有数据，按 trip 归属删除（地点先于城市）
+        delete(rows, "trip_place",
+                "DELETE FROM trip_place WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
+        delete(rows, "trip_city",
+                "DELETE FROM trip_city WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
         delete(rows, "trip", "DELETE FROM trip WHERE user_id = ?", userId);
 
         int deletedUsers = delete(rows, "users", "DELETE FROM users WHERE id = ?", userId);

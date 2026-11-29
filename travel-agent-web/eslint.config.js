@@ -9,7 +9,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
  *
  * 原则：
  * - 只保留能挡住真实缺陷的规则（hooks 依赖、未定义变量、误用 API），不做风格审查——
- *   格式统一交给 Prettier（.prettierrc.json），两者分工见 docs/guide/frontend-quality.md。
+ *   格式统一交给 Prettier（.prettierrc.json），两者分工见 docs/guide/quality-gates.md。
  * - 关闭的规则都是「在当前代码库会产生大量噪声/与 tsc 重复」的，每条写明原因；
  *   新增豁免用行内 eslint-disable-next-line 并注释原因，禁止整文件静音。
  */

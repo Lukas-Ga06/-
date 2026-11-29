@@ -13,7 +13,7 @@ import java.util.List;
  *
  * <p>机器可校验的契约事实来源是 {@code GET /v3/api-docs}，由它生成的
  * {@code docs/api/openapi.json} 才是前端类型与破坏性变更检查的输入；
- * Swagger UI 只是本地阅读入口，业务语义仍以 {@code docs/guide/api-reference.md} 为准。
+ * Swagger UI 只是本地阅读入口，业务语义以 Controller / DTO 源码与集成测试断言为准。
  *
  * <p>这里只放文档元数据（标题/版本/说明/本地地址），不注册任何业务 schema：
  * schema 一律由 Controller 的签名与 {@code dto/} 下的类型推导，避免出现第二份需要手工同步的定义。
@@ -35,7 +35,7 @@ public class OpenApiConfig {
 
                                 - 机器契约：GET /v3/api-docs（快照见仓库 docs/api/openapi.json）
                                 - 前端类型：travel-agent-web/src/api/generated/schema.d.ts（openapi-typescript 生成）
-                                - 业务语义：docs/guide/api-reference.md；契约流程：docs/guide/api-contract.md
+                                - 业务语义：Controller / DTO 源码与集成测试断言；契约流程：docs/guide/api-contract.md
                                 除登录/注册、渠道回调和健康检查外，所有接口都需要登录态（Authorization Bearer 或 httpOnly Cookie）。
                                 """))
                 .servers(List.of(new Server()

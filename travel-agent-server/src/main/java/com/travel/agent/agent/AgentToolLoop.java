@@ -32,6 +32,8 @@ import java.util.Set;
  *   <li><b>重复调用去重</b>：同工具+同参数的第二次调用直接跳过，观察里说明原因；</li>
  *   <li><b>工具白名单</b>：循环只允许传入的只读工具，白名单外的名字记为观察让模型自纠；</li>
  *   <li><b>参数清单</b>：内置工具的结构化参数声明渲染进提示词，避免模型猜参数名；</li>
+ *   <li><b>示例参数</b>：有 {@link AgentTool#exampleArgs()} 的工具在签名后追加一行「示例: {...}」，
+ *       模型可照抄键名与值的形态（内置与 MCP 共用 {@link AgentTool.ExampleArgs#line} 一份格式化）；</li>
  *   <li><b>协作式取消</b>：每步之间检查 {@code ctx.isCancelled()}，绝不 interrupt 池线程；</li>
  *   <li><b>失败不伪造</b>：LLM 不可用 / 输出非法 / 工具抛错都如实反映在结果里，不编造事实。</li>
  * </ul>
@@ -148,6 +150,18 @@ public class AgentToolLoop {
                 continue;
             }
             called.add(dedupKey);
+            // 第二阶段（花费预算）：工具次数触顶时继续让模型决策毫无意义（它想调的工具不会被放行），
+            // 直接按「部分完成」收尾，把已查到的事实留给下游；一条成功观察都没有才算未完成。
+            if (!budget.spend().allowsToolCall()) {
+                ctx.recordBudgetDegradation(AgentBudget.STAGE_TOOL,
+                        "工具调用花费预算耗尽，研究循环提前结束（已收集的观察仍然保留）");
+                LoopResult spendPartial = partialResult("可用工具次数", steps);
+                if (spendPartial != null) {
+                    return spendPartial;
+                }
+                count("spend_exhausted");
+                return new LoopResult(false, "工具调用花费预算耗尽", steps);
+            }
             String observation = executeAndObserve(ctx, toolName, args, steps);
             observations.add(observation);
         }
@@ -198,6 +212,11 @@ public class AgentToolLoop {
             var tool = toolRegistry.get(name);
             String desc = tool == null ? "" : truncate(tool.getDescription(), 80);
             prompt.append("- ").append(name).append(paramHint(tool)).append(": ").append(desc).append('\n');
+            // 示例行单独一行：参数摘要格式保持不变（避免提示词大面积翻新），模型照抄键名即可
+            String example = tool == null ? "" : AgentTool.ExampleArgs.line(tool.exampleArgs());
+            if (!example.isEmpty()) {
+                prompt.append("  ").append(example).append('\n');
+            }
         }
         prompt.append("""
 

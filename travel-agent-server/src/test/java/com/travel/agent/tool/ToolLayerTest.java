@@ -9,6 +9,7 @@ import com.travel.agent.service.TravelCatalogService;
 import com.travel.agent.tool.impl.CalculateBudgetTool;
 import com.travel.agent.tool.impl.CalculateRouteTool;
 import com.travel.agent.tool.impl.GetItineraryTool;
+import com.travel.agent.tool.impl.OcrInvoiceTool;
 import com.travel.agent.tool.impl.OnlineCitySearchTool;
 import com.travel.agent.tool.impl.QueryTravelKnowledgeTool;
 import com.travel.agent.tool.impl.QueryWeatherTool;
@@ -193,6 +194,31 @@ class ToolLayerTest {
                 .filteredOn(AgentTool.ToolParameter::required)
                 .extracting(AgentTool.ToolParameter::name)
                 .containsExactly("query");
+    }
+
+    @Test
+    @DisplayName("P0-B：9 个有参数的内置工具都给真实示例，示例键必须是它自己声明的参数")
+    void builtinToolsCarryRealExampleArgs() {
+        List<AgentTool> tools = List.of(
+                new SearchAttractionTool(null), new SearchHotelTool(null), new SearchRestaurantTool(null),
+                new CalculateRouteTool(null), new QueryWeatherTool(null), new GetItineraryTool(null),
+                new CalculateBudgetTool(null, null), new QueryTravelKnowledgeTool(null),
+                new OnlineCitySearchTool(null));
+        for (AgentTool tool : tools) {
+            assertThat(tool.exampleArgs()).as("%s 必须给示例", tool.getName()).isNotEmpty();
+            java.util.Set<String> declared = tool.getParameters().stream()
+                    .map(AgentTool.ToolParameter::name)
+                    .collect(java.util.stream.Collectors.toSet());
+            // 示例键必须来自真实声明：拼错一个键，模型照抄后会被未知参数门禁拒绝
+            assertThat(tool.exampleArgs().keySet())
+                    .as("%s 的示例键必须都是已声明参数", tool.getName())
+                    .isSubsetOf(declared);
+            assertThat(AgentTool.ExampleArgs.line(tool.exampleArgs()))
+                    .as("%s 的示例必须能渲染且不超过 120 字符", tool.getName())
+                    .isNotEmpty();
+        }
+        // 零参数工具（ocr_invoice）没有可展示的示例：空 Map = 无示例，不渲染示例行
+        assertThat(new OcrInvoiceTool(null, null).exampleArgs()).isEmpty();
     }
 
     @Test

@@ -10,32 +10,24 @@
 > 天气是唯一默认走真实数据、且失败时**明确说排不了**的数据源（不使用模拟天气）。
 > 完整口径、数据来源分级与发布门槛见 [能力边界与默认口径](docs/guide/capability-boundaries.md)。
 
-> 办公自动化、学习辅助与健康数据已从产品主线移除；`/office`、`/learning`、`/health` 只保留到 `/` 的兼容重定向。产品定位见 [产品开发文档](docs/PRODUCT_DEVELOPMENT.md)。
+> 办公自动化、学习辅助与健康数据已从产品主线移除；`/office`、`/learning`、`/health` 只保留到 `/` 的兼容重定向。
 
 ## 文档入口
 
+> 文档只保留 10 篇「当前事实」文档，每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对过期文档报警。历史评审快照、方案契约等见 git 历史。
+
 | 我想… | 看这篇 |
 | --- | --- |
-| 5 分钟跑起来 | [快速上手](docs/guide/getting-started.md) |
+| 跑起来 / 配环境变量 | [开发与配置](docs/DEVELOPMENT.md) |
 | 弄清默认能力和真实数据边界 | [能力边界与默认口径](docs/guide/capability-boundaries.md) |
 | 理解架构与状态机 | [架构与核心设计](docs/guide/architecture.md) |
-| 查接口字段与错误码 | [REST API 参考](docs/guide/api-reference.md) |
-| 改表 / 写迁移 | [数据模型](docs/guide/data-model.md) |
-| 改前端页面 | [前端结构](docs/guide/frontend.md) |
-| 上线与排障 | [部署与运维](docs/guide/deployment.md) |
-| 提交前要过哪些门禁 | [质量门禁](docs/guide/quality-gates.md) / [前端质量](docs/guide/frontend-quality.md) / [CI](docs/guide/ci.md) |
-| 看 SLO、告警与故障手册 | [可观测性](docs/guide/observability.md) / [Runbook](docs/operations/runbook.md) |
-| 改接口/生成前端类型 | [API 契约](docs/guide/api-contract.md) |
-| 验证真实 MySQL 迁移 | [MySQL 迁移验证](docs/guide/mysql-migration.md) |
-| 查外部依赖怎么降级 | [外部依赖降级矩阵](docs/guide/external-dependencies.md) |
-| 优化首屏/包体 | [前端性能](docs/guide/frontend-performance.md) |
 | 新代码放哪 | [代码结构手册](docs/guide/code-structure.md) |
-| 接高德 MCP | [高德 MCP 接入](docs/guide/mcp-amap.md) |
-| 看 V2.2 迭代账本 | [V2.2 迭代记录](docs/guide/v2.2-iteration.md) |
-| 文档怎么写 | [文档生命周期](docs/guide/documentation.md) |
-| 全部文档索引 | [docs/guide/README.md](docs/guide/README.md) |
-
-其他：[开发手册](docs/DEVELOPER_HANDBOOK.md) · [开发约定](docs/DEVELOPMENT.md) · [变更记录](docs/CHANGELOG.md) · [评审快照](docs/review/README.md) · [方案契约](docs/proposals/README.md)
+| 改表 / 写迁移 | [数据模型](docs/guide/data-model.md) |
+| 改接口 / 生成前端类型 | [API 契约](docs/guide/api-contract.md)（字段口径见 `docs/api/openapi.json`） |
+| 改前端页面 | [前端结构](docs/guide/frontend.md) |
+| 提交前要过哪些门禁 | [质量门禁](docs/guide/quality-gates.md) |
+| 告警处置与值班 | [Runbook](docs/operations/runbook.md) |
+| 跑真实外部服务验收 | [ACCEPTANCE](docs/ACCEPTANCE.md) |
 
 ## 快速启动
 
@@ -51,7 +43,7 @@ mvn spring-boot:run
 ```
 
 Windows 推荐 `.\run-dev.ps1`：读取 `travel-agent-server/.env.local`（已 gitignore）并自动固定 `JWT_SECRET`。
-首次启动自动完成 Flyway 迁移（V1 → V19）、创建演示账号 **demo / demo123**、加载城市目录与旅游知识库。
+首次启动自动完成 Flyway 迁移（V1 → V29）、创建演示账号 **demo / demo123**、加载城市目录与旅游知识库。
 
 ### 2. 前端（:5173）
 
@@ -79,7 +71,7 @@ npm run dev
 > 演示路径里的价格是参考估算、路线在未配高德时为本地估算（界面标注 `estimated`）；
 > 它们是**演示可用**的数据，不是实时库存或实时路况。见 [能力边界](docs/guide/capability-boundaries.md)。
 
-分步 walkthrough 与常见问题：[快速上手](docs/guide/getting-started.md)。
+分步 walkthrough 与常见问题见 [开发与配置](docs/DEVELOPMENT.md)。
 
 ## 核心能力
 
@@ -88,12 +80,13 @@ npm run dev
 - **Agent 引擎**：Intent / Planner / Executor / Reflect 四 Agent；审核不通过进入 `REPLAN`（≤2 次）；调度是确定性任务图，模型不参与调度 [架构](docs/guide/architecture.md)。
 - **规则规划器**：内置城市目录 + 模板 + 预算测算，生成可确认的方案；不依赖模型也能跑完整闭环。
 - **Human-in-the-loop**：工具层只读，所有写操作表达为 `AgentPlan` 操作项，经 preview → Diff → 确认 → commit；LOW / MEDIUM / HIGH 三级风险。
+- **可靠确认与续传**：确认提交用租约 + 单事务栅栏（租约失效整体回滚，不重复落库）；日程/预算/足迹同步走事务性 Outbox，进程崩溃后可补投。SSE 事件按 `seq` 落库，断线带 `Last-Event-ID` 自动续传一次，不重新规划、不重复消耗 LLM 配额。
 - **行中锁定**：自动重规划只动 `PENDING` 条目，已开始 / 完成 / 跳过的安排不被天气覆盖。
 - **预算口径**：`planned` 为计划成本、`actual` 为记账合计；预算同步只记快照，**绝不**自动生成记账。
 - **足迹口径**：只有 `visitedAt` 非空的条目算「去过」，未来计划不会写成「已到访」。
 - **真实天气**：默认接 Open-Meteo（免费无 Key）；拿不到就明确说「排不了」，**不使用模拟天气**。
 - **RAG 引用（词面哈希基线）**：规划期检索知识库并带 `documentId/chunkId/score/source`；默认向量是字符哈希，**不是语义检索**。
-- **前端体验**：暗色模式、390px 移动端、PWA 离线查看行程。
+- **前端体验**：暗色模式、桌面优先布局（≤1080px 收成图标栏）、PWA 离线查看行程。
 
 **显式开启的增强**
 
@@ -104,7 +97,6 @@ npm run dev
 - **导出与多实例**：路书 PDF；Redis 限流计数、S3 兼容照片存储。
 
 > 价格为参考估算（无实时房态/库存）。各项数据来源与失败语义见 [能力边界与默认口径](docs/guide/capability-boundaries.md)。
-> V2.2 逐 FR 落地与已知差距：[V2.2 迭代记录](docs/guide/v2.2-iteration.md)。
 
 ## 最小配置
 
@@ -120,7 +112,7 @@ npm run dev
 | `COOKIE_SECURE` | https 部署设 true |
 | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_DATABASE` / `MYSQL_USERNAME` / `MYSQL_PASSWORD` | 仅 `mysql` profile 生效 |
 
-完整变量表、密钥降级行为与生产必改项：[部署与运维](docs/guide/deployment.md) · [开发约定](docs/DEVELOPMENT.md)。
+完整变量表、密钥降级行为与生产必改项：[开发与配置](docs/DEVELOPMENT.md)。
 
 ### 切 MySQL（本地）
 
@@ -152,7 +144,7 @@ cd travel-agent-web && npm run build && npm run e2e:isolated
 CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）在 push / PR 执行 `mvn -B verify`、
 前端全部门禁，以及基于隔离后端的 Playwright e2e job。隔离后端由
 [`scripts/start-e2e-backend.mjs`](scripts/start-e2e-backend.mjs) 启动，不会读取开发者的 `.env.local`。
-覆盖范围与测试规范见 [开发手册](docs/DEVELOPER_HANDBOOK.md)；用例数以 CI 输出为准，不在 README 里维护静态计数。
+覆盖范围与测试规范见 [质量门禁](docs/guide/quality-gates.md)；用例数以 CI 输出为准，不在 README 里维护静态计数。
 
 ## 项目结构（最小版）
 
@@ -160,17 +152,15 @@ CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）在 push / PR 执行
 travel-agent/
 ├── travel-agent-server/   # Spring Boot：agent/ tool/ rag/ llm/ controller/ service/ entity/
 ├── travel-agent-web/      # React + Vite：pages/ components/ store/ api/
-├── docs/guide/            # 当前事实文档（架构 / API / 数据 / 前端 / 部署 / 代码结构）
-├── docs/review/           # 带日期的评审快照
-├── docs/proposals/        # 未落地 / 已落地方案契约
-├── scripts/docs-check.mjs # 文档链接与命令校验
+├── docs/                  # 10 篇当前事实文档（含 guide/ 与 operations/runbook.md）
+├── scripts/docs-check.mjs # 文档链接、命令与「最后验证」过期校验
 └── docker-compose.yml     # 全栈一键部署
 ```
 
 ## 状态与许可证
 
 - 版本 **0.1.0**（`travel-agent-server` / `travel-agent-web` 同步）。
-- 文档基线 **2026-11-23**；改文档后运行 `node scripts/docs-check.mjs` 校验链接与命令引用。
-- **可发布级别**：当前具备「内部演示」；受控灰度 / 公网 v1 仍缺**真机验收（Android / iOS）**、正式许可与 GitHub 安全门禁等。真实 MySQL 8.4 的全量迁移与备份恢复已于 2026-11-23 实测通过（见 [MySQL 迁移验证](docs/guide/mysql-migration.md)、[备份恢复](docs/operations/backup-restore.md)）。总体口径见 [P0 执行快照](docs/review/2026-11-22-p0-execution.md) §5。
-- 仓库采用**专有许可**（见 [LICENSE](LICENSE)）：`Copyright (c) 2026 Travel Agent contributors. All rights reserved.`。**未授予开源许可**；未经版权持有人书面许可，不得复制、分发、修改或用于商业服务。许可证策略与切换开源许可证的流程见 [许可证说明](docs/legal/licensing.md)。
-- 隐私政策、第三方服务说明、数据删除流程与许可证说明见 [合规文档索引](docs/legal/README.md)。这些文档在发布前需法务确认；其中**账号注销**（`DELETE /api/auth/me`，需密码二次确认）与**账号级数据导出**（`GET /api/auth/me/export`，JSON 快照，照片只给清单）均已实现，见 [数据删除流程](docs/legal/data-deletion.md) 与 [API 参考](docs/guide/api-reference.md) §2.6。
+- 文档基线 **2026-11-25**；改文档后运行 `node scripts/docs-check.mjs` 校验链接与命令引用。
+- **可发布级别**：当前具备「内部演示」；受控灰度 / 公网 v1 仍缺**真机验收（Android / iOS）**、正式许可与 GitHub 安全门禁等。真实 MySQL 8.4 的全量迁移与备份恢复已于 2026-11-23 实测通过（验收记录见 git 历史）；三类真实外部验收（S3 / 告警真实渠道 / 真实 Embedding）当前 BLOCKED，缺口与重跑命令见 [ACCEPTANCE](docs/ACCEPTANCE.md)。
+- 仓库采用**专有许可**（见 [LICENSE](LICENSE)）：`Copyright (c) 2026 Travel Agent contributors. All rights reserved.`。**未授予开源许可**；未经版权持有人书面许可，不得复制、分发、修改或用于商业服务。
+- 合规说明：原 `docs/legal/`（隐私政策、第三方服务、数据删除流程等）已随文档精简移除，发布前需重新补齐并经法务确认；历史版本见 git。**账号注销**（`DELETE /api/auth/me`，需密码二次确认）与**账号级数据导出**（`GET /api/auth/me/export`，JSON 快照，照片只给清单）均已实现，接口契约见 `docs/api/openapi.json`。

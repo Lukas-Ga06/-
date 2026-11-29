@@ -144,9 +144,72 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
   font-size: 12.5px;
   color: var(--ink-2);
   padding: 6px var(--sp-2);
+  border-radius: var(--r-sm);
+}
+
+.sb-user:hover,
+.sb-user.active {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.sb-user .sb-user-caret {
+  font-size: 10px;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.sb-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 全局 AI 助手入口：不占一级导航，固定右下角 */
+.assistant-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 900;
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--grad-primary);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.assistant-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.22);
+}
+
+.assistant-fab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .assistant-fab {
+    right: 16px;
+    bottom: calc(16px + var(--safe-bottom));
+  }
 }
 
 /* 用户名独占剩余宽度并省略，避免长昵称把登出/主题按钮挤出侧栏 */
@@ -184,48 +247,6 @@
 .app-content > .fp-page {
   max-width: var(--content-max);
   margin: 0 auto;
-}
-
-/* 移动端底部标签栏：桌面隐藏 */
-
-.app-tabbar {
-  display: none;
-}
-
-/* 底栏入口是真按钮（P0-05）：可 Tab、可回车；触控目标不小于 44px */
-
-.app-tabbar .tb-item {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 44px;
-  padding: 6px 0 4px;
-  font: inherit;
-  font-size: 10.5px;
-  color: var(--text-3);
-  background: transparent;
-  border: 0;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.app-tabbar .tb-item.on {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.app-tabbar .tb-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: var(--r-sm);
-}
-
-.app-tabbar .tb-icon {
-  font-size: 17px;
-  line-height: 1;
 }
 
 /* ---------- 离线提示条（PWA 离线查看缓存数据） ----------
@@ -282,7 +303,7 @@
   background: var(--surface-3);
 }
 
-/* ---------- 窄屏：≤1080 收成图标栏，≤720 换底部标签栏 ---------- */
+/* ---------- 窄屏：≤1080 收成图标栏 ---------- */
 
 @media (max-width: 1080px) {
   .app-sidebar {
@@ -362,34 +383,6 @@
   .app-content {
     margin-left: var(--sidebar-rail);
     padding: var(--sp-5);
-  }
-}
-
-@media (max-width: 720px) {
-  .app-sidebar {
-    display: none;
-  }
-}
-
-@media (max-width: 720px) {
-  .app-content {
-    margin-left: 0;
-    /* 92px 让出底部标签栏；再叠加 iOS home 指示条的安全区 */
-    padding: var(--sp-4) var(--sp-4) calc(92px + env(safe-area-inset-bottom));
-  }
-}
-
-@media (max-width: 720px) {
-  .app-tabbar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    display: flex;
-    padding: 4px var(--sp-2) calc(4px + env(safe-area-inset-bottom));
-    background: var(--surface);
-    border-top: 1px solid var(--border);
   }
 }
 

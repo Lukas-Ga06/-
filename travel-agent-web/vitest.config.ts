@@ -33,7 +33,7 @@ export default defineConfig({
       // 核心目录（src/store|api|lib）基线：lines 66.73 / branches 66.42 / functions 54.21 / statements 64.57
       // —— 业务状态与请求封装必须由单测守住，阈值单独更高；
       //    由 node scripts/check-core-coverage.mjs 读 coverage-summary.json 校验。
-      // 阈值 = 基线向下取整 2-3 个点；下调必须在 PR 说明具体文件与原因，并同步 docs/guide/frontend-quality.md。
+      // 阈值 = 基线向下取整 2-3 个点；下调必须在 PR 说明具体文件与原因（ratchet 只收紧，见 docs/guide/quality-gates.md）。
       thresholds: {
         // 2026-11-21 第二次 ratchet（482 用例实测 58.48/56.97/52.53/57.63，阈值保持 2-3 点缓冲）
         lines: 56,

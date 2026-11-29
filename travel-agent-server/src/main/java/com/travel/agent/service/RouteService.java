@@ -7,6 +7,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,7 +41,8 @@ import java.util.function.LongSupplier;
  *
  * <p>能力自报（V2.2 验收 P2）：{@link #provider()} 不再只看「配了 Key 没有」，而是
  * **配置 + 最近一次真实调用结果**共同决定——无效 Key / 最近一次调用失败时绝不报 amap。
- * 状态页另用 {@link #configured()} / {@link #verified()} / {@link #lastError()} 区分「已配置」与「已验证」。
+ * 状态页另用 {@link #configured()} / {@link #verified()} / {@link #lastError()} 区分「已配置」与「已验证」，
+ * 并用 {@link #lastSuccessAt()} / {@link #lastFailureAt()} 回答「最近一次真实验证发生在什么时候」。
  */
 @Service
 @Slf4j
@@ -69,6 +73,10 @@ public class RouteService {
     private final AmapDataService amapDataService;
     private final LongSupplier clock;
     private final Map<String, CachedRoute> cache = new ConcurrentHashMap<>();
+
+    /** 最近一次真实路径调用成功/失败的时间：各自独立 volatile，从未发生保持 null（不伪装成「刚刚验证过」） */
+    private volatile OffsetDateTime lastSuccessAt;
+    private volatile OffsetDateTime lastFailureAt;
 
     /** 无真实数据源（单测/纯估算场景）：保持既有构造语义 */
     public RouteService() {
@@ -131,21 +139,25 @@ public class RouteService {
      */
     private RouteInfo realRoute(double fromLat, double fromLng, double toLat, double toLng) {
         if (amapDataService == null || !amapDataService.routeAvailable()) {
+            // 未配置数据源：这里没有发生过真实调用，两种时间戳都不动
             return null;
         }
         try {
             AmapRoute amap = amapDataService.driving(fromLat, fromLng, toLat, toLng);
             if (amap == null || amap.distanceMeters() <= 0 || amap.durationSeconds() <= 0) {
+                lastFailureAt = now();
                 return null;
             }
             double km = Math.round(amap.distanceMeters() / 100.0) / 10.0;   // 保留 1 位小数
             int driveMinutes = (int) Math.max(1, Math.round(amap.durationSeconds() / 60.0));
             int walkMinutes = (int) Math.round(km / 0.075);                 // 步行 4.5 km/h
             double taxiCost = Math.round(12 + 2.4 * km);
+            lastSuccessAt = now();
             return new RouteInfo(km, walkMinutes, driveMinutes, taxiCost, SOURCE_AMAP, amap.polyline());
         } catch (RuntimeException e) {
             // P3：包装异常只打 message 会丢根因，这里记录「包装类型 -> 根因类型」
             log.warn("真实路径不可用，降级估算: {}", ErrorSummary.describe(e));
+            lastFailureAt = now();
             return null;
         }
     }
@@ -183,6 +195,21 @@ public class RouteService {
     /** 最近一次真实路径调用的失败原因（含 infocode，不含 Key）；未失败/未调用时为 null */
     public String lastError() {
         return amapDataService == null ? null : amapDataService.routeLastError();
+    }
+
+    /** 最近一次真实路径调用成功的时间（带偏移）；从未成功为 null */
+    public OffsetDateTime lastSuccessAt() {
+        return lastSuccessAt;
+    }
+
+    /** 最近一次真实路径调用失败的时间（带偏移）；从未失败为 null */
+    public OffsetDateTime lastFailureAt() {
+        return lastFailureAt;
+    }
+
+    /** 用与缓存 TTL 同一个时钟取时间戳：注入可控时钟的测试才能断言确切时间 */
+    private OffsetDateTime now() {
+        return OffsetDateTime.ofInstant(Instant.ofEpochMilli(clock.getAsLong()), ZoneId.systemDefault());
     }
 
     /** 坐标取 4 位小数（约 11 米精度）作为缓存键：足够区分不同地点，又能命中同点重复计算 */

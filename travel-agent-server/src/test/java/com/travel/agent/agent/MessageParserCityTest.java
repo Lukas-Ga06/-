@@ -57,6 +57,10 @@ class MessageParserCityTest {
         assertThat(MessageParser.guessCityName("从南京出发去杭州的三日游")).isEqualTo("杭州");
         assertThat(MessageParser.guessCityName("北京出发去西安五日游")).isEqualTo("西安");
         assertThat(MessageParser.guessCityName("上海出发的杭州周末两日游")).isEqualTo("杭州");
+        // 「从太原出发到香港」剥掉出发从句后只剩城市名
+        assertThat(MessageParser.guessCityName("玩三天，两个大人，预算5000，明天从太原出发到香港"))
+                .isEqualTo("香港");
+        assertThat(MessageParser.guessCityName("从太原出发到香港")).isEqualTo("香港");
         // 只有出发地、没有目的地：不猜
         assertThat(MessageParser.guessCityName("从上海出发")).isNull();
     }

@@ -46,7 +46,7 @@ class ReflectAgentTest extends IntegrationTestSupport {
     private ItineraryItem addItem(Trip trip, String title, String start, String end) {
         return itineraryService.addItem(trip,
                 new ItineraryDtos.AddItemRequest(1, ItineraryItem.TYPE_ATTRACTION, title,
-                        start, end, BigDecimal.ZERO, null, null, null, null));
+                        start, end, BigDecimal.ZERO, null, null, null, null, null));
     }
 
     private static AgentPlan planWith(List<PlanOperation> operations) {

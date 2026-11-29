@@ -35,19 +35,20 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     // 阈值 20s 是刻意放宽的稳定线：实测 Slow-3G 下 ~8s，留 2.5 倍余量吃 CI 抖动
     expect(firstScreenMs, `Slow-3G 首屏耗时 ${firstScreenMs}ms 超过 20000ms`).toBeLessThan(20_000);
 
-    // 首屏之外，样式也真的到了（不是「白底黑字先出来」）：底栏/卡片有实际盒模型
+    // 首屏之外，样式也真的到了（不是「白底黑字先出来」）：侧栏/卡片有实际盒模型
     const painted = await page.evaluate(() => {
       const card = document.querySelector('.dash-card');
-      const bar = document.querySelector('.app-tabbar');
+      const sidebar = document.querySelector('aside.app-sidebar');
       const s = card ? getComputedStyle(card) : null;
       return {
         hasCard: !!card,
         cardBg: s?.backgroundColor ?? null,
-        tabbarVisible: !!bar && getComputedStyle(bar).display !== 'none',
+        sidebarVisible: !!sidebar && getComputedStyle(sidebar).display !== 'none',
         bodyText: document.body.innerText.length,
       };
     });
     expect(painted.hasCard).toBe(true);
+    expect(painted.sidebarVisible).toBe(true);
     expect(painted.bodyText).toBeGreaterThan(50);
 
     // 网络条件确实生效了：Slow-3G 下首屏 HTML 的 TTFB 明显被 400ms 延迟拖慢
@@ -77,8 +78,8 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     // 预热目标路由：P1-G 把 global.css 拆成按页面懒加载的 CSS 分块，只有在线访问过
     // 才会进 HTTP 缓存。本用例验证的是「已加载过的路由离线仍可用」，
     // 「从没打开过的懒加载页」属于下方「已知边界」用例记录的范围。
-    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '我的行程' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: /我的行程/ })).toBeVisible({ timeout: 15_000 });
+    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '旅行计划' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /旅行计划/ })).toBeVisible({ timeout: 15_000 });
     await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '首页' }).click();
     await expect(page.locator('.dash-greeting')).toBeVisible({ timeout: 15_000 });
 
@@ -104,8 +105,8 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
 
     // ---- 离线期间的站内跳转：换成**已经加载过**的路由，不应白屏 ----
     // 注意：这里刻意不跳到从未加载过的懒加载页（那会踩到下方「已知边界」用例记录的问题）。
-    // 本项目是桌面 Chromium（底栏 .app-tabbar 在 >720px 时 display:none），所以点左侧栏导航。
-    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '我的行程' }).click();
+    // 本项目是桌面 Chromium，导航只有左侧栏，所以点侧栏入口。
+    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '旅行计划' }).click();
     await expect(page.getByTestId('offline-banner')).toBeVisible();
     expect((await page.locator('body').innerText()).trim().length).toBeGreaterThan(30);
 
@@ -132,14 +133,14 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     await setCdpOffline(session, true);
     await expect(page.getByTestId('offline-banner')).toBeVisible({ timeout: 10_000 });
 
-    // 「我的行程」走 React.lazy()：离线时这条分块的 CSS/JS 拿不到。
+    // 「旅行计划」走 React.lazy()：离线时这条分块的 CSS/JS 拿不到。
     // 桌面 Chromium 下底栏隐藏，用左侧栏导航（同一条路由、同一个懒加载分块）。
-    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '我的行程' }).click();
+    await page.locator('aside.app-sidebar nav.sb-modules button', { hasText: '旅行计划' }).click();
     await page.waitForURL(/\/travel$/, { timeout: 10_000 });
 
     // 现状：ErrorBoundary 接住，显示「页面出错了」而不是白屏——降级了，但**没有**给出可用的缓存内容
     const errorPage = page.getByText('页面出错了');
-    const offlineShell = page.getByRole('heading', { name: /我的行程/ });
+    const offlineShell = page.getByRole('heading', { name: /旅行计划/ });
     await Promise.race([
       errorPage.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined),
       offlineShell.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined),

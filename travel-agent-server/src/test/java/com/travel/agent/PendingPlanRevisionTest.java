@@ -44,13 +44,13 @@ class PendingPlanRevisionTest extends IntegrationTestSupport {
     private void addItem(Trip trip, int day, String title) {
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 day, ItineraryItem.TYPE_ATTRACTION, title, "09:00", "10:00",
-                BigDecimal.ZERO, null, null, null, null));
+                BigDecimal.ZERO, null, null, null, null, null));
     }
 
     private void addOutdoorItem(Trip trip, int day, String title) {
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 day, ItineraryItem.TYPE_ATTRACTION, title, "09:00", "10:00",
-                BigDecimal.ZERO, null, null, java.util.List.of("室外"), null));
+                BigDecimal.ZERO, null, null, java.util.List.of("室外"), null, null));
     }
 
     private AgentDtos.AgentResult ask(Account account, Long tripId, String message) {

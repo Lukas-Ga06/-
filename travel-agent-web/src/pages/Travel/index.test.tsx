@@ -18,12 +18,10 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../../api/trip', () => api);
 
-// 壳层与同页另外两个 tab 都不是被测对象：只验证行程列表的语义与状态分支
+// 壳层不是被测对象：只验证行程列表的语义与状态分支
 vi.mock('../../components/AppShell', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('../Schedule', () => ({ default: () => <div data-testid="schedule-tab" /> }));
-vi.mock('../Footprint', () => ({ default: () => <div data-testid="footprint-tab" /> }));
 
 function trip(patch: Partial<Trip> = {}): Trip {
   return {
@@ -154,11 +152,11 @@ describe('Travel · 我的行程（筛选 / 搜索 / 分页，阶段 B）', () =
     trip({ id: 5, name: '已取消的南京', phase: 'CANCELLED', status: 'CANCELLED', ...base }),
   ];
 
-  it('页面标题与侧栏文案一致为「我的行程」', async () => {
+  it('页面标题与侧栏文案一致为「旅行计划」', async () => {
     api.listTrips.mockResolvedValue([]);
     renderPage();
-    expect(await screen.findByRole('heading', { level: 1, name: /我的行程/ })).toBeTruthy();
-    expect(screen.queryByRole('heading', { level: 1, name: /旅行规划/ })).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: /旅行计划/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: /我的行程/ })).toBeNull();
   });
 
   it('默认排序：进行中 → 待确认 → 将出发 → 已结束 → 已取消', async () => {

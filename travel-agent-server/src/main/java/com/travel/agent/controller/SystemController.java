@@ -14,7 +14,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +37,11 @@ import java.util.Map;
  *   <li>{@code mcpEnabled} / {@code mcpConnected} / {@code mcpToolCount} / {@code mcpServers}
  *       / {@code mcpLastError} / {@code mcpHint}（MCP 接入状态，P0-A）/ {@code amapMcpToolCount}；</li>
  *   <li>{@code weatherProvider}（仅 open-meteo|simulated|unavailable）/ {@code weatherLastError}
- *       （最近一次真实失败原因，不含密钥）/ {@code weatherHint}（P0 数据源自报：产品路径无模拟天气）。</li>
+ *       （最近一次真实失败原因，不含密钥）/ {@code weatherHint}（P0 数据源自报：产品路径无模拟天气）；</li>
+ *   <li>时间戳（P0 运维可见性，只做加法）：{@code llmLastVerifiedAt/llmLastFailureAt}、
+ *       {@code amapLastVerifiedAt/amapLastFailureAt}、{@code weatherLastVerifiedAt/weatherLastFailureAt}
+ *       与 {@code mcpServers[].lastVerifiedAt/lastFailureAt}。ISO-8601 带偏移（如
+ *       {@code 2026-11-27T21:55:02+08:00}），从未发生为 {@code null}——不用 0 或当前时间伪装。</li>
  * </ul>
  * 只配了 Key 但一次都没成功调用过时，{@code routeProvider} 必须是 estimated——估算不能伪装成实时（ADR-006）。
  */
@@ -80,6 +86,9 @@ public class SystemController {
         status.put("llmConfigured", llm);
         // P5：配置态与最近调用态分离——Key 在但 100% 失败时 llmVerified=false，前端不再误以为「AI 在线」
         status.put("llmVerified", llmRuntimeStatus.verified());
+        // 时间戳只做加法：前端据此把「已配置但尚未验证」区分为 5 分钟前还是三天前（null=从未发生）
+        status.put("llmLastVerifiedAt", isoAt(llmRuntimeStatus.lastSuccessAt()));
+        status.put("llmLastFailureAt", isoAt(llmRuntimeStatus.lastFailureAt()));
         status.put("llmModel", llm ? llmProperties.getModel() : null);
         status.put("llmHint", llm
                 ? "已接入大模型：意图识别、方案生成与文案润色走模型"
@@ -110,6 +119,8 @@ public class SystemController {
         status.put("routeProvider", routeProvider);
         status.put("routeConfigured", routeConfigured);
         status.put("amapVerified", routeVerified);
+        status.put("amapLastVerifiedAt", isoAt(routeService.lastSuccessAt()));
+        status.put("amapLastFailureAt", isoAt(routeService.lastFailureAt()));
         status.put("routeLastError", routeLastError);
         status.put("routeHint", routeHint(routeProvider, routeConfigured, routeLastError));
 
@@ -119,6 +130,8 @@ public class SystemController {
         String weatherLastError = weatherService.lastError();
         status.put("weatherProvider", weatherProvider);
         status.put("weatherLastError", weatherLastError);
+        status.put("weatherLastVerifiedAt", isoAt(weatherService.lastSuccessAt()));
+        status.put("weatherLastFailureAt", isoAt(weatherService.lastFailureAt()));
         status.put("weatherHint", weatherHint(weatherProvider, weatherLastError));
 
         // P0-A：MCP 接入状态。mcpConnected 只在「桥接已启动且至少一个 server 连接成功」时为 true；
@@ -152,7 +165,11 @@ public class SystemController {
         return ApiResponse.ok(status);
     }
 
-    /** 每个 MCP server 的接入结果（name/connected/toolCount/lastError），前端可直接渲染诊断卡 */
+    /**
+     * 每个 MCP server 的接入结果与治理计数：
+     * {@code name/connected/toolCount/lastError} + {@code calls/failures/rejected/circuit}
+     * + 配额窗口 + 最近一次真实验证的时间。
+     */
     private static List<Map<String, Object>> mcpServers(McpToolBridge.McpStatusSnapshot mcp) {
         return mcp.servers().stream().map(server -> {
             Map<String, Object> row = new LinkedHashMap<>();
@@ -160,8 +177,27 @@ public class SystemController {
             row.put("connected", server.connected());
             row.put("toolCount", server.toolCount());
             row.put("lastError", server.lastError());
+            row.put("calls", server.calls());
+            row.put("failures", server.failures());
+            row.put("rejected", server.rejected());
+            row.put("circuit", server.circuit());
+            // 配额窗口：未配置 max-calls-per-minute 时为 null（区别于「本窗口 0 次调用」）
+            row.put("callsThisMinute", server.callsThisMinute());
+            row.put("maxCallsPerMinute", server.maxCallsPerMinute());
+            // 最近一次真实验证（接入握手或真实工具调用）：null = 从未发生
+            row.put("lastVerifiedAt", isoAt(server.lastVerifiedAt()));
+            row.put("lastFailureAt", isoAt(server.lastFailureAt()));
             return row;
         }).toList();
+    }
+
+    /**
+     * 时间戳序列化：ISO-8601 带时区偏移（本机 {@code Asia/Shanghai} 下形如
+     * {@code 2026-11-27T21:55:02+08:00}），截到秒——状态页只到秒就够了，
+     * 毫秒/纳秒会让前端展示和运维比对变噪。未发生过的（{@code null}）保持 null。
+     */
+    private static String isoAt(OffsetDateTime at) {
+        return at == null ? null : at.truncatedTo(ChronoUnit.SECONDS).toString();
     }
 
     /** MCP 提示文案：与 mcpEnabled / mcpConnected / mcpToolCount 口径一致，不夸大接入状态 */

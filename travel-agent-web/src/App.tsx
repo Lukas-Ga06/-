@@ -1,8 +1,19 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useEffect } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { App as AntApp, Button, Result, Spin } from 'antd';
 import { useAuthStore } from './store/authStore';
+import { useUIStore } from './store/uiStore';
+import { useAgentStore } from './store/agentStore';
+import { getPendingPlan } from './api/agent';
 import { meApi } from './api/auth';
 import {
   buildRateLimitNotice,
@@ -14,7 +25,11 @@ import {
 import PageTransition from './components/PageTransition';
 import { ToastContainer } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
-import OfflineBanner from './components/OfflineBanner';
+
+/** 全局 AI 抽屉按需加载：聊天面板/确认弹窗不进入首屏主包，只在第一次打开时下载 */
+const AssistantDrawer = lazy(() => import('./components/AssistantDrawer'));
+/** 离线提示条按需加载：在线场景不需要它的轮询与样式 */
+const OfflineBanner = lazy(() => import('./components/OfflineBanner'));
 
 /** /auth/me 被限流/服务端临时故障时的退避间隔；401 不重试 */
 const ME_RETRY_DELAYS_MS = [1000, 2000];
@@ -32,10 +47,9 @@ const Trip = lazy(() => import('./pages/Trip'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Expenses = lazy(() => import('./pages/Expenses'));
 const Memos = lazy(() => import('./pages/Memos'));
-const Assistant = lazy(() => import('./pages/Assistant'));
+const Footprint = lazy(() => import('./pages/Footprint'));
 const Travel = lazy(() => import('./pages/Travel'));
 const Knowledge = lazy(() => import('./pages/Knowledge'));
-const Reviews = lazy(() => import('./pages/Reviews'));
 const TripReview = lazy(() => import('./pages/TripReview'));
 const Workbench = lazy(() => import('./pages/Workbench'));
 
@@ -90,6 +104,51 @@ function RouteLoading() {
   );
 }
 
+/**
+ * 旧 /assistant 路由的兜底入口：不再渲染独立页面，而是打开全局抽屉并消费查询参数。
+ * 推荐路径仍是各页面的 AI 入口；这里保证旧书签、旧链接不 404。
+ */
+function AssistantEntry() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const openAssistant = useUIStore((s) => s.openAssistant);
+  const askAssistant = useUIStore((s) => s.askAssistant);
+  const restorePending = useAgentStore((s) => s.restorePending);
+  const started = useRef(false);
+
+  useEffect(() => {
+    // StrictMode 会重复执行一次 effect：只允许消费一次，避免同一条命令发两遍
+    if (started.current) return;
+    started.current = true;
+
+    const q = params.get('q');
+    const rawTripId = Number(params.get('tripId'));
+    const tripId = Number.isFinite(rawTripId) && rawTripId > 0 ? rawTripId : null;
+    const planId = params.get('planId');
+
+    if (tripId) openAssistant({ tripId });
+    if (q) {
+      askAssistant({
+        message: q,
+        tripId,
+        currentDay: useUIStore.getState().selectedDay,
+        selectedElement: useUIStore.getState().selectedElement,
+      });
+    } else if (!planId) {
+      openAssistant();
+    }
+    if (planId) {
+      // 刷新/分享带 planId 的旧链接：找回待确认方案，由全局确认弹窗继续确认
+      getPendingPlan(planId)
+        .then((result) => restorePending(result))
+        .catch(() => undefined);
+    }
+    navigate('/', { replace: true });
+  }, [params, navigate, openAssistant, askAssistant, restorePending]);
+
+  return <RouteLoading />;
+}
+
 /** 包裹路由切换的过渡动画 */
 function AnimatedRoutes() {
   const location = useLocation();
@@ -132,14 +191,8 @@ function AnimatedRoutes() {
                 </Protected>
               }
             />
-            <Route
-              path="/review"
-              element={
-                <Protected>
-                  <Reviews />
-                </Protected>
-              }
-            />
+            {/* 回顾列表页已删除：回顾能力保留在 /trip/:id/review，旧链接回旅行计划 */}
+            <Route path="/review" element={<Navigate to="/travel" replace />} />
             <Route
               path="/expenses"
               element={
@@ -160,13 +213,14 @@ function AnimatedRoutes() {
             <Route path="/office" element={<Navigate to="/" replace />} />
             <Route path="/learning" element={<Navigate to="/" replace />} />
             <Route path="/health" element={<Navigate to="/" replace />} />
-            {/* 日程已并入旅行规划（?tab=schedule），旧链接继续可用 */}
-            <Route path="/schedule" element={<Navigate to="/travel?tab=schedule" replace />} />
+            {/* 日程已并入行程详情，旧链接回旅行计划 */}
+            <Route path="/schedule" element={<Navigate to="/travel" replace />} />
+            {/* 全局 AI 助手：旧路由打开右侧抽屉后回首页，不再渲染独立页面 */}
             <Route
               path="/assistant"
               element={
                 <Protected>
-                  <Assistant />
+                  <AssistantEntry />
                 </Protected>
               }
             />
@@ -178,8 +232,14 @@ function AnimatedRoutes() {
                 </Protected>
               }
             />
-            {/* 足迹已并入旅行规划（?tab=footprint），旧链接继续可用 */}
-            <Route path="/footprint" element={<Navigate to="/travel?tab=footprint" replace />} />
+            <Route
+              path="/footprint"
+              element={
+                <Protected>
+                  <Footprint />
+                </Protected>
+              }
+            />
             <Route
               path="/knowledge"
               element={
@@ -299,8 +359,13 @@ export default function App() {
   return (
     <BrowserRouter>
       {/* 离线提示条放在路由外层：登录页/规划页（不套 AppShell）也能看到 */}
-      <OfflineBanner />
+      <Suspense fallback={null}>
+        <OfflineBanner />
+      </Suspense>
       <AnimatedRoutes />
+      <Suspense fallback={null}>
+        <AssistantDrawer />
+      </Suspense>
       <ToastContainer />
     </BrowserRouter>
   );

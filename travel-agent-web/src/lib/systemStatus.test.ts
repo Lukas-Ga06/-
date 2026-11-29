@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatLlmCapability, formatRouteCapability } from './systemStatus';
+import {
+  describeVerification,
+  formatLlmCapability,
+  formatRouteCapability,
+  formatStatusTimestamp,
+  runtimeTimelineRows,
+} from './systemStatus';
 
 /**
  * P2/P5 的用户可见面：配置态 ≠ 可用态。
@@ -115,6 +121,111 @@ describe('运行能力自检展示口径', () => {
       expect(view.state).toBe('configured-unknown');
       expect(view.label).not.toBe('已验证');
       expect(view.detail).toContain('无法确认最近调用是否成功');
+    });
+  });
+});
+
+/**
+ * 最近一次真实验证的时间：后端只做加法，前端不许把「从未发生 / 未上报」渲染成某个具体时间。
+ */
+describe('最近一次真实验证时间', () => {
+  describe('formatStatusTimestamp', () => {
+    it('带偏移的 ISO-8601 渲染成可读文本，保留服务端偏移（不做时区换算）', () => {
+      expect(formatStatusTimestamp('2026-11-27T21:55:02+08:00')).toBe(
+        '2026-11-27 21:55:02 (+08:00)',
+      );
+      // 毫秒/纳秒不进展示：状态页只到秒
+      expect(formatStatusTimestamp('2026-11-27T21:55:02.123456+08:00')).toBe(
+        '2026-11-27 21:55:02 (+08:00)',
+      );
+      expect(formatStatusTimestamp('2026-11-27T13:55:02Z')).toBe('2026-11-27 13:55:02 (UTC)');
+      expect(formatStatusTimestamp('2026-11-27T13:55:02-05:00')).toBe(
+        '2026-11-27 13:55:02 (-05:00)',
+      );
+    });
+
+    it('null / undefined 保持 null：从未发生不能变成一个时间', () => {
+      expect(formatStatusTimestamp(null)).toBeNull();
+      expect(formatStatusTimestamp(undefined)).toBeNull();
+      expect(formatStatusTimestamp('   ')).toBeNull();
+    });
+
+    it('不是预期格式的非空值原样显示（不隐藏后端给的事实，也不猜）', () => {
+      expect(formatStatusTimestamp('刚刚')).toBe('刚刚');
+    });
+  });
+
+  describe('describeVerification', () => {
+    it('两个都没发生：明确说尚无记录，不写「正常」', () => {
+      expect(describeVerification(null, null)).toBe('尚无真实验证记录');
+    });
+
+    it('成功与失败各自独立展示', () => {
+      expect(describeVerification('2026-11-27 21:55:02 (+08:00)', null)).toBe(
+        '最近成功 2026-11-27 21:55:02 (+08:00)',
+      );
+      expect(describeVerification(null, '2026-11-27 22:05:02 (+08:00)')).toBe(
+        '最近失败 2026-11-27 22:05:02 (+08:00)',
+      );
+      expect(
+        describeVerification('2026-11-27 21:55:02 (+08:00)', '2026-11-27 22:05:02 (+08:00)'),
+      ).toBe('最近成功 2026-11-27 21:55:02 (+08:00) · 最近失败 2026-11-27 22:05:02 (+08:00)');
+    });
+  });
+
+  describe('runtimeTimelineRows', () => {
+    it('LLM / 高德 / 天气 / 每个 MCP server 各一行，null 表示从未发生', () => {
+      const rows = runtimeTimelineRows({
+        llmLastVerifiedAt: '2026-11-27T21:55:02+08:00',
+        llmLastFailureAt: null,
+        amapLastVerifiedAt: null,
+        amapLastFailureAt: '2026-11-27T20:00:00+08:00',
+        weatherLastVerifiedAt: '2026-11-27T21:00:00+08:00',
+        weatherLastFailureAt: null,
+        mcpServers: [
+          { name: 'amap', lastVerifiedAt: '2026-11-27T21:10:00+08:00', lastFailureAt: null },
+          { name: 'flaky', lastVerifiedAt: null, lastFailureAt: '2026-11-27T21:20:00+08:00' },
+        ],
+      });
+
+      expect(rows.map((row) => row.key)).toEqual([
+        'llm',
+        'route',
+        'weather',
+        'mcp:amap',
+        'mcp:flaky',
+      ]);
+      expect(rows[0].detail).toBe('最近成功 2026-11-27 21:55:02 (+08:00)');
+      // 只有失败记录时不许编一个成功时间出来
+      expect(rows[1].verifiedAt).toBeNull();
+      expect(rows[1].detail).toBe('最近失败 2026-11-27 20:00:00 (+08:00)');
+      expect(rows[3].label).toBe('MCP · amap');
+      expect(rows[4].detail).toBe('最近失败 2026-11-27 21:20:00 (+08:00)');
+    });
+
+    it('字段为 null（后端明确说从未发生）也产出这一行，文案是「尚无真实验证记录」', () => {
+      const rows = runtimeTimelineRows({
+        llmLastVerifiedAt: null,
+        llmLastFailureAt: null,
+      });
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0].key).toBe('llm');
+      expect(rows[0].detail).toBe('尚无真实验证记录');
+    });
+
+    it('旧后端完全没有这些字段：返回空数组（不把「未上报」说成「从未验证」）', () => {
+      expect(runtimeTimelineRows({})).toEqual([]);
+      expect(runtimeTimelineRows(null)).toEqual([]);
+      expect(runtimeTimelineRows(undefined)).toEqual([]);
+    });
+
+    it('MCP server 没有名字时用稳定的占位名，不产出重复 key', () => {
+      const rows = runtimeTimelineRows({
+        mcpServers: [{ lastVerifiedAt: '2026-11-27T21:10:00+08:00' }],
+      });
+
+      expect(rows.map((row) => row.key)).toEqual(['mcp:unnamed']);
     });
   });
 });

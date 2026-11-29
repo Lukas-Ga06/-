@@ -1,5 +1,6 @@
 package com.travel.agent.agent;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.llm.LlmClient;
 import com.travel.agent.llm.LlmMessage;
@@ -8,6 +9,16 @@ import com.travel.agent.tool.RiskLevel;
 import com.travel.agent.tool.SafetyInterceptor;
 import com.travel.agent.tool.ToolInvoker;
 import com.travel.agent.tool.ToolRegistry;
+import com.travel.agent.tool.impl.CalculateBudgetTool;
+import com.travel.agent.tool.impl.CalculateRouteTool;
+import com.travel.agent.tool.impl.GetItineraryTool;
+import com.travel.agent.tool.impl.OcrInvoiceTool;
+import com.travel.agent.tool.impl.OnlineCitySearchTool;
+import com.travel.agent.tool.impl.QueryTravelKnowledgeTool;
+import com.travel.agent.tool.impl.QueryWeatherTool;
+import com.travel.agent.tool.impl.SearchAttractionTool;
+import com.travel.agent.tool.impl.SearchHotelTool;
+import com.travel.agent.tool.impl.SearchRestaurantTool;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -123,10 +134,36 @@ class AgentToolLoopTest {
         }
 
         @Override
+        public Map<String, Object> exampleArgs() {
+            return Map.of("city", "杭州");
+        }
+
+        @Override
         public Object execute(Map<String, Object> args) {
             return Map.of("city", String.valueOf(args.get("city")),
                     "nearLat", String.valueOf(args.get("nearLat")));
         }
+    }
+
+    /** 真实内置工具（服务依赖传 null：渲染提示词只用到名字/描述/参数/示例，不执行工具） */
+    private static List<AgentTool> builtinTools() {
+        return List.of(
+                new SearchAttractionTool(null),
+                new SearchHotelTool(null),
+                new SearchRestaurantTool(null),
+                new QueryWeatherTool(null),
+                new CalculateRouteTool(null),
+                new QueryTravelKnowledgeTool(null),
+                new CalculateBudgetTool(null, null),
+                new GetItineraryTool(null),
+                new OnlineCitySearchTool(null),
+                new OcrInvoiceTool(null, null));
+    }
+
+    private static String promptOf(ScriptedLlm llm) {
+        return llm.requests.get(0).stream()
+                .map(LlmMessage::content)
+                .collect(java.util.stream.Collectors.joining("\n"));
     }
 
     private AgentToolLoop loop(LlmClient llm, ToolRegistry registry) {
@@ -302,9 +339,66 @@ class AgentToolLoopTest {
                 .map(LlmMessage::content)
                 .collect(java.util.stream.Collectors.joining("\n"));
         assertThat(prompt).contains("- schema_tool（参数: city*（城市）, nearLat（数字）；*为必填）");
+        // 参数摘要格式保持不变（同一行），示例单独一行追加在签名之后
+        assertThat(prompt).contains("示例: {\"city\":\"杭州\"}");
         // 必须明确告诉模型「参数名来自清单、不要自造」，这是 10021 排障暴露的模型猜参根因
         assertThat(prompt).contains("不要自造 location/indoor");
         assertThat(prompt).contains("同一工具已成功调用 2 次");
+    }
+
+    @Test
+    @DisplayName("P0-B：每个内置工具都渲染「示例: {...}」且 JSON 可解析；零参数工具不渲染示例行")
+    void decisionPromptRendersParseableExampleArgsForEveryBuiltinTool() throws Exception {
+        ScriptedLlm llm = new ScriptedLlm("{\"action\":\"FINAL\",\"summary\":\"够了\"}");
+        List<AgentTool> tools = builtinTools();
+        Set<String> names = tools.stream().map(AgentTool::getName)
+                .collect(java.util.stream.Collectors.toSet());
+        loop(llm, new ToolRegistry(tools)).run(context(), "示例渲染验证", names, 3);
+
+        String prompt = promptOf(llm);
+        List<String> lines = prompt.lines().toList();
+        ObjectMapper mapper = new ObjectMapper();
+        for (AgentTool tool : tools) {
+            int at = -1;
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).startsWith("- " + tool.getName())) {
+                    at = i;
+                    break;
+                }
+            }
+            assertThat(at).as("工具 %s 必须出现在提示词工具清单里", tool.getName())
+                    .isGreaterThanOrEqualTo(0);
+            // 零参数工具（ocr_invoice）没有任何示例可渲染：不能出现示例行。
+            // 不在研究白名单里，但这里仍按统一渲染口径验证，避免以后有人加参数时漏示例。
+            if (tool.getParameters().isEmpty()) {
+                assertThat(at + 1 < lines.size() && lines.get(at + 1).trim().startsWith("示例: "))
+                        .as("零参数工具不渲染示例行")
+                        .isFalse();
+                continue;
+            }
+            assertThat(at + 1).as("工具 %s 的签名后应紧跟示例行", tool.getName())
+                    .isLessThan(lines.size());
+            String exampleLine = lines.get(at + 1).trim();
+            assertThat(exampleLine).as("工具 %s 必须有示例行", tool.getName())
+                    .startsWith(AgentTool.ExampleArgs.PREFIX);
+            String json = exampleLine.substring(AgentTool.ExampleArgs.PREFIX.length());
+            JsonNode parsed = mapper.readTree(json);
+            assertThat(parsed.isObject()).as("示例必须是 JSON 对象").isTrue();
+            assertThat(parsed.size()).as("示例至少给一个关键参数").isPositive();
+            assertThat(json.length()).as("单条示例不超过渲染上限")
+                    .isLessThanOrEqualTo(AgentTool.ExampleArgs.MAX_LENGTH);
+        }
+        // 自解释样例：search_attraction 的示例必须用真实城市名，模型照抄即可
+        assertThat(prompt).contains("示例: {\"city\":\"杭州\",\"venue\":\"indoor\"}");
+    }
+
+    @Test
+    @DisplayName("P0-B：exampleArgs() 为空的工具不渲染示例行（不制造空示例噪声）")
+    void decisionPromptOmitsExampleLineWhenToolHasNoExample() {
+        ScriptedLlm llm = new ScriptedLlm("{\"action\":\"FINAL\",\"summary\":\"够了\"}");
+        loop(llm, with(new EchoTool(false))).run(context(), "无示例验证", ALLOWED, 3);
+
+        assertThat(promptOf(llm)).doesNotContain("示例: ");
     }
 
     @Test

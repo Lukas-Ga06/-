@@ -356,6 +356,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_6"];
+        put?: never;
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diaries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_4"];
+        post?: never;
+        delete: operations["delete_4"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diaries/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPhotos_1"];
+        put?: never;
+        post: operations["uploadPhoto_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diary-photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deletePhoto_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diary-photos/{id}/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rawPhoto_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addGeneral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/expenses/overview": {
         parameters: {
             query?: never;
@@ -380,9 +492,105 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put: operations["update_3"];
+        post?: never;
+        delete: operations["delete_3"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprint-photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_5"];
+        delete: operations["deletePhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprint-photos/{id}/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rawPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_5"];
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/from-itinerary/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fromItinerary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_1"];
+        put: operations["update_2"];
+        post?: never;
+        delete: operations["delete_2"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPhotos"];
+        put?: never;
+        post: operations["uploadPhoto"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -542,7 +750,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_4"];
+        delete: operations["delete_7"];
         options?: never;
         head?: never;
         patch?: never;
@@ -574,7 +782,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_3"];
+        delete: operations["delete_6"];
         options?: never;
         head?: never;
         patch?: never;
@@ -591,6 +799,38 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updatePlace"];
+        post?: never;
+        delete: operations["deletePlace"];
         options?: never;
         head?: never;
         patch?: never;
@@ -670,7 +910,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_2"];
+        delete: operations["delete_5"];
         options?: never;
         head?: never;
         patch?: never;
@@ -764,9 +1004,73 @@ export interface paths {
             cookie?: never;
         };
         get: operations["budget"];
-        put?: never;
+        put: operations["updateTotal"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trips/{id}/budget/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["categories"];
+        put: operations["replaceCategories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trips/{id}/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCities"];
+        put?: never;
+        post: operations["createCity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trips/{id}/cities/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reorderCities"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trips/{id}/cities/{cityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateCity"];
+        post?: never;
+        delete: operations["deleteCity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -814,6 +1118,22 @@ export interface paths {
         get: operations["itinerary"];
         put?: never;
         post: operations["addItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trips/{id}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPlaces"];
+        put?: never;
+        post: operations["createPlace"];
         delete?: never;
         options?: never;
         head?: never;
@@ -958,6 +1278,8 @@ export interface components {
             startTime?: string;
             tags?: string[];
             title: string;
+            /** Format: int64 */
+            tripPlaceId?: number;
         };
         AddMemoRequest: {
             content: string;
@@ -1042,6 +1364,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseDiaryPhotoResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["DiaryPhotoResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseExecutionSummary: {
             /** Format: int32 */
             code?: number;
@@ -1063,10 +1392,38 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseFootprintPhotoResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintPhotoResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseFootprintResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseItineraryItemDTO: {
             /** Format: int32 */
             code?: number;
             data?: components["schemas"]["ItineraryItemDTO"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseListCategoryBudgetSetting: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["CategoryBudgetSetting"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseListCitySuggestion: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["CitySuggestion"][];
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
@@ -1077,10 +1434,31 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListDiaryPhotoResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["DiaryPhotoResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListExpenseDTO: {
             /** Format: int32 */
             code?: number;
             data?: components["schemas"]["ExpenseDTO"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseListFootprintPhotoResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintPhotoResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseListFootprintResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintResponse"][];
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
@@ -1114,6 +1492,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListPlaceSuggestion: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["PlaceSuggestion"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListRouteLegDTO: {
             /** Format: int32 */
             code?: number;
@@ -1135,6 +1520,20 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListTravelDiaryResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TravelDiaryResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseListTripCityResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TripCityResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListTripEventResponse: {
             /** Format: int32 */
             code?: number;
@@ -1146,6 +1545,13 @@ export interface components {
             /** Format: int32 */
             code?: number;
             data?: components["schemas"]["TripMapPoint"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseListTripPlaceResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TripPlaceResponse"][];
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
@@ -1239,6 +1645,27 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseTravelDiaryResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TravelDiaryResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseTripCityResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TripCityResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseTripPlaceResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TripPlaceResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseTripResponse: {
             /** Format: int32 */
             code?: number;
@@ -1297,10 +1724,21 @@ export interface components {
             previousTotal?: number;
             total?: number;
         };
+        BudgetTotalRequest: {
+            budget?: number;
+        };
         CategoryBudget: {
             actual?: number;
+            budget?: number;
             category?: string;
             planned?: number;
+        };
+        CategoryBudgetSetting: {
+            amount: number;
+            category: string;
+        };
+        CategoryBudgetSettingsRequest: {
+            categories: components["schemas"]["CategoryBudgetSetting"][];
         };
         ChatRequest: {
             conversationId?: string;
@@ -1327,6 +1765,17 @@ export interface components {
             title?: string;
             /** Format: int32 */
             version?: number;
+        };
+        CityOrderRequest: {
+            cityIds: number[];
+        };
+        CitySuggestion: {
+            /** Format: double */
+            lat?: number;
+            /** Format: double */
+            lng?: number;
+            name?: string;
+            source?: string;
         };
         ClearConversationRequest: {
             conversationId: string;
@@ -1402,6 +1851,20 @@ export interface components {
         DeleteAccountRequest: {
             password?: string;
         };
+        DiaryPhotoResponse: {
+            contentType?: string;
+            createdAt?: string;
+            /** Format: int64 */
+            diaryId?: number;
+            /** Format: int64 */
+            id?: number;
+            originalName?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            url?: string;
+        };
         DiffChange: {
             cost?: number;
             /** Format: int32 */
@@ -1468,6 +1931,52 @@ export interface components {
             recent?: components["schemas"]["ExpenseDTO"][];
             totalSpent?: number;
         };
+        FootprintPhotoResponse: {
+            contentType?: string;
+            createdAt?: string;
+            /** Format: int64 */
+            footprintId?: number;
+            /** Format: int64 */
+            id?: number;
+            originalName?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            url?: string;
+        };
+        FootprintRequest: {
+            cityName?: string;
+            /** Format: double */
+            latitude?: number;
+            /** Format: double */
+            longitude?: number;
+            note?: string;
+            placeName?: string;
+            /** Format: int64 */
+            tripId?: number;
+            visitedAt?: string;
+        };
+        FootprintResponse: {
+            cityName?: string;
+            createdAt?: string;
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            itineraryItemId?: number;
+            /** Format: double */
+            latitude?: number;
+            /** Format: double */
+            longitude?: number;
+            note?: string;
+            /** Format: int64 */
+            photoCount?: number;
+            placeName?: string;
+            source?: string;
+            /** Format: int64 */
+            tripId?: number;
+            visitedAt?: string;
+        };
         HistoryView: {
             at?: string;
             /** Format: int64 */
@@ -1497,6 +2006,8 @@ export interface components {
             title?: string;
             /** Format: int64 */
             tripId?: number;
+            /** Format: int64 */
+            tripPlaceId?: number;
             visitedAt?: string;
         };
         KnowledgeAddRequest: {
@@ -1556,11 +2067,14 @@ export interface components {
             createdAt?: string;
             /** Format: int64 */
             id?: number;
+            kind?: string;
             originalName?: string;
             /** Format: int64 */
             sizeBytes?: number;
             /** Format: int64 */
             tripId?: number;
+            /** Format: int64 */
+            tripPlaceId?: number;
             url?: string;
         };
         Place: {
@@ -1577,6 +2091,16 @@ export interface components {
             status?: string;
             title?: string;
             visitedAt?: string;
+        };
+        PlaceSuggestion: {
+            address?: string;
+            /** Format: double */
+            latitude?: number;
+            /** Format: double */
+            longitude?: number;
+            name?: string;
+            poiId?: string;
+            source?: string;
         };
         PlanDiff: {
             budgetAfter?: number;
@@ -1699,6 +2223,7 @@ export interface components {
         };
         RunDetail: {
             run?: components["schemas"]["RunSummary"];
+            spend?: components["schemas"]["SpendView"];
             tasks?: components["schemas"]["TaskView"][];
             toolCalls?: components["schemas"]["ToolCallView"][];
         };
@@ -1752,6 +2277,22 @@ export interface components {
             title?: string;
             type?: string;
         };
+        SpendView: {
+            /** Format: int64 */
+            completionTokens?: number;
+            costUsd?: number;
+            exhausted?: string;
+            /** Format: int32 */
+            llmCalls?: number;
+            /** Format: int64 */
+            promptTokens?: number;
+            /** Format: int32 */
+            retries?: number;
+            /** Format: int32 */
+            toolCalls?: number;
+            /** Format: int64 */
+            totalTokens?: number;
+        };
         SseEmitter: {
             /** Format: int64 */
             timeout?: number;
@@ -1794,6 +2335,53 @@ export interface components {
             taskId?: string;
             toolName?: string;
         };
+        TravelDiaryRequest: {
+            content?: string;
+            diaryDate?: string;
+            /** Format: int64 */
+            footprintId?: number;
+            /** Format: int64 */
+            tripId?: number;
+        };
+        TravelDiaryResponse: {
+            content?: string;
+            createdAt?: string;
+            diaryDate?: string;
+            /** Format: int64 */
+            footprintId?: number;
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            photoCount?: number;
+            /** Format: int64 */
+            tripId?: number;
+        };
+        TripCityRequest: {
+            cityCode?: string;
+            cityName: string;
+            /** Format: int32 */
+            endDay?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            /** Format: int32 */
+            startDay?: number;
+        };
+        TripCityResponse: {
+            cityCode?: string;
+            cityName?: string;
+            createdAt?: string;
+            /** Format: int32 */
+            endDay?: number;
+            /** Format: int64 */
+            id?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            source?: string;
+            /** Format: int32 */
+            startDay?: number;
+            /** Format: int64 */
+            tripId?: number;
+        };
         TripEventResponse: {
             /** Format: int64 */
             id?: number;
@@ -1824,6 +2412,51 @@ export interface components {
             visited?: boolean;
             /** Format: int32 */
             visitedPlaces?: number;
+        };
+        TripPlaceRequest: {
+            address?: string;
+            /** Format: double */
+            latitude?: number;
+            /** Format: double */
+            longitude?: number;
+            name: string;
+            note?: string;
+            poiId?: string;
+            source?: string;
+            /** Format: int64 */
+            tripCityId?: number;
+        };
+        TripPlaceResponse: {
+            address?: string;
+            createdAt?: string;
+            /** Format: int64 */
+            id?: number;
+            /** Format: double */
+            latitude?: number;
+            /** Format: double */
+            longitude?: number;
+            name?: string;
+            note?: string;
+            poiId?: string;
+            source?: string;
+            sourceFetchedAt?: string;
+            /** Format: int64 */
+            tripCityId?: number;
+            /** Format: int64 */
+            tripId?: number;
+        };
+        TripPlaceUpdateRequest: {
+            address?: string;
+            /** Format: double */
+            latitude?: number;
+            /** Format: double */
+            longitude?: number;
+            name?: string;
+            note?: string;
+            poiId?: string;
+            source?: string;
+            /** Format: int64 */
+            tripCityId?: number;
         };
         TripRequest: {
             budget?: number;
@@ -1904,7 +2537,14 @@ export interface components {
         };
         UndoRequest: {
             /** Format: int64 */
-            tripId: number;
+            tripId?: number;
+        };
+        UpdateExpenseRequest: {
+            amount?: number;
+            category?: string;
+            note?: string;
+            paymentMethod?: string;
+            spentAt?: string;
         };
         UpdateItemRequest: {
             cost?: number;
@@ -1920,6 +2560,8 @@ export interface components {
             startTime?: string;
             tags?: string[];
             title?: string;
+            /** Format: int64 */
+            tripPlaceId?: number;
         };
         UpdateStatusRequest: {
             status: string;
@@ -2569,6 +3211,245 @@ export interface operations {
             };
         };
     };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListCitySuggestion"];
+                };
+            };
+        };
+    };
+    list_6: {
+        parameters: {
+            query?: {
+                tripId?: number;
+                footprintId?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTravelDiaryResponse"];
+                };
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TravelDiaryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTravelDiaryResponse"];
+                };
+            };
+        };
+    };
+    update_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TravelDiaryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTravelDiaryResponse"];
+                };
+            };
+        };
+    };
+    delete_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    listPhotos_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListDiaryPhotoResponse"];
+                };
+            };
+        };
+    };
+    uploadPhoto_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDiaryPhotoResponse"];
+                };
+            };
+        };
+    };
+    deletePhoto_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    rawPhoto_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    addGeneral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExpenseDTO"];
+                };
+            };
+        };
+    };
     overview: {
         parameters: {
             query?: never;
@@ -2589,7 +3470,33 @@ export interface operations {
             };
         };
     };
-    delete_5: {
+    update_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExpenseDTO"];
+                };
+            };
+        };
+    };
+    delete_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -2607,6 +3514,242 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deletePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    rawPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    list_5: {
+        parameters: {
+            query?: {
+                tripId?: number;
+                city?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListFootprintResponse"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    fromItinerary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    update_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    delete_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    listPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListFootprintPhotoResponse"];
+                };
+            };
+        };
+    };
+    uploadPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintPhotoResponse"];
                 };
             };
         };
@@ -2868,7 +4011,7 @@ export interface operations {
             };
         };
     };
-    delete_4: {
+    delete_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -2912,7 +4055,7 @@ export interface operations {
             };
         };
     };
-    delete_3: {
+    delete_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -2952,6 +4095,78 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    searchPlaces: {
+        parameters: {
+            query?: {
+                q?: string;
+                city?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPlaceSuggestion"];
+                };
+            };
+        };
+    };
+    updatePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripPlaceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTripPlaceResponse"];
+                };
+            };
+        };
+    };
+    deletePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };
@@ -3070,7 +4285,7 @@ export interface operations {
             };
         };
     };
-    delete_2: {
+    delete_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -3293,6 +4508,204 @@ export interface operations {
             };
         };
     };
+    updateTotal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetTotalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseBudgetExecution"];
+                };
+            };
+        };
+    };
+    categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListCategoryBudgetSetting"];
+                };
+            };
+        };
+    };
+    replaceCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryBudgetSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListCategoryBudgetSetting"];
+                };
+            };
+        };
+    };
+    listCities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTripCityResponse"];
+                };
+            };
+        };
+    };
+    createCity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripCityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTripCityResponse"];
+                };
+            };
+        };
+    };
+    reorderCities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CityOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTripCityResponse"];
+                };
+            };
+        };
+    };
+    updateCity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                cityId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripCityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTripCityResponse"];
+                };
+            };
+        };
+    };
+    deleteCity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                cityId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: {
@@ -3383,6 +4796,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseItineraryItemDTO"];
+                };
+            };
+        };
+    };
+    listPlaces: {
+        parameters: {
+            query?: {
+                cityId?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTripPlaceResponse"];
+                };
+            };
+        };
+    };
+    createPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TripPlaceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTripPlaceResponse"];
                 };
             };
         };
@@ -3535,7 +4998,10 @@ export interface operations {
     };
     upload: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: string;
+                placeId?: number;
+            };
             header?: never;
             path: {
                 tripId: number;

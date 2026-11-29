@@ -1,73 +1,39 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { Badge, Button, Tooltip } from 'antd';
+import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { Badge, Button, Dropdown, Tooltip } from 'antd';
+import type { MenuProps } from 'antd';
 import {
-  BookOutlined,
-  BugOutlined,
   CheckSquareOutlined,
   CompassOutlined,
+  DownOutlined,
   EnvironmentOutlined,
   HomeOutlined,
   LogoutOutlined,
-  MessageOutlined,
   MoonOutlined,
   PlusOutlined,
-  ReadOutlined,
+  RobotOutlined,
   SettingOutlined,
   SunOutlined,
-  UserOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { signOut } from '../api/auth';
 import { useThemeStore } from '../store/themeStore';
+import { useUIStore } from '../store/uiStore';
 import { getMemoOpenCount } from '../api/memo';
-import ReminderBell from './ReminderBell';
+
+/** 提醒铃单独成 chunk：首屏只需要一个占位，不把提醒轮询/通知逻辑塞进主包 */
+const ReminderBell = lazy(() => import('./ReminderBell'));
 
 /**
- * 信息架构（方案 §6.1）：
- * 一级导航只放用户任务，且按「总览 / 行程 / 智能 / 旅行资料」分组；
- * 「新建行程」是固定主动作，不占用分组；诊断默认不出现在导航里（见 DEV_ONLY 项）。
+ * 信息架构（改造方案 §2）：一级导航只保留 4 个业务入口；
+ * 新建旅行是固定主动作，备忘/知识库/诊断/设置/退出收进头像菜单。
  */
-const GROUPS: {
-  section: string;
-  items: { key: NavModule; label: string; path: string; icon: React.ReactNode }[];
-}[] = [
-  {
-    section: '总览',
-    items: [{ key: 'home', label: '首页', path: '/', icon: <HomeOutlined /> }],
-  },
-  {
-    section: '行程',
-    items: [{ key: 'travel', label: '我的行程', path: '/travel', icon: <CompassOutlined /> }],
-  },
-  {
-    section: '智能',
-    items: [{ key: 'assistant', label: 'AI 助手', path: '/assistant', icon: <MessageOutlined /> }],
-  },
-  {
-    section: '旅行资料',
-    items: [
-      { key: 'knowledge', label: '攻略库', path: '/knowledge', icon: <ReadOutlined /> },
-      { key: 'memos', label: '备忘', path: '/memos', icon: <CheckSquareOutlined /> },
-      { key: 'expenses', label: '记账', path: '/expenses', icon: <WalletOutlined /> },
-      { key: 'review', label: '回顾', path: '/review', icon: <BookOutlined /> },
-      {
-        key: 'footprint',
-        label: '足迹与照片',
-        path: '/travel?tab=footprint',
-        icon: <EnvironmentOutlined />,
-      },
-    ],
-  },
-];
-
-/** 窄屏底部标签栏：只放最高频的四个入口（主题切换已移入「我的」） */
-const TABS: { key: NavModule; label: string; path: string; icon: React.ReactNode }[] = [
+const NAV_ITEMS: { key: NavModule; label: string; path: string; icon: React.ReactNode }[] = [
   { key: 'home', label: '首页', path: '/', icon: <HomeOutlined /> },
-  { key: 'travel', label: '行程', path: '/travel', icon: <CompassOutlined /> },
-  { key: 'assistant', label: '助手', path: '/assistant', icon: <MessageOutlined /> },
-  { key: 'profile', label: '我的', path: '/profile', icon: <UserOutlined /> },
+  { key: 'travel', label: '旅行计划', path: '/travel', icon: <CompassOutlined /> },
+  { key: 'expenses', label: '预算账单', path: '/expenses', icon: <WalletOutlined /> },
+  { key: 'footprint', label: '旅行足迹', path: '/footprint', icon: <EnvironmentOutlined /> },
 ];
 
 export type NavModule =
@@ -88,7 +54,7 @@ export type NavModule =
 /** 嵌套在已有外壳内时不再重复渲染侧栏（例如旅行页用 Tabs 复用日程/足迹页） */
 const InsideShell = createContext(false);
 
-/** 智能旅行助手应用外壳：左侧固定侧栏（窄屏收成底部标签栏）+ 右侧内容区 */
+/** 智能旅行助手应用外壳：左侧固定侧栏（窄屏收成图标栏）+ 右侧内容区 */
 export default function AppShell({
   active,
   children,
@@ -98,9 +64,11 @@ export default function AppShell({
 }) {
   const insideShell = useContext(InsideShell);
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const themeMode = useThemeStore((s) => s.mode);
   const toggleTheme = useThemeStore((s) => s.toggle);
+  const openAssistant = useUIStore((s) => s.openAssistant);
 
   // 备忘待办角标：AppShell 随页面切换重新挂载，每次导航拉一次最新计数（页内变化由备忘页顶栏实时展示）
   const [memoOpen, setMemoOpen] = useState(0);
@@ -122,8 +90,50 @@ export default function AppShell({
     return <>{children}</>;
   }
 
-  /** 运行诊断只对开发者暴露（方案 §6.2）：普通用户导航里看不到 DAG / 工具调用 / 异常类名 */
-  const devOnly = import.meta.env.DEV;
+  /** 头像菜单：不再占一级导航的次级入口 */
+  const accountItems: MenuProps['items'] = [
+    {
+      key: 'memos',
+      icon: <CheckSquareOutlined />,
+      label: (
+        <span className="sb-menu-label">
+          备忘
+          {memoOpen > 0 && <Badge count={memoOpen} size="small" overflowCount={99} />}
+        </span>
+      ),
+      onClick: () => navigate('/memos'),
+    },
+    {
+      key: 'profile',
+      icon: <SettingOutlined />,
+      label: '设置',
+      onClick: () => navigate('/profile'),
+    },
+    { type: 'divider' },
+    {
+      key: 'diagnostics',
+      icon: <SettingOutlined />,
+      label: '运行诊断',
+      onClick: () => navigate('/settings/diagnostics'),
+    },
+    {
+      key: 'signout',
+      icon: <LogoutOutlined />,
+      label: '退出登录',
+      danger: true,
+      onClick: () => {
+        signOut();
+        navigate('/login');
+      },
+    },
+  ];
+
+  /** 全局 AI 入口：行程详情携带 tripId，其余页面按路由注入上下文 */
+  const openAssistantHere = () => {
+    const match = /^\/trip\/(\d+)/.exec(location.pathname);
+    const tripId = match ? Number(match[1]) : null;
+    openAssistant(tripId ? { tripId } : undefined);
+  };
 
   return (
     <InsideShell.Provider value={true}>
@@ -142,7 +152,7 @@ export default function AppShell({
             <span className="sb-brand-text">AI 智能旅行助手</span>
           </button>
 
-          {/* 固定主动作：新建行程不再让用户在多个相似入口间选择 */}
+          {/* 固定主动作：新建旅行不再让用户在多个相似入口间选择 */}
           <Button
             type="primary"
             block
@@ -150,115 +160,69 @@ export default function AppShell({
             className="sb-new-trip"
             onClick={() => navigate('/planner')}
           >
-            新建行程
+            新建旅行
           </Button>
 
           <nav className="sb-modules" aria-label="主导航">
-            {GROUPS.map((g) => (
-              <div key={g.section}>
-                <div className="sb-section">{g.section}</div>
-                {g.items.map((m) => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    className={`sb-link ${active === m.key ? 'active' : ''}`}
-                    onClick={() => navigate(m.path)}
-                    title={m.label}
-                    aria-current={active === m.key ? 'page' : undefined}
-                  >
-                    {m.key === 'memos' && memoOpen > 0 ? (
-                      <Badge count={memoOpen} size="small" overflowCount={99} offset={[-3, 3]}>
-                        <span className="sb-icon" aria-hidden="true">
-                          {m.icon}
-                        </span>
-                      </Badge>
-                    ) : (
-                      <span className="sb-icon" aria-hidden="true">
-                        {m.icon}
-                      </span>
-                    )}
-                    <span className="sb-label">{m.label}</span>
-                  </button>
-                ))}
-              </div>
+            {NAV_ITEMS.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                className={`sb-link ${active === m.key ? 'active' : ''}`}
+                onClick={() => navigate(m.path)}
+                title={m.label}
+                aria-current={active === m.key ? 'page' : undefined}
+              >
+                <span className="sb-icon" aria-hidden="true">
+                  {m.icon}
+                </span>
+                <span className="sb-label">{m.label}</span>
+              </button>
             ))}
           </nav>
 
           <div className="sb-footer">
-            <ReminderBell />
-            <button
-              type="button"
-              className={`sb-link ${active === 'profile' ? 'active' : ''}`}
-              onClick={() => navigate('/profile')}
-              title="设置"
-              aria-current={active === 'profile' ? 'page' : undefined}
-            >
-              <span className="sb-icon" aria-hidden="true">
-                <SettingOutlined />
-              </span>
-              <span className="sb-label">设置</span>
-            </button>
-            {devOnly && (
+            <Suspense fallback={<span className="sb-icon" aria-hidden="true" />}>
+              <ReminderBell />
+            </Suspense>
+            <Tooltip title={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}>
+              <Button
+                type="text"
+                size="small"
+                title={themeMode === 'dark' ? '切换到浅色' : '切换到暗色'}
+                aria-label={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}
+                data-testid="theme-toggle-sidebar"
+                icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+                onClick={toggleTheme}
+              />
+            </Tooltip>
+            <Dropdown menu={{ items: accountItems }} trigger={['click']} placement="topRight">
               <button
                 type="button"
-                className={`sb-link ${active === 'diagnostics' ? 'active' : ''}`}
-                onClick={() => navigate('/settings/diagnostics')}
-                title="运行诊断"
-                aria-current={active === 'diagnostics' ? 'page' : undefined}
+                className={`sb-user ${active === 'profile' ? 'active' : ''}`}
+                aria-label="账户菜单"
+                aria-haspopup="menu"
               >
-                <span className="sb-icon" aria-hidden="true">
-                  <BugOutlined />
-                </span>
-                <span className="sb-label">运行诊断</span>
+                <span className="sb-avatar">{(user?.nickname || user?.username || '旅')[0]}</span>
+                <span className="sb-user-name">{user?.nickname ?? user?.username}</span>
+                <DownOutlined aria-hidden="true" className="sb-user-caret" />
               </button>
-            )}
-            <div className="sb-user">
-              <span className="sb-avatar">{(user?.nickname || user?.username || '旅')[0]}</span>
-              <span className="sb-user-name">{user?.nickname ?? user?.username}</span>
-              <Tooltip title="退出登录">
-                <Button
-                  type="text"
-                  size="small"
-                  danger
-                  icon={<LogoutOutlined />}
-                  aria-label="退出登录"
-                  onClick={() => {
-                    signOut();
-                    navigate('/login');
-                  }}
-                />
-              </Tooltip>
-              <Tooltip title={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}>
-                <Button
-                  type="text"
-                  size="small"
-                  title={themeMode === 'dark' ? '切换到浅色' : '切换到暗色'}
-                  aria-label={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}
-                  data-testid="theme-toggle-sidebar"
-                  icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
-                  onClick={toggleTheme}
-                />
-              </Tooltip>
-            </div>
+            </Dropdown>
           </div>
         </aside>
         <main className="app-content">{children}</main>
-        <nav className="app-tabbar" aria-label="主导航">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`tb-item ${active === t.key ? 'on' : ''}`}
-              aria-current={active === t.key ? 'page' : undefined}
-              onClick={() => navigate(t.path)}
-            >
-              <span className="tb-icon" aria-hidden="true">
-                {t.icon}
-              </span>
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </nav>
+        {/* 全局 AI 入口：不占一级导航，所有业务页都可一键唤出右侧抽屉 */}
+        <Tooltip title="AI 旅行助手" placement="left">
+          <button
+            type="button"
+            className="assistant-fab"
+            onClick={openAssistantHere}
+            aria-label="打开 AI 助手"
+            data-testid="assistant-fab"
+          >
+            <RobotOutlined aria-hidden="true" />
+          </button>
+        </Tooltip>
       </div>
     </InsideShell.Provider>
   );

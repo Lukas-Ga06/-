@@ -208,3 +208,73 @@ describe('Profile · 注销账号（P0-D）', () => {
     expect(api.signOut).not.toHaveBeenCalled();
   });
 });
+
+describe('Profile · 运行能力卡（最近一次真实验证时间）', () => {
+  it('显示 LLM / 高德 / 天气 / 每个 MCP server 的最近成功与失败时间', async () => {
+    api.systemStatus.mockResolvedValue({
+      llmConfigured: true,
+      llmVerified: false,
+      llmModel: 'deepseek-chat',
+      llmHint: '已配置',
+      amapConfigured: true,
+      geoHint: '高德已配置',
+      timezone: 'Asia/Shanghai',
+      llmLastVerifiedAt: '2026-11-27T21:55:02+08:00',
+      llmLastFailureAt: '2026-11-27T22:05:02+08:00',
+      amapLastVerifiedAt: null,
+      amapLastFailureAt: '2026-11-27T20:00:00+08:00',
+      weatherLastVerifiedAt: '2026-11-27T21:00:00+08:00',
+      weatherLastFailureAt: null,
+      mcpServers: [{ name: 'amap', lastVerifiedAt: '2026-11-27T21:10:00+08:00' }],
+    });
+    renderPage();
+
+    const block = await screen.findByTestId('runtime-verification-times');
+    expect(block.textContent).toContain('最近一次真实验证');
+    expect(screen.getByTestId('verification-llm').textContent).toBe(
+      '大模型：最近成功 2026-11-27 21:55:02 (+08:00) · 最近失败 2026-11-27 22:05:02 (+08:00)',
+    );
+    // 只有失败记录时不许编一个成功时间出来
+    expect(screen.getByTestId('verification-route').textContent).toBe(
+      '高德路线：最近失败 2026-11-27 20:00:00 (+08:00)',
+    );
+    expect(screen.getByTestId('verification-weather').textContent).toBe(
+      '天气：最近成功 2026-11-27 21:00:00 (+08:00)',
+    );
+    expect(screen.getByTestId('verification-mcp:amap').textContent).toBe(
+      'MCP · amap：最近成功 2026-11-27 21:10:00 (+08:00)',
+    );
+  });
+
+  it('后端明确说从未发生（null）：显示「尚无真实验证记录」，页面上不出现任何时间', async () => {
+    api.systemStatus.mockResolvedValue({
+      llmConfigured: true,
+      llmHint: '已配置',
+      amapConfigured: false,
+      geoHint: '未配置',
+      timezone: 'Asia/Shanghai',
+      llmLastVerifiedAt: null,
+      llmLastFailureAt: null,
+      amapLastVerifiedAt: null,
+      amapLastFailureAt: null,
+      weatherLastVerifiedAt: null,
+      weatherLastFailureAt: null,
+    });
+    renderPage();
+
+    const block = await screen.findByTestId('runtime-verification-times');
+    expect(block.textContent).toContain('大模型：尚无真实验证记录');
+    expect(block.textContent).toContain('高德路线：尚无真实验证记录');
+    // 没发生过的验证不能被渲染成某个具体时间
+    expect(block.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it('旧后端不上报时间戳：整块不渲染，不把「未上报」显示成「从未验证」', async () => {
+    renderPage();
+
+    // 默认桩只有旧字段；等运行能力卡渲染完成后确认没有时间块
+    await screen.findByText('运行能力');
+    await waitFor(() => expect(api.systemStatus).toHaveBeenCalled());
+    expect(screen.queryByTestId('runtime-verification-times')).toBeNull();
+  });
+});

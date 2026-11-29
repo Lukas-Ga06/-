@@ -1,5 +1,7 @@
 # 开发与配置指南
 
+> 状态：当前事实 | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
+
 ## 环境变量
 
 仓库内不保存任何密钥，以下变量一律通过环境变量注入，未配置时的降级行为一并说明。
@@ -13,8 +15,9 @@
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
 
-本地开发建议把密钥写进 `travel-agent-server/.env.local`（已 gitignore），用 `.\run-dev.ps1` 启动：
-脚本会注入其中的环境变量，并在缺少 `JWT_SECRET` 时自动生成一个写回该文件，避免每次重启都被登出。
+本地开发建议把密钥写进 `travel-agent-server/.env.local`（已 gitignore）。两种启动方式都会读到它：
+`.\run-dev.ps1` 会注入其中的环境变量，并在缺少 `JWT_SECRET` 时自动生成一个写回该文件，避免每次重启都被登出；
+从 IDE 直接启动 / `java -jar` / `mvn spring-boot:run` 则由 `spring.config.import` 自动加载（见文末「本地密钥的加载顺序」）。
 
 生成 JWT 密钥：
 
@@ -57,10 +60,10 @@ cd travel-agent-web && npm test             # 前端单元测试
 cd travel-agent-web && npm run typecheck    # 仅类型检查
 ```
 
-当前规模（源码静态计数，实际以 CI 输出为准）：后端 465 个 `@Test`（110 个测试文件；认证/越权、Agent 计划与撤销、
+当前规模（源码静态计数，实际以 CI 输出为准）：后端 873 个 `@Test`（184 个测试文件；认证/越权、Agent 计划与撤销、
 工具层契约、RAG 过滤与引用、日期映射、意图路由、冲突检查、记账对账、时区、微信渠道、POST 流式端点、迁移基线、并发确认、
-P1 旅行闭环），前端 216 个用例（agent store、SSE 客户端、axios 401 分流、足迹数据、规划表单、浏览器通知、高德地图 Provider、
-地图标记、票据、知识库/回顾契约），e2e 5 个（Playwright：登录建行程路书、PWA 资源、结构化表单攻略/从零闭环）。
+P1 旅行闭环），前端 727 个用例（agent store、SSE 客户端、axios 401 分流、足迹/日记、规划表单、浏览器通知、高德地图 Provider、
+地图标记、票据、知识库/回顾契约），e2e 20 个（Playwright：登录建行程路书、PWA 资源、结构化表单攻略/从零闭环、时间线↔地图联动、离线与状态语义）。
 
 > 在 Linux/macOS 或 CI 上 `mvn test` 可全绿；**Windows 本地若出现 `Could not self-attach to current VM`**，
 > 是 Mockito/ByteBuddy 自附加被本机策略拦截（与代码无关），在 CI 或容器里跑测试即可。
@@ -117,7 +120,7 @@ HIGH 风险只表示"方案需要显式确认"（超预算），不是"抛异常
 传输层二选一：streamable HTTP（`url`）或本机子进程 stdio（`command`，Windows 下 npx 需
 `cmd /c` 前缀）。注册名固定 `mcp_{server}_{tool}` 且默认只读；工具描述会拼上从 inputSchema
 提取的参数提示供 LLM 生成参数。`IntentAgent` 只在 LLM 路径产出 `INVOKE_TOOL`，且必须命中
-已注册的 mcp_* 工具（否则拦回规则引擎）；规则路径永远不产出该意图，保证离线行为可预期。
+已注册的可调用工具（`mcp_*` 或内置白名单 `ocr_invoice`，否则拦回规则引擎）；规则路径永远不产出该意图，保证离线行为可预期。
 单个 server 接入失败只告警，**不允许**让 MCP 故障阻断应用启动。
 
 **多渠道入口**：外部渠道一律复用 `AgentEngine.handle(ctx)`，不要绕开引擎另写业务逻辑。
@@ -147,7 +150,8 @@ classpath:fonts/cjk.* → Windows → Linux/macOS，找不到一律抛业务错�
 否则"注意事项"这类通用知识在有行程时会被全部过滤掉，目录外城市更是直接空结果。
 
 **记账对账**：`ExpenseService.overview` 必须满足「各分项之和 == totalSpent」，
-行程已删除的遗留账单归入 `tripId=0 / 已删除的行程` 分组（前端该分组不可点击跳转）。
+行程已删除的遗留账单归入 `tripId=0 / 已删除的行程` 分组（前端该分组不可点击跳转）；
+V30 起未关联行程的通用账目单独归入 `tripId=-1 / 未关联行程`，与 `0` 不合并。
 
 **预算口径**：计划成本 = 行程项 `cost` 合计、实际 = 记账合计、预算 = `trip.budget`；
 对外统一由 `BudgetService.execution(...)` 产出（`GET /api/trips/{id}/budget`），
@@ -292,7 +296,9 @@ claim（PENDING→CONFIRMING）语义与 TTL 30 分钟都不许动。
 （表现为整块地图空白，DOM 里能看到 canvas 但尺寸为 0）。首页 `.hg-map` 因此写成 `flex: none; height: 380px`，
 **改布局时不要退回 flex 高度**。
 
-**响应式**：≥1080px 侧栏 232px；720–1080px 收成 76px 图标栏（隐藏 `.sb-label`）；<720px 换成底部标签栏 `.app-tabbar`。
+**响应式**：≥1080px 侧栏 232px；≤1080px 收成 76px 图标栏（隐藏 `.sb-label`）。
+**没有移动端布局分支**：底部标签栏、行程页分段视图、规划页固定底栏已移除；手机浏览器只落在这套桌面布局上，
+承诺的只是「不横向溢出」，不承诺移动交互可用。
 文件里 `@media (max-width: 900px)` 那段"侧栏变横向顶栏"的历史规则与新方案冲突，
 已在文件末尾的新媒体查询里逐条覆盖（`position` / `flex-direction` / `align-items` / `.sb-*` 都要显式重置）。
 **新增窄屏规则请写在文件末尾**，否则会被旧规则抢先生效。
@@ -312,9 +318,10 @@ antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
 - LLM 指标：`llm.calls{result=ok|failed|skipped}` 与 `llm.latency`。
   **skipped 的语义是"整条链路走了规则引擎"**（没配 Key 或显式关闭），failed 才是调用失败降级。
 
-**本地密钥的加载顺序**：`spring.config.import: optional:file:./.env.local[.properties]`，
-因此 `java -jar` / `mvn spring-boot:run` 都会自动读 `travel-agent-server/.env.local`，
-不必依赖 `run-dev.ps1`。优先级：环境变量 > `.env.local` > application.yml 默认值。
+**本地密钥的加载顺序**：`spring.config.import` 同时列出三种相对路径——
+`./.env.local`、`./travel-agent-server/.env.local`、`../.env.local`（均为 optional）。
+因此 **IDE 以仓库根为工作目录**（IntelliJ 直接 Run 的常见情形）与**命令行从模块目录启动**都会自动读到
+`travel-agent-server/.env.local`，不必依赖 `run-dev.ps1`。优先级：环境变量 > `.env.local` > application.yml 默认值。
 **没配 `LLM_API_KEY` 时不只是"回答差一点"**：目录外城市（如海口）需要模型联网生成城市数据，
 没模型时只能退回内置城市，提示文案会明确说明原因（见 `PlannerAgent.unsupportedCityMessage`）。
 
@@ -337,7 +344,7 @@ antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
 
 ## 待办清单（按优先级）
 
-1. **P0 真实数据源联调**：高德 MCP 通道已接通（见 [guide/mcp-amap.md](guide/mcp-amap.md)），
+1. **P0 真实数据源联调**：高德 MCP 通道已接通（接入细节见 git 历史中的 mcp-amap 文档），
    还差后端「Web 服务」Key（`AMAP_MAPS_API_KEY`）做真实 POI/路径/天气与 GCJ-02 坐标联调；
    酒店/餐厅开放平台同理由 `travel.mcp.servers` 扩展；
 2. **P1 MySQL 8.4 实机回归（已完成 2026-11-19，验收基线 V1..V18）**：便携版 8.4.10 实例（独立 datadir / `:3307`）上，
@@ -345,9 +352,11 @@ antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
    V19 旅行闭环迁移为后续增量，未纳入该次证据；
    证据 `.evidence/mysql84-3307-20261119-144026/`、脚本 `.e2e/acceptance/mysql-native-3307-acceptance.ps1`。
    遗留：Flyway 对 8.4 仅 WARN（建议升级）；现网库 V13 大表 DDL 影响仍建议低峰窗口验收；
-3. **P1 极端旧库列类型收敛**：若某库自 `init.sql` 之后从未跑过 `ddl-auto=update`，
-   `health_record.weight` 可能还是 `DECIMAL(5,1)`、`operation_history.*_state` 还是 `JSON`，
-   `validate` 会报类型不符——需按 deployment 文档清单手工 `MODIFY`；
+3. **P1 极端旧库列类型收敛（已完成 2026-11-29）**：`operation_history.before_state/after_state`
+   由 `V37__legacy_operation_history_types.sql` 从 JSON 收敛到 TEXT；真实 MySQL 8.4 用
+   `MySqlLegacyOperationHistoryMigrationTest` 复现 V36 历史 + JSON 列 + 数据后增量 V37，
+   Hibernate validate 32 实体通过。`health_record.weight=DECIMAL(5,1)` 属已退役无实体表，
+   validate 不映射，不再要求手工 MODIFY；
 4. **P1 前端组件测试**：ChatPanel 核心交互的 jsdom 组件测试（PlanDiff 确认流程已由 e2e 覆盖；
    `BudgetExecution`、`themeStore`、`OfflineBanner` 已有单测）；
 5. **P2 暗色深水区**：echarts/maplibre 读不到 CSS 变量，目前是页内手写配色，个别图表/弹窗仍硬编码；

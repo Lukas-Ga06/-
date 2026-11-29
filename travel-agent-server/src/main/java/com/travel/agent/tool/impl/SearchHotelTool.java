@@ -36,9 +36,14 @@ public class SearchHotelTool implements AgentTool {
     @Override
     public List<ToolParameter> getParameters() {
         return List.of(
-                new ToolParameter("city", true, "string", "城市"),
-                new ToolParameter("preferSubway", false, "boolean", "是否优先近地铁"),
-                new ToolParameter("maxPrice", false, "number", "每晚价格上限"));
+                new ToolParameter("city", true, "string", "城市中文名，如「杭州」"),
+                new ToolParameter("preferSubway", false, "boolean", "布尔 true/false，默认 false"),
+                new ToolParameter("maxPrice", false, "number", "每晚价格上限（人民币元，如 600）"));
+    }
+
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("city", "杭州", "maxPrice", 600, "preferSubway", true);
     }
 
     @Override

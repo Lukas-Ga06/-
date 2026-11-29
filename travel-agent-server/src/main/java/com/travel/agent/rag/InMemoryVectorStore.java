@@ -46,8 +46,13 @@ public class InMemoryVectorStore implements VectorStore {
 
     private record Entry(RagChunk chunk, RagDocument document, float[] vector) {}
 
-    /** 与城市无关的通用文档：任何目的地的问答都应能检索到 */
-    private static final java.util.Set<String> CITY_AGNOSTIC = java.util.Set.of("通用", "全部", "通用知识");
+    /**
+     * 与城市无关的通用文档：任何目的地的问答都应能检索到。
+     *
+     * <p>{@code 个人} 是个人知识库的占位城市（{@code /api/knowledge/add} 与对话内保存攻略
+     * 都写这个值）：用户自己的攻略不应因为问题里提到某个目的地就被城市过滤掉。
+     */
+    private static final java.util.Set<String> CITY_AGNOSTIC = java.util.Set.of("通用", "全部", "通用知识", "个人");
 
     private final List<Entry> entries = new CopyOnWriteArrayList<>();
 

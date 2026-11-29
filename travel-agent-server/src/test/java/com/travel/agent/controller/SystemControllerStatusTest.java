@@ -16,6 +16,9 @@ import com.travel.agent.tool.ToolRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -49,17 +52,22 @@ class SystemControllerStatusTest {
     private final WeatherService weatherService = mock(WeatherService.class);
 
     private SystemController controller(AmapDataService amap) {
+        // 默认：真实天气尚未成功（没有一次成功调用就不许自报 open-meteo）
+        when(weatherService.provider()).thenReturn("unavailable");
+        return controller(new RouteService(amap), weatherService);
+    }
+
+    /** 路线/天气可直接换成 mock：只验证状态接口的时间戳映射与格式，不重复它们的真实调用链 */
+    private SystemController controller(RouteService routeService, WeatherService weather) {
         when(llmProperties.getQuotaDailyLimit()).thenReturn(0);
         when(amapProperties.usable()).thenReturn(false);
         when(mcpToolBridge.status()).thenReturn(
                 new McpToolBridge.McpStatusSnapshot(false, false, 0, List.of(), null));
         when(llmModelProbe.status()).thenReturn(new LlmModelProbe.ModelCheck(null, null, false));
-        // 默认：真实天气尚未成功（没有一次成功调用就不许自报 open-meteo）
-        when(weatherService.provider()).thenReturn("unavailable");
         return new SystemController(llmProperties, rateLimitProperties,
-                llmQuotaService, amapProperties, new RouteService(amap), llmRuntimeStatus,
+                llmQuotaService, amapProperties, routeService, llmRuntimeStatus,
                 new PriceReferenceService(), mcpToolBridge, amapMcpAdapter, toolRegistry, llmModelProbe,
-                weatherService);
+                weather);
     }
 
     private static AmapDataService amap(boolean configured, boolean verified, String lastError) {
@@ -162,6 +170,48 @@ class SystemControllerStatusTest {
     }
 
     @Test
+    @DisplayName("第二阶段：MCP 逐 server 治理计数出现在 status（calls/failures/rejected/circuit）")
+    @SuppressWarnings("unchecked")
+    void reportsMcpGovernanceCounters() {
+        SystemController controller = controller(amap(false, false, null));
+        when(mcpToolBridge.status()).thenReturn(new McpToolBridge.McpStatusSnapshot(
+                true, true, 1,
+                List.of(new McpToolBridge.McpServerStatus("amap", true, 1, null, 7, 2, 3, "half_open")), null));
+
+        Map<String, Object> data = data(controller);
+
+        List<Map<String, Object>> servers = (List<Map<String, Object>>) data.get("mcpServers");
+        assertThat(servers).singleElement().satisfies(server -> {
+            assertThat(server.get("calls")).isEqualTo(7);
+            assertThat(server.get("failures")).isEqualTo(2);
+            assertThat(server.get("rejected")).isEqualTo(3);
+            assertThat(server.get("circuit")).isEqualTo("half_open");
+            // 配额未配置：两项必须是 null，不能落成 0（0 会被读成「本分钟没调用」）
+            assertThat(server.get("callsThisMinute")).isNull();
+            assertThat(server.get("maxCallsPerMinute")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("第二阶段：MCP 配额窗口出现在 status（已用/上限；未配置时同为 null）")
+    @SuppressWarnings("unchecked")
+    void reportsMcpQuotaWindow() {
+        SystemController controller = controller(amap(false, false, null));
+        when(mcpToolBridge.status()).thenReturn(new McpToolBridge.McpStatusSnapshot(
+                true, true, 1,
+                List.of(new McpToolBridge.McpServerStatus("amap", true, 1, null, 30, 0, 0, "closed", 27, 30)),
+                null));
+
+        Map<String, Object> data = data(controller);
+
+        List<Map<String, Object>> servers = (List<Map<String, Object>>) data.get("mcpServers");
+        assertThat(servers).singleElement().satisfies(server -> {
+            assertThat(server.get("callsThisMinute")).isEqualTo(27);
+            assertThat(server.get("maxCallsPerMinute")).isEqualTo(30);
+        });
+    }
+
+    @Test
     @DisplayName("P0-A：MCP 接入失败时 mcpConnected=false，最近错误可见且 hint 不宣称可用")
     void reportsMcpFailure() {
         SystemController controller = controller(amap(false, false, null));
@@ -252,5 +302,109 @@ class SystemControllerStatusTest {
         assertThat(data.get("llmProvider")).isNull();
         assertThat(data.get("llmModelAvailable")).isNull();
         assertThat(data.get("llmModelCheckPending")).isEqualTo(false);
+    }
+
+    // ==================== 时间戳（P0 运维可见性，只做加法） ====================
+
+    @Test
+    @DisplayName("时间戳：从未真实验证过的组件返回 null，不拿 0 / 当前时间伪装")
+    void neverVerifiedComponentsReportNullTimestamps() {
+        Map<String, Object> data = data(controller(amap(false, false, null)));
+
+        assertThat(data.get("llmLastVerifiedAt")).isNull();
+        assertThat(data.get("llmLastFailureAt")).isNull();
+        assertThat(data.get("amapLastVerifiedAt")).isNull();
+        assertThat(data.get("amapLastFailureAt")).isNull();
+        assertThat(data.get("weatherLastVerifiedAt")).isNull();
+        assertThat(data.get("weatherLastFailureAt")).isNull();
+    }
+
+    @Test
+    @DisplayName("LLM 时间戳：成功/失败各自记录，且既有 llmVerified 口径不变")
+    void llmTimestampsFollowRealCalls() {
+        SystemController controller = controller(amap(false, false, null));
+
+        llmRuntimeStatus.recordSuccess();
+        Map<String, Object> afterSuccess = data(controller);
+        assertThat(afterSuccess.get("llmVerified")).isEqualTo(true);
+        String verifiedAt = (String) afterSuccess.get("llmLastVerifiedAt");
+        assertThat(verifiedAt).isNotNull();
+        assertThat(afterSuccess.get("llmLastFailureAt")).isNull();
+        // 带时区偏移的 ISO-8601（不是裸 epoch 毫秒）；解析回来应与本机偏移一致
+        assertThat(verifiedAt).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})");
+        assertThat(OffsetDateTime.parse(verifiedAt).getOffset()).isEqualTo(OffsetDateTime.now().getOffset());
+
+        llmRuntimeStatus.recordFailure();
+        Map<String, Object> afterFailure = data(controller);
+        assertThat(afterFailure.get("llmVerified")).isEqualTo(false);
+        assertThat(afterFailure.get("llmLastFailureAt")).isNotNull();
+        // 失败不清掉上一次成功时间：状态页要同时回答「最近成功」与「最近失败」
+        assertThat(afterFailure.get("llmLastVerifiedAt")).isEqualTo(verifiedAt);
+    }
+
+    @Test
+    @DisplayName("路线/天气时间戳：按带偏移的 ISO-8601 输出，与内部 OffsetDateTime 一致")
+    void routeAndWeatherTimestampsAreIsoWithOffset() {
+        OffsetDateTime routeSuccess = OffsetDateTime.of(2026, 11, 27, 21, 55, 2, 123_000_000,
+                ZoneOffset.ofHours(8));
+        OffsetDateTime routeFailure = routeSuccess.plusMinutes(5);
+        OffsetDateTime weatherSuccess = routeSuccess.plusHours(1);
+        OffsetDateTime weatherFailure = routeSuccess.plusHours(2);
+
+        RouteService route = mock(RouteService.class);
+        when(route.provider()).thenReturn("estimated");
+        when(route.configured()).thenReturn(true);
+        when(route.verified()).thenReturn(false);
+        when(route.lastError()).thenReturn("infocode=10001, info=INVALID_USER_KEY");
+        when(route.lastSuccessAt()).thenReturn(routeSuccess);
+        when(route.lastFailureAt()).thenReturn(routeFailure);
+        WeatherService weather = mock(WeatherService.class);
+        when(weather.provider()).thenReturn("unavailable");
+        when(weather.lastError()).thenReturn("网络不可达");
+        when(weather.lastSuccessAt()).thenReturn(weatherSuccess);
+        when(weather.lastFailureAt()).thenReturn(weatherFailure);
+
+        Map<String, Object> data = data(controller(route, weather));
+
+        assertThat(data.get("amapLastVerifiedAt")).isEqualTo("2026-11-27T21:55:02+08:00");
+        assertThat(data.get("amapLastFailureAt")).isEqualTo("2026-11-27T22:00:02+08:00");
+        assertThat(data.get("weatherLastVerifiedAt")).isEqualTo("2026-11-27T22:55:02+08:00");
+        assertThat(data.get("weatherLastFailureAt")).isEqualTo("2026-11-27T23:55:02+08:00");
+        // 截到秒：解析回来等于去掉纳秒的原值（毫秒/纳秒进状态页只会变噪）
+        assertThat(OffsetDateTime.parse((String) data.get("amapLastVerifiedAt")))
+                .isEqualTo(routeSuccess.truncatedTo(ChronoUnit.SECONDS));
+        // 既有口径一个都没变
+        assertThat(data.get("routeProvider")).isEqualTo(RouteService.SOURCE_ESTIMATED);
+        assertThat(data.get("amapVerified")).isEqualTo(false);
+        assertThat((String) data.get("routeLastError")).contains("10001");
+        assertThat(data.get("weatherProvider")).isEqualTo("unavailable");
+    }
+
+    @Test
+    @DisplayName("MCP 时间戳：每个 server 自带最近验证成功/失败时间（从未发生为 null）")
+    @SuppressWarnings("unchecked")
+    void mcpServerTimestampsPerServer() {
+        SystemController controller = controller(amap(false, false, null));
+        OffsetDateTime verifiedAt = OffsetDateTime.of(2026, 11, 27, 21, 55, 2, 0,
+                ZoneOffset.ofHours(8));
+        OffsetDateTime failedAt = verifiedAt.minusMinutes(1);
+        when(mcpToolBridge.status()).thenReturn(new McpToolBridge.McpStatusSnapshot(
+                true, true, 2,
+                List.of(
+                        new McpToolBridge.McpServerStatus("amap", true, 1, null, 3, 0, 0, "closed",
+                                null, null, verifiedAt, null),
+                        new McpToolBridge.McpServerStatus("dead", false, 0, "connect timed out",
+                                0, 0, 0, "closed", null, null, null, failedAt)),
+                "connect timed out"));
+
+        List<Map<String, Object>> servers = (List<Map<String, Object>>) data(controller).get("mcpServers");
+
+        assertThat(servers).hasSize(2);
+        assertThat(servers.get(0).get("lastVerifiedAt")).isEqualTo("2026-11-27T21:55:02+08:00");
+        assertThat(servers.get(0).get("lastFailureAt")).isNull();
+        // 未接入的 server：只有接入失败这一次真实验证，成功时间保持 null
+        assertThat(servers.get(1).get("lastVerifiedAt")).isNull();
+        assertThat(servers.get(1).get("lastFailureAt")).isEqualTo("2026-11-27T21:54:02+08:00");
+        assertThat(servers.get(1).get("lastError")).isEqualTo("connect timed out");
     }
 }

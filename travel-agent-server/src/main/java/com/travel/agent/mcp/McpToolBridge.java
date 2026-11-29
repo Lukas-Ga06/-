@@ -1,17 +1,21 @@
 package com.travel.agent.mcp;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.config.McpProperties;
 import com.travel.agent.tool.AgentTool;
+import com.travel.agent.tool.RiskLevel;
 import com.travel.agent.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -21,6 +25,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>P0-A：同时维护一份线程安全的接入状态快照（{@link McpStatusSnapshot}），供
  * {@code /api/system/status} 如实自报「启用了没有 / 连上了几个 server / 注册了几个工具 / 最近错误」，
  * 运维不必再翻启动日志猜 MCP 是否生效。
+ *
+ * <p>时间戳：每个 server 另记「最近一次真实验证成功/失败的时间」——接入握手与真实工具调用都算验证。
+ * 为什么在连接层记录：治理闸门（{@link McpGovernor}）只维护计数，且被配额/熔断拒绝的调用并没有打到
+ * 远端，记成失败会把自己的限流说成「server 坏了」。{@link TimedMcpConnection} 只包住真正发出去的调用。
  */
 @Component
 @RequiredArgsConstructor
@@ -40,10 +48,108 @@ public class McpToolBridge implements SmartLifecycle {
     private final ToolRegistry toolRegistry;
     private final ObjectMapper objectMapper;
     private final List<McpConnection> connections = new CopyOnWriteArrayList<>();
+    /** 每个配置 server 的接入结果与治理闸门；status() 每次据此重新组装，计数是活的 */
+    private final List<ServerEntry> entries = new CopyOnWriteArrayList<>();
     private volatile boolean running = false;
 
-    /** 一个 MCP server 的接入结果（status 数组里的一行） */
-    public record McpServerStatus(String name, boolean connected, int toolCount, String lastError) { }
+    /**
+     * 一个 MCP server 的接入结果（status 数组里的一行）。
+     *
+     * <p>第二阶段新增治理字段：{@code calls/failures/rejected} 是 server 级累计计数，
+     * {@code circuit} 是熔断状态（closed/open/half_open）；{@code callsThisMinute/maxCallsPerMinute}
+     * 是配额窗口的「已用/上限」（两者同为 null 表示未配置配额——不是 0 次调用）。
+     * 旧构造器保留，供不关心治理的调用方（测试、未启动快照）继续使用。
+     *
+     * <p>{@code lastVerifiedAt/lastFailureAt} 是最近一次真实验证（接入握手或真实工具调用）成功/失败的时间：
+     * 从未发生为 null，各自独立，不用「有没有时间」推断成败。
+     */
+    public record McpServerStatus(String name, boolean connected, int toolCount, String lastError,
+                                  int calls, int failures, int rejected, String circuit,
+                                  Integer callsThisMinute, Integer maxCallsPerMinute,
+                                  OffsetDateTime lastVerifiedAt, OffsetDateTime lastFailureAt) {
+
+        /**
+         * 不带配额字段与时间戳的构造器：{@code callsThisMinute/maxCallsPerMinute} 与两个时间戳为 null。
+         *
+         * <p>null 在这里有明确含义——「未配置每分钟配额」或「调用方不关心配额」，
+         * 时间戳的 null 则表示「从未真实验证过」。
+         * 它<b>不等于</b> 0：0 表示「本窗口确实一次都没调用」（仅在上限已配置时才是可读的事实）。
+         */
+        public McpServerStatus(String name, boolean connected, int toolCount, String lastError,
+                               int calls, int failures, int rejected, String circuit) {
+            this(name, connected, toolCount, lastError, calls, failures, rejected, circuit, null, null);
+        }
+
+        /** 只带配额窗口的构造器（时间戳为 null）：治理指标快照不关心验证时间 */
+        public McpServerStatus(String name, boolean connected, int toolCount, String lastError,
+                               int calls, int failures, int rejected, String circuit,
+                               Integer callsThisMinute, Integer maxCallsPerMinute) {
+            this(name, connected, toolCount, lastError, calls, failures, rejected, circuit,
+                    callsThisMinute, maxCallsPerMinute, null, null);
+        }
+
+        public McpServerStatus(String name, boolean connected, int toolCount, String lastError) {
+            this(name, connected, toolCount, lastError, 0, 0, 0, McpGovernor.CircuitState.CLOSED.tag());
+        }
+    }
+
+    /** 内部：接入结果 + 治理闸门 + 真实验证时间戳（不对外暴露） */
+    private record ServerEntry(String name, boolean connected, int toolCount, String lastError,
+                               McpGovernor governor, McpServerTimes times) { }
+
+    /**
+     * 单个 server 的真实验证时间戳（并发调用会写，状态接口随时会读）。
+     *
+     * <p>两个字段各自是独立写入的 {@code volatile} 引用：状态页只要最新快照，不要求并发调用之间严格线性化，
+     * 也不需要锁；不存在「成对字段撕裂」（例如 verified=true 配一个失败时间）这种自相矛盾。
+     */
+    private static final class McpServerTimes {
+
+        private volatile OffsetDateTime lastVerifiedAt;
+        private volatile OffsetDateTime lastFailureAt;
+
+        void recordSuccess() {
+            lastVerifiedAt = OffsetDateTime.now();
+        }
+
+        void recordFailure() {
+            lastFailureAt = OffsetDateTime.now();
+        }
+
+        OffsetDateTime lastVerifiedAt() {
+            return lastVerifiedAt;
+        }
+
+        OffsetDateTime lastFailureAt() {
+            return lastFailureAt;
+        }
+    }
+
+    /**
+     * 只记录「真的打到 MCP server 的调用」：被白名单/配额/熔断拒绝的调用在 {@link McpAgentTool} 里
+     * 就抛了，不会走到这里，因此自己的治理拒绝不会被误记成 server 失败。
+     */
+    private static final class TimedMcpConnection extends McpConnection {
+
+        private final McpServerTimes times;
+
+        TimedMcpConnection(McpTransport transport, ObjectMapper objectMapper, McpServerTimes times) {
+            super(transport, objectMapper);
+            this.times = times;
+        }
+
+        @Override
+        public String callTool(String toolName, Map<String, Object> args) throws Exception {
+            try {
+                String result = super.callTool(toolName, args);
+                times.recordSuccess();
+                return result;
+            } catch (Exception e) {
+                times.recordFailure();
+                throw e;
+            }
+        }
+    }
 
     /**
      * 接入状态快照（不可变，volatile 引用整体替换）。
@@ -76,37 +182,50 @@ public class McpToolBridge implements SmartLifecycle {
             return;
         }
         running = true;
-        List<McpServerStatus> serverStatuses = new ArrayList<>();
+        entries.clear();
         for (McpProperties.Server server : properties.getServers()) {
-            serverStatuses.add(connect(server));
+            entries.add(connect(server));
         }
-        int totalTools = serverStatuses.stream().mapToInt(McpServerStatus::toolCount).sum();
-        String lastError = serverStatuses.stream()
-                .map(McpServerStatus::lastError)
+        int totalTools = entries.stream().filter(ServerEntry::connected)
+                .mapToInt(ServerEntry::toolCount).sum();
+        String lastError = entries.stream()
+                .map(ServerEntry::lastError)
                 .filter(error -> error != null && !error.isBlank())
                 .findFirst()
                 .orElse(null);
-        status = new McpStatusSnapshot(true, true, totalTools, List.copyOf(serverStatuses), lastError);
-        log.info("MCP 接入完成：{} 个 server，共 {} 个工具{}", serverStatuses.size(), totalTools,
+        status = new McpStatusSnapshot(true, true, totalTools, rows(), lastError);
+        log.info("MCP 接入完成：{} 个 server，共 {} 个工具{}", entries.size(), totalTools,
                 lastError == null ? "" : "（最近错误：" + lastError + "）");
     }
 
-    private McpServerStatus connect(McpProperties.Server server) {
+    private ServerEntry connect(McpProperties.Server server) {
         String name = displayName(server);
+        McpServerTimes times = new McpServerTimes();
+        McpGovernor governor = new McpGovernor(name, server);
         McpConnection connection = null;
         try {
             McpTransport transport = server.getUrl() != null && !server.getUrl().isBlank()
                     ? new HttpMcpTransport(server.getUrl(), server.getTimeoutMs())
                     : new StdioMcpTransport(server.getCommand(), server.getEnv(), server.getTimeoutMs());
-            connection = new McpConnection(transport, objectMapper);
+            connection = new TimedMcpConnection(transport, objectMapper, times);
             connection.initialize("travel-agent", "0.1.0");
             int registered = 0;
             for (McpConnection.McpToolDef def : connection.listTools()) {
+                // 白名单在注册期就过滤：模型看不到未被允许的工具，提示词与工具清单保持一致
+                if (!governor.permitsTool(def.name())) {
+                    log.info("MCP 工具 [{}] {} 不在 allow-tools 白名单内，跳过注册", name, def.name());
+                    continue;
+                }
                 String registryName = "mcp_" + sanitize(server.getName(), MAX_SERVER_NAME)
                         + "_" + sanitize(def.name(), MAX_TOOL_NAME);
-                AgentTool tool = new McpAgentTool(registryName, def.name(),
+                McpAgentTool delegate = new McpAgentTool(registryName, def.name(),
                         "(MCP:" + server.getName() + ") " + orDefault(def.description(), def.name()) + paramHint(def.inputSchema()),
-                        server.isReadOnly(), connection);
+                        server.isReadOnly(), connection, name, governor);
+                // 上游 schema 带示例时包装一层：示例行与内置工具共用 AgentTool.ExampleArgs，
+                // 研究循环按 exampleArgs() 统一渲染，不在这里拼第二份格式
+                Map<String, Object> example = exampleArgs(def.inputSchema());
+                AgentTool tool = AgentTool.ExampleArgs.line(example).isEmpty()
+                        ? delegate : new McpToolWithExample(delegate, example);
                 if (toolRegistry.register(tool)) {
                     registered++;
                 } else {
@@ -116,21 +235,53 @@ public class McpToolBridge implements SmartLifecycle {
                 }
             }
             connections.add(connection);
+            // 握手 + 工具枚举都是一次真实往返：接入成功即记为一次「真实验证成功」
+            times.recordSuccess();
             log.info("MCP 服务器 [{}] ({}) 已接入，注册 {} 个工具", server.getName(),
                     connection.serverName(), registered);
-            return new McpServerStatus(name, true, registered, null);
+            return new ServerEntry(name, true, registered, null, governor, times);
         } catch (Exception e) {
             // 单个 server 失败只告警：不阻断应用启动，也不影响其余 server
             String error = truncateError(e);
             log.warn("MCP 服务器 [{}] 接入失败，已跳过: {}", server.getName(), error);
+            times.recordFailure();
             closeQuietly(connection, server.getName());
-            return new McpServerStatus(name, false, 0, error);
+            return new ServerEntry(name, false, 0, error, governor, times);
         }
     }
 
-    /** 当前接入状态快照（线程安全：整体替换的不可变对象，可被 status 接口任意线程读取） */
+    /**
+     * 当前接入状态快照（线程安全）：接入结果取自 {@code status}，逐 server 计数每次都从
+     * {@link McpGovernor} 现读——否则状态接口在启动后就再也看不到调用/失败/熔断变化。
+     */
     public McpStatusSnapshot status() {
-        return status;
+        McpStatusSnapshot base = status;
+        if (entries.isEmpty()) {
+            return base;
+        }
+        int totalTools = entries.stream().filter(ServerEntry::connected)
+                .mapToInt(ServerEntry::toolCount).sum();
+        String lastError = entries.stream()
+                .map(ServerEntry::lastError)
+                .filter(error -> error != null && !error.isBlank())
+                .findFirst()
+                .orElse(null);
+        return new McpStatusSnapshot(base.enabled(), base.running(), totalTools, rows(), lastError);
+    }
+
+    /** 逐 server 状态行（含实时治理计数；配额未配置时分钟窗口两项为 null，不是 0） */
+    private List<McpServerStatus> rows() {
+        return entries.stream().map(entry -> {
+            McpGovernor.Snapshot snapshot = entry.governor().snapshot();
+            int quota = entry.governor().maxCallsPerMinute();
+            return new McpServerStatus(entry.name(), entry.connected(), entry.toolCount(), entry.lastError(),
+                    snapshot.calls(), snapshot.failures(), snapshot.rejected(),
+                    snapshot.circuit().tag(),
+                    quota > 0 ? snapshot.callsThisMinute() : null,
+                    quota > 0 ? quota : null,
+                    entry.times().lastVerifiedAt(),
+                    entry.times().lastFailureAt());
+        }).toList();
     }
 
     private static String displayName(McpProperties.Server server) {
@@ -192,6 +343,41 @@ public class McpToolBridge implements SmartLifecycle {
     }
 
     /**
+     * 从远端 inputSchema 提取示例参数（P0-B）：优先 JSON Schema 标准的 {@code examples[0]}，
+     * 其次根级 {@code default}；两者都不是对象（或缺失）就当无示例。
+     *
+     * <p>这里只做提取，不拼格式：渲染统一走 {@link AgentTool.ExampleArgs#line}，
+     * 与内置工具同一份代码，输出格式不会跑偏。
+     */
+    Map<String, Object> exampleArgs(JsonNode inputSchema) {
+        JsonNode first = firstExample(inputSchema);
+        if (first == null) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> converted = objectMapper.convertValue(first,
+                    new TypeReference<Map<String, Object>>() { });
+            return converted == null ? Map.of() : converted;
+        } catch (IllegalArgumentException e) {
+            // 上游示例结构异常只丢示例，不影响工具注册与调用
+            return Map.of();
+        }
+    }
+
+    /** 示例的取值顺序：{@code examples[0]} → 根级 {@code default}；只接受对象值（args 必须是对象） */
+    private static JsonNode firstExample(JsonNode inputSchema) {
+        if (inputSchema == null) {
+            return null;
+        }
+        JsonNode examples = inputSchema.path("examples");
+        if (examples.isArray() && !examples.isEmpty() && examples.get(0).isObject()) {
+            return examples.get(0);
+        }
+        JsonNode fallback = inputSchema.path("default");
+        return fallback.isObject() ? fallback : null;
+    }
+
+    /**
      * 参数说明里可能带 {@code , ( ) ；}（高德 {@code maps_distance} 的 type 说明就含逗号和括号），
      * 直接拼进「（参数: a*(说明), b）」会打断这个格式、也会打断下游对必填标记的解析。
      * 因此统一换成全角/等价字符，保证 ASCII 逗号只作参数分隔、全角「；」只作必填段分隔。
@@ -237,15 +423,65 @@ public class McpToolBridge implements SmartLifecycle {
             }
         }
         connections.clear();
-        // 关闭后不再有可用连接：快照保留「启用过」的事实，但报告为未连接
-        List<McpServerStatus> stopped = status.servers().stream()
-                .map(s -> new McpServerStatus(s.name(), false, 0, s.lastError()))
+        // 关闭后不再有可用连接：快照保留「启用过」的事实，但报告为未连接；
+        // 治理计数保留（停止后仍可解释「这次运行里这个 server 被调了多少次/熔断过没有」）
+        List<ServerEntry> stopped = entries.stream()
+                .map(entry -> new ServerEntry(entry.name(), false, 0, entry.lastError(),
+                        entry.governor(), entry.times()))
                 .toList();
-        status = new McpStatusSnapshot(status.enabled(), false, 0, stopped, status.lastError());
+        entries.clear();
+        entries.addAll(stopped);
+        status = new McpStatusSnapshot(status.enabled(), false, 0, rows(), status.lastError());
     }
 
     @Override
     public boolean isRunning() {
         return running;
+    }
+
+    /**
+     * 只读包装：把上游示例挂到已注册的 MCP 工具上，让研究循环按 {@link AgentTool#exampleArgs()}
+     * 渲染「示例: {...}」。除示例外全部委托——只读闸门、审计与治理仍在 {@link McpAgentTool} 内，
+     * 参数校验口径也不变（MCP 工具仍不声明结构化参数，避免误伤上游未声明但可用的字段）。
+     */
+    private static final class McpToolWithExample implements AgentTool {
+
+        private final McpAgentTool delegate;
+        private final Map<String, Object> example;
+
+        McpToolWithExample(McpAgentTool delegate, Map<String, Object> example) {
+            this.delegate = delegate;
+            this.example = example;
+        }
+
+        @Override
+        public String getName() {
+            return delegate.getName();
+        }
+
+        @Override
+        public String getDescription() {
+            return delegate.getDescription();
+        }
+
+        @Override
+        public RiskLevel getRiskLevel() {
+            return delegate.getRiskLevel();
+        }
+
+        @Override
+        public boolean readOnly() {
+            return delegate.readOnly();
+        }
+
+        @Override
+        public Map<String, Object> exampleArgs() {
+            return example;
+        }
+
+        @Override
+        public Object execute(Map<String, Object> args) {
+            return delegate.execute(args);
+        }
     }
 }

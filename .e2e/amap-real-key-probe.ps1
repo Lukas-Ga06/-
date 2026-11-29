@@ -14,7 +14,7 @@
       3) 规划一个两日游 -> 确认 -> GET /api/trips/{id}/route-legs，统计总段数 / amap 段数 / estimated 段数，
          断言至少一段 source=amap；全部 estimated 时判定 FAIL 并给出排查提示
       4) POI / 地理编码 / 坐标：
-         4a) 后端对外 REST 接口 —— 当前**没有**该接口（见 docs/guide/mcp-amap.md 新增章节），如实记 SKIP；
+         4a) 后端对外 REST 接口 —— 当前**没有**该接口（接入细节见 git 历史中的 mcp-amap 文档），如实记 SKIP；
          4b) 直连高德 REST /v3/place/text 与 /v3/direction/driving 做 Key 诊断（与 AmapDataService 同一端点），
              记录返回条数并校验坐标落在 GCJ-02 合理范围（中国境内经纬度包围盒）
          4c) 直连 /v3/geocode/geo（与 AmapGeocodeClient 同一端点）解析 3 个地址，

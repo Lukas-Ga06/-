@@ -53,7 +53,7 @@ class ItineraryRouteLegsTest extends IntegrationTestSupport {
     private ItineraryItem addItem(Trip trip, int day, String title, String start, String end,
                                   Double lat, Double lng) {
         return itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
-                day, ItineraryItem.TYPE_ATTRACTION, title, start, end, BigDecimal.ZERO, lat, lng, null, null));
+                day, ItineraryItem.TYPE_ATTRACTION, title, start, end, BigDecimal.ZERO, lat, lng, null, null, null));
     }
 
     @Test
@@ -85,7 +85,7 @@ class ItineraryRouteLegsTest extends IntegrationTestSupport {
         // 交通费条目无坐标：不参与路线
         itineraryService.addItem(trip, new ItineraryDtos.AddItemRequest(
                 1, ItineraryItem.TYPE_TRANSPORT, "当日交通（打车）", "19:45", "20:00",
-                BigDecimal.valueOf(30), null, null, null, null));
+                BigDecimal.valueOf(30), null, null, null, null, null));
 
         List<ItineraryDtos.RouteLegDTO> legs = itineraryRouteService.forTrip(trip.getId());
         assertThat(legs).hasSize(1);

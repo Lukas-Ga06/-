@@ -210,8 +210,8 @@ try {
 
 Write-Host ""
 if ($exitCode -eq 0) {
-    Write-Host "[mysql-it] 通过（exit=0）。证据库保留；排障与证据查询见 docs/guide/mysql-migration.md"
+    Write-Host "[mysql-it] 通过（exit=0）。证据库保留；排障与证据查询见 docs/guide/data-model.md"
 } else {
-    Write-Host "[mysql-it] 失败（exit=$exitCode）。排障步骤见 docs/guide/mysql-migration.md"
+    Write-Host "[mysql-it] 失败（exit=$exitCode）。排障步骤见 docs/guide/data-model.md"
 }
 exit $exitCode

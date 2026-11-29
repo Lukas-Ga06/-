@@ -175,8 +175,51 @@ class WeatherServiceTest {
         assertThat(service.provider()).isEqualTo("open-meteo");
         assertThat(service.verified()).isTrue();
         assertThat(service.lastError()).isNull();
+        // 真实外呼成功 → 只写成功时间；从未失败过，失败时间保持 null
+        assertThat(service.lastSuccessAt()).isNotNull();
+        assertThat(service.lastFailureAt()).isNull();
         assertThat(degradedTotal(registry)).isZero();
         server.verify(1, getRequestedFor(urlPathEqualTo("/v1/forecast")));
+
+        // 同一实例随后连不上：只更新失败时间，不清掉「最近一次成功」的时间
+        java.time.OffsetDateTime firstSuccess = service.lastSuccessAt();
+        server.stop();
+        server = null;   // 已手动停掉，避免 afterEach 再停一次
+        WeatherLookup afterOutage = service.forecast("上海", TOMORROW.plusDays(1));
+        assertThat(afterOutage.available()).isFalse();
+        assertThat(service.lastFailureAt()).isNotNull();
+        assertThat(service.lastSuccessAt()).isEqualTo(firstSuccess);
+    }
+
+    @Test
+    @DisplayName("时间戳只跟真实外呼走：未调用/模拟/超窗口都不写时间，不伪装成「刚刚验证过」")
+    void timestampsTrackOnlyRealExternalCalls() {
+        // 1) 进程启动后从未调用
+        WeatherService fresh = new WeatherService(new WeatherProperties(), catalog);
+        assertThat(fresh.lastSuccessAt()).isNull();
+        assertThat(fresh.lastFailureAt()).isNull();
+
+        // 2) 模拟路径没有发生真实外呼
+        WeatherProperties simulatedProps = new WeatherProperties();
+        simulatedProps.setSimulation(true);
+        WeatherService simulatedService = new WeatherService(simulatedProps, catalog);
+        assertThat(simulatedService.forecast("上海", TOMORROW).available()).isTrue();
+        assertThat(simulatedService.lastSuccessAt()).isNull();
+        assertThat(simulatedService.lastFailureAt()).isNull();
+
+        // 3) 超出预报窗口是输入边界（判定在发请求之前），不算真实外呼失败
+        WeatherProperties unreachable = new WeatherProperties();
+        unreachable.setForecastBaseUrl("http://127.0.0.1:1/v1/forecast");
+        WeatherService windowed = new WeatherService(unreachable, catalog);
+        assertThat(windowed.forecast("上海", LocalDate.now().plusDays(20)).available()).isFalse();
+        assertThat(windowed.lastSuccessAt()).isNull();
+        assertThat(windowed.lastFailureAt()).isNull();
+
+        // 4) 真实外呼失败 → 只写失败时间
+        WeatherService down = new WeatherService(unreachable, catalog);
+        assertThat(down.forecast("上海", TOMORROW).available()).isFalse();
+        assertThat(down.lastFailureAt()).isNotNull();
+        assertThat(down.lastSuccessAt()).isNull();
     }
 
     // ==================== 5. 依赖类失败 → unavailable + 指标 ====================
@@ -194,6 +237,9 @@ class WeatherServiceTest {
         assertThat(lookup.available()).isFalse();
         assertThat(lookup.reason()).isEqualTo(WeatherLookup.REASON_SERVER_ERROR);
         assertThat(lookup.message()).isEqualTo("天气服务异常");
+        // 真实外呼失败 → 只写失败时间
+        assertThat(service.lastFailureAt()).isNotNull();
+        assertThat(service.lastSuccessAt()).isNull();
         assertThat(degraded(registry, ExternalDegradationMetrics.REASON_SERVER_ERROR))
                 .isGreaterThanOrEqualTo(1.0);
     }

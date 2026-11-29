@@ -90,6 +90,11 @@ public class BudgetService {
      * 计划成本（行程项）、行程预算、实际支出（记账），并给出偏差与分类对账。
      */
     public BudgetDtos.BudgetExecution execution(Trip trip, List<ItineraryItem> items, List<Expense> expenses) {
+        return execution(trip, items, expenses, Map.of());
+    }
+
+    public BudgetDtos.BudgetExecution execution(Trip trip, List<ItineraryItem> items, List<Expense> expenses,
+                                                Map<String, BigDecimal> categoryBudgets) {
         BigDecimal planned = totalOf(items);
         BigDecimal actual = expenses.stream()
                 .map(Expense::getAmount)
@@ -114,10 +119,13 @@ public class BudgetService {
         List<BudgetDtos.CategoryBudget> categories = CATEGORY_ORDER.stream()
                 .map(category -> BudgetDtos.CategoryBudget.builder()
                         .category(category)
+                        .budget(categoryBudgets.getOrDefault(category, BigDecimal.ZERO))
                         .planned(plannedByCategory.get(category))
                         .actual(actualByCategory.get(category))
                         .build())
-                .filter(c -> c.getPlanned().signum() != 0 || c.getActual().signum() != 0)
+                .filter(c -> c.getBudget().signum() != 0
+                        || c.getPlanned().signum() != 0
+                        || c.getActual().signum() != 0)
                 .toList();
 
         BigDecimal remaining = budget == null ? null : budget.subtract(actual);

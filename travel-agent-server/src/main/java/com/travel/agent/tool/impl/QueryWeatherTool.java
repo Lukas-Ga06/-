@@ -43,8 +43,14 @@ public class QueryWeatherTool implements AgentTool {
     @Override
     public List<ToolParameter> getParameters() {
         return List.of(
-                new ToolParameter("city", true, "string", "城市"),
-                new ToolParameter("date", false, "string", "日期 yyyy-MM-dd，默认明天"));
+                new ToolParameter("city", true, "string", "城市中文名，如「杭州」"),
+                new ToolParameter("date", false, "string", "日期 yyyy-MM-dd，省略则查明天"));
+    }
+
+    /** 只给城市：date 省略即查明天，示例里不写死日期（写死会过期成不可用） */
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("city", "杭州");
     }
 
     @Override

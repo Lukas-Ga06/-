@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { App } from 'antd';
+import { App, Drawer } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTripStore } from '../../store/tripStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useUIStore } from '../../store/uiStore';
 import { useStatusQueueStore } from '../../store/statusQueueStore';
-import { useIsMobile } from '../../hooks/useMediaQuery';
 import { useAgentScope } from '../../hooks/useAgentScope';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { undoTrip } from '../../api/agent';
 import { getBudgetExecution, updateItemStatus } from '../../api/trip';
+import { listTripPlaces } from '../../api/place';
 import type { BudgetExecution } from '../../types/expense';
-import { totalCost, type ItineraryStatus } from '../../types/trip';
+import { totalCost, type ItineraryStatus, type TripPlace } from '../../types/trip';
 import { overlayStatuses, pendingFor, pendingIds } from '../../lib/statusQueue';
 import { conflictNotice, isTripConflict } from '../../lib/tripConflict';
 import { nextFocusAfter, scrollToItem } from '../../lib/tripFocus';
@@ -21,7 +21,9 @@ import TripWorkspace from './components/TripWorkspace';
 import TripDrawers from './components/TripDrawers';
 import TripModals from './components/TripModals';
 import TripUndoLayer from './components/TripUndoLayer';
-import type { MobileView, SideView, UndoState } from './components/types';
+import CityPlaceDrawer from './components/CityPlaceDrawer';
+import Schedule from '../Schedule';
+import type { SideView, UndoState } from './components/types';
 import './trip.css';
 import './trip-flow.css';
 
@@ -48,7 +50,7 @@ function isNetworkFailure(error: unknown): boolean {
  * 行程主界面：工作台式布局 —— 地图 + AI 助手 + 时间轴 + 预算。
  *
  * 页面本身负责数据加载、状态变更与撤销链、待同步队列的协作；
- * 页头、工作区（移动分段 / 桌面主栏+侧栏）与浮层在 components/ 下，只做展示。
+ * 页头、工作区（时间轴主栏 + 地图/AI 侧栏）与浮层在 components/ 下，只做展示。
  */
 export default function TripPage() {
   const { id } = useParams();
@@ -94,6 +96,11 @@ export default function TripPage() {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetExecution, setBudgetExecution] = useState<BudgetExecution | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  /** 日程已并入行程详情：侧栏「更多」里以抽屉打开，不再占一级导航/独立 Tab */
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  /** 城市与地点管理抽屉；地点同时作为地图上的独立标记 */
+  const [placeOpen, setPlaceOpen] = useState(false);
+  const [places, setPlaces] = useState<TripPlace[]>([]);
   const [undoing, setUndoing] = useState(false);
   /** 正在提交状态变更的行程项 id（P1 旅行闭环） */
   const [statusBusy, setStatusBusy] = useState<number | null>(null);
@@ -101,10 +108,14 @@ export default function TripPage() {
   const [undo, setUndo] = useState<UndoState | null>(null);
   /** 撤销窗口的序号：同一毫秒内连续两次操作也要各自重新计时 */
   const undoSeq = useRef(0);
-  /** 移动端分段视图；桌面端只用 sideView 切换右侧面板 */
-  const isMobile = useIsMobile();
-  const [mobileView, setMobileView] = useState<MobileView>('itinerary');
   const [sideView, setSideView] = useState<SideView>('map');
+
+  const reloadPlaces = () => {
+    if (!tripId) return;
+    listTripPlaces(tripId)
+      .then(setPlaces)
+      .catch(() => setPlaces([]));
+  };
 
   useEffect(() => {
     clearCurrent();
@@ -117,8 +128,11 @@ export default function TripPage() {
         .finally(() => {
           loadRouteLegs(tripId);
         });
+      reloadPlaces();
     }
-  }, [tripId]);
+    // reloadPlaces 是页面内闭包，只随 tripId 变化重新取数
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripId, clearCurrent, loadTrip, loadItinerary, loadRouteLegs, setSelectedDay, message]);
 
   /**
    * 回到页面时对版本（阶段 D）：别的标签页/设备改过同一行程就提示并刷新。
@@ -153,7 +167,7 @@ export default function TripPage() {
   // Agent Focus：同步选中的 Day
   useEffect(() => {
     if (lastFocus?.day) setSelectedDay(lastFocus.day);
-  }, [lastFocus]);
+  }, [lastFocus, setSelectedDay]);
 
   // 打开预算抽屉时拉取统一口径的预算执行（计划 / 预算 / 实际 / 偏差）
   useEffect(() => {
@@ -376,21 +390,21 @@ export default function TripPage() {
           onExportGuidebook={onExportGuidebook}
           onOpenBudget={() => setBudgetOpen(true)}
           onOpenExpense={() => setExpenseOpen(true)}
+          onOpenSchedule={() => setScheduleOpen(true)}
+          onOpenPlaces={() => setPlaceOpen(true)}
         />
 
         <TripWorkspace
-          isMobile={isMobile}
           tripId={tripId}
           currentTrip={currentTrip}
           items={items}
+          places={places}
           routeLegs={routeLegs}
           focus={lastFocus}
           selectedDay={selectedDay}
           statusBusy={statusBusy}
           pendingSyncIds={pendingSyncIds}
           onItemStatusChange={onItemStatusChange}
-          mobileView={mobileView}
-          onMobileViewChange={setMobileView}
           sideView={sideView}
           onSideViewChange={setSideView}
           onOpenDiagnostics={() => navigate('/settings/diagnostics')}
@@ -416,6 +430,23 @@ export default function TripPage() {
         loading={streaming}
       />
       <TripUndoLayer undo={undo} onAction={onUndoStatus} onExpire={() => setUndo(null)} />
+      <CityPlaceDrawer
+        tripId={tripId}
+        open={placeOpen}
+        onClose={() => {
+          setPlaceOpen(false);
+          reloadPlaces();
+        }}
+      />
+      <Drawer
+        title="行程日程"
+        open={scheduleOpen}
+        onClose={() => setScheduleOpen(false)}
+        width={560}
+        className="trip-schedule-drawer"
+      >
+        <Schedule />
+      </Drawer>
     </AppShell>
   );
 }

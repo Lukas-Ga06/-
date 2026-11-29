@@ -35,9 +35,14 @@ public class SearchRestaurantTool implements AgentTool {
     @Override
     public List<ToolParameter> getParameters() {
         return List.of(
-                new ToolParameter("city", true, "string", "城市"),
-                new ToolParameter("nearLat", false, "number", "数字"),
-                new ToolParameter("nearLng", false, "number", "数字"));
+                new ToolParameter("city", true, "string", "城市中文名，如「杭州」"),
+                new ToolParameter("nearLat", false, "number", "附近中心纬度（数字，如 30.259）"),
+                new ToolParameter("nearLng", false, "number", "附近中心经度（数字，如 120.130）"));
+    }
+
+    @Override
+    public Map<String, Object> exampleArgs() {
+        return Map.of("city", "杭州", "nearLat", 30.259, "nearLng", 120.130);
     }
 
     @Override
