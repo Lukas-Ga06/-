@@ -1,17 +1,19 @@
 # 真实外部验收（ACCEPTANCE）
 
-> 状态：当前事实 | 最后验证：2026-11-28 | 事实来源：本机 `.evidence/`（已 gitignore）与 `scripts/` 实跑读数
+> 状态：当前事实 | 最后验证：2026-11-29 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
 
 本文是「真实外部服务验收」的唯一入口。历史快照见 git 历史（`docs/review/2026-11-28-real-provider-acceptance.md` 等，已随文档精简删除）。
 **口径铁律**：降级路径跑出的绿色不算真实通过；未拿到真实读数就写 BLOCKED，不许写「看起来可用」。
 
-## 0. 当前状态（2026-11-28 快照）
+## 0. 当前状态（2026-11-29 快照）
 
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
 | 真实 S3 兼容存储 | **BLOCKED** | `.env.local` 的 `S3_ENDPOINT`/`S3_BUCKET`/`S3_ACCESS_KEY`/`S3_SECRET_KEY` 全为空 | 真实 MinIO/AWS/OSS 的端点、桶、AK/SK |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
-| 真实 Embedding + RAG 质量 | **BLOCKED** | SiliconFlow `/embeddings` 返回 HTTP 401「Token is invalid」，服务按设计锁存降级为本地哈希 | 有效 `EMBEDDING_API_KEY` |
+| 真实 Embedding + RAG 质量 | **BLOCKED** | SiliconFlow `/embeddings` 返回 HTTP 401「Token is invalid」（2026-11-29 复验仍 401），服务按设计锁存降级为本地哈希 | 有效 `EMBEDDING_API_KEY` |
+
+非阻塞项（2026-11-29 复验）：高德真实链路 PASS —— POI/地理编码质量 8/8，真实规划路线段 6/7 为 `amap`（1 段瞬时 QPS 降级），状态页 `amapVerified` 随真实调用翻转为 true；详见 [`capability-boundaries.md`](guide/capability-boundaries.md) 与 `.e2e/amap-key-*`、`.e2e/poi-quality-*` 证据。
 
 ## 1. 真实 S3 兼容存储
 
@@ -38,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.
 
 ## 3. 真实 Embedding + RAG 质量
 
-前置：在 `.env.local` 填入有效 `EMBEDDING_API_KEY`（当前 Key 已失效，401，code=30014）。
+前置：在 `.env.local` 填入有效 `EMBEDDING_API_KEY`（2026-11-29 复验仍 401，code=30014）。
 
 ```powershell
 $env:EMBEDDING_LIVE='true'; $env:EMBEDDING_ENABLED='true'
