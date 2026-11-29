@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -122,7 +122,7 @@
 | 真实高德 / MCP | POI/地理编码质量 8/8（2026-11-26：5 个跨城地标 + 3 个地址，命中/同城/坐标合规）；限流（10021）与降级已核对；生产 Key 容器内与长期配额未验 | ❌ 手工验收，未进门禁 |
 | 真实 S3 兼容存储 | 2026-11-24 用本地 S3 协议桩验通上传/读回/删除；2026-11-28 复核 `.env.local` 的端点/桶/AK/SK 均为空，真实端点验收未执行（脚本以退出码 2 拦在凭证校验），**不是** `STUB-ONLY` 通过（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
 | 真实发票 OCR | 未做质量验收：缺百度云 Key（2026-11-27）；CI 只覆盖响应解析与未配置/失败路径，**真实票面识别率未知** | ❌ 手工验收，未进门禁 |
-| 移动端 / Linux 视觉基线 | 移动端布局与模拟套件已移除（2026-11-27）：只承诺桌面布局，手机浏览器仅保证不横向溢出；Linux 视觉基线 2026-11-24 已生成并提交（10 张，CI `visual` job 转比较、仍观察） | 移动端 ❌ 不在承诺范围；Linux 基线 ✅ |
+| 移动端 / Linux 视觉基线 | 移动端布局与模拟套件已移除（2026-11-27）：只承诺桌面布局，手机浏览器仅保证不横向溢出；Linux 视觉基线 2026-11-29 已按当前 UI 重建（9 张，CI `visual` job 为硬门禁） | 移动端 ❌ 不在承诺范围；Linux 基线 ✅ |
 
 **因此：CI 全绿只能证明「离线可回归」，不能证明「真实世界可用」。** 上线分级（内部演示 / 受控灰度 / 公网 v1）以 P0 执行快照 §5 为准。
 

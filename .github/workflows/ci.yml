@@ -452,13 +452,11 @@ jobs:
 
   # 视觉回归：与生成器用同一个 Playwright 官方镜像（浏览器/字体/依赖固定），
   # 只有仓库里存在 `*-chromium-linux.png` 基线时才真正比较；没有基线时只发 notice，
-  # 不制造“看起来跑过了”的假绿。
-  # 当前 continue-on-error=true（观察）：Linux 基线需要先由 visual-baseline.yml 生成并提交，
-  # 首次比较通过后再转硬门禁，条件见 docs/guide/ci.md。
+  # 不制造“看起来跑过了”的假绿。基线由 visual-baseline.yml（人工触发）生成，
+  # 2026-11-29 起为硬门禁（continue-on-error 已移除，且列入 main 必需检查）。
   visual:
-    name: Visual / 11 页截图回归（Linux 基线，观察中）
+    name: Visual / 页面截图回归（Linux 基线）
     runs-on: ubuntu-latest
-    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-jammy
       options: --ipc=host

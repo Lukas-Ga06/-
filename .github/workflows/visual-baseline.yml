@@ -11,8 +11,8 @@ name: Visual baseline (Linux)
 #   1) Actions → "Visual baseline (Linux)" → Run workflow（选分支）；
 #   2) 下载产物 `visual-linux-baselines`；
 #   3) 把其中的 `*-chromium-linux.png` 放进 travel-agent-web/e2e/visual/pages.spec.ts-snapshots/ 并提交；
-#   4) ci.yml 的 `visual` job 检测到 Linux 基线后自动从“跳过”变为“比较”，从观察转正时
-#      把该 job 的 continue-on-error 去掉即可。
+#   4) ci.yml 的 `visual` job 检测到 Linux 基线后自动从“跳过”变为“比较”；
+#      该 job 已是硬门禁（2026-11-29 移除 continue-on-error 并列入 main 必需检查）。
 #
 # 生成与比较用同一镜像（同一 tag），避免“生成时新、比较时旧”的浏览器版本漂移。
 
