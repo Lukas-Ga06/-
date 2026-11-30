@@ -2,14 +2,20 @@ package com.travel.agent.controller;
 
 import com.travel.agent.dto.ApiResponse;
 import com.travel.agent.dto.FootprintDtos;
+import com.travel.agent.dto.FootprintTransferDtos;
 import com.travel.agent.entity.User;
+import com.travel.agent.exception.BusinessException;
 import com.travel.agent.service.AuthService;
 import com.travel.agent.service.FootprintService;
 import com.travel.agent.service.FootprintStatsService;
+import com.travel.agent.service.FootprintTransferService;
 import com.travel.agent.util.Paging;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -22,7 +28,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 足迹（P1-1）：手工 CRUD、行程项补记、足迹照片、标签（V39）。
@@ -36,6 +44,7 @@ public class FootprintController {
 
     private final FootprintService footprintService;
     private final FootprintStatsService footprintStatsService;
+    private final FootprintTransferService footprintTransferService;
     private final AuthService authService;
 
     /**
@@ -80,6 +89,55 @@ public class FootprintController {
     public ApiResponse<FootprintDtos.FootprintStatsResponse> stats(Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
         return ApiResponse.ok(footprintStatsService.stats(user.getId()));
+    }
+
+    /**
+     * 导出本人足迹：format=json（完整快照，含标签与照片元数据）/ xlsx（中文表头，可当模板）。
+     * 返回附件下载；文件不含照片二进制，导入不还原照片（见 capability-boundaries §1.7）。
+     */
+    @GetMapping("/api/footprints/export")
+    public ResponseEntity<byte[]> export(@RequestParam(defaultValue = "json") String format,
+                                         Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        String normalized = format == null ? "json" : format.trim().toLowerCase(Locale.ROOT);
+        byte[] body;
+        MediaType mediaType;
+        String extension;
+        if ("json".equals(normalized)) {
+            body = footprintTransferService.exportJson(user);
+            mediaType = MediaType.APPLICATION_JSON;
+            extension = "json";
+        } else if ("xlsx".equals(normalized)) {
+            body = footprintTransferService.exportXlsx(user);
+            mediaType = MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            extension = "xlsx";
+        } else {
+            throw new BusinessException(400, "format 只支持 json / xlsx");
+        }
+        String filename = footprintTransferService.exportFilename(user.getUsername(), extension);
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(filename, StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .body(body);
+    }
+
+    /**
+     * 导入足迹：multipart + mode=dryrun|skip|overwrite。
+     * dryrun 只预览；skip 逐行容错；overwrite 先校验全部行，任何失败整体回滚。
+     * JSON 只接受本人导出（username 不符 403）；xlsx 没有来源身份，但 tripId 逐行校验归属。
+     */
+    @PostMapping("/api/footprints/import")
+    public ApiResponse<FootprintTransferDtos.ImportReport> importFootprints(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "dryrun") String mode,
+            Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        return ApiResponse.ok(footprintTransferService.importFile(user, file, mode));
     }
 
     /** 标签联想：只返回本人词表，按使用频次降序，最多 10 条（供表单与筛选栏补全） */

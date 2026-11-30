@@ -470,7 +470,40 @@ public class FootprintService {
     }
 
     /** 一批足迹的标签名：一次取绑定、一次取词表；按名称升序，前端无需再排序 */
-    private Map<Long, List<String>> tagNamesByFootprintIds(Collection<Long> footprintIds) {
+    /** 导入前校验：不写库，只跑与手工写入同一套业务校验（地点/省份/交通/行程归属/时间） */
+    void validateForImport(Long userId, FootprintDtos.FootprintRequest request) {
+        requirePlaceName(request.getPlaceName());
+        requireOwnedTripId(request.getTripId(), userId);
+        requireProvince(request.getProvince());
+        requireTransportMode(request.getTransportMode());
+        parseVisitedAt(request.getVisitedAt(), null);
+    }
+
+    /** 导入覆盖：与手工 update 不同，这里把整行字段**全量替换**（含清空），供 M5 overwrite 复用 */
+    @Transactional
+    public FootprintDtos.FootprintResponse replaceForImport(Long id, Long userId,
+                                                            FootprintDtos.FootprintRequest request) {
+        Footprint footprint = requireOwned(id, userId);
+        footprint.setTripId(requireOwnedTripId(request.getTripId(), userId));
+        footprint.setCityName(trimToNull(request.getCityName()));
+        footprint.setPlaceName(requirePlaceName(request.getPlaceName()));
+        footprint.setLatitude(request.getLatitude());
+        footprint.setLongitude(request.getLongitude());
+        footprint.setVisitedAt(parseVisitedAt(request.getVisitedAt(), footprint.getVisitedAt()));
+        footprint.setNote(trimToNull(request.getNote()));
+        footprint.setProvince(requireProvince(request.getProvince()));
+        footprint.setDistrict(trimToNull(request.getDistrict()));
+        footprint.setStayDays(request.getStayDays());
+        footprint.setCompanions(request.getCompanions());
+        footprint.setTransportMode(requireTransportMode(request.getTransportMode()));
+        footprint.setPerCapitaCost(request.getPerCapitaCost());
+        Footprint saved = footprintRepository.save(footprint);
+        replaceTags(userId, saved.getId(), request.getTags());
+        return toResponse(saved);
+    }
+
+    /** 标签名按足迹批量取回（导出用）：一次查询取 tag_id，再取名字 */
+    Map<Long, List<String>> tagNamesByFootprintIds(Collection<Long> footprintIds) {
         List<FootprintTag> links = footprintTagRepository.findByFootprintIdIn(footprintIds);
         if (links.isEmpty()) {
             return Map.of();

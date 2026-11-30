@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/footprints/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/footprints/from-itinerary/{itemId}": {
         parameters: {
             query?: never;
@@ -574,6 +590,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["fromItinerary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importFootprints"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1573,6 +1605,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseImportReport: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["ImportReport"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseItineraryItemDTO: {
             /** Format: int32 */
             code?: number;
@@ -2231,6 +2270,24 @@ export interface components {
             id?: number;
             operationType?: string;
             reason?: string;
+        };
+        ImportError: {
+            message?: string;
+            /** Format: int32 */
+            row?: number;
+        };
+        ImportReport: {
+            /** Format: int32 */
+            created?: number;
+            dryRun?: boolean;
+            errors?: components["schemas"]["ImportError"][];
+            mode?: string;
+            /** Format: int32 */
+            skipped?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            updated?: number;
         };
         ItineraryItemDTO: {
             completedAt?: string;
@@ -3997,6 +4054,28 @@ export interface operations {
             };
         };
     };
+    export: {
+        parameters: {
+            query?: {
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     fromItinerary: {
         parameters: {
             query?: never;
@@ -4015,6 +4094,35 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    importFootprints: {
+        parameters: {
+            query?: {
+                mode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseImportReport"];
                 };
             };
         };
