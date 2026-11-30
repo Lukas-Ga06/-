@@ -1991,6 +1991,9 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "thumbUrl" : {
+            "type" : "string"
+          },
           "url" : {
             "type" : "string"
           }
@@ -4986,6 +4989,14 @@
             "format" : "int64",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "variant",
+          "required" : false,
+          "schema" : {
+            "default" : "orig",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -5017,6 +5028,21 @@
         }, {
           "in" : "query",
           "name" : "city",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "keyword",
           "required" : false,
           "schema" : {
             "type" : "string"

@@ -89,6 +89,8 @@ public class FootprintDtos {
         private String createdAt;
         /** 原图地址；<img> 不能自定义请求头，读取时需带 media-read 短期票据 */
         private String url;
+        /** 缩略图地址（长边 480、JPEG）；图墙用它省流量，缺失时服务端懒生成 */
+        private String thumbUrl;
 
         public static FootprintPhotoResponse from(FootprintPhoto photo) {
             return FootprintPhotoResponse.builder()
@@ -100,6 +102,7 @@ public class FootprintDtos {
                     .sortOrder(photo.getSortOrder())
                     .createdAt(photo.getCreatedAt() == null ? null : photo.getCreatedAt().toString())
                     .url("/api/footprint-photos/" + photo.getId() + "/raw")
+                    .thumbUrl("/api/footprint-photos/" + photo.getId() + "/raw?variant=thumb")
                     .build();
         }
     }

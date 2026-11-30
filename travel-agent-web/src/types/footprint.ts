@@ -39,6 +39,8 @@ export interface FootprintPhoto {
   sortOrder?: number | null;
   createdAt?: string | null;
   url: string;
+  /** 缩略图地址（长边 480）；照片墙优先用它，缺失时服务端按需生成 */
+  thumbUrl?: string | null;
 }
 
 export interface TravelDiary {

@@ -250,6 +250,7 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
           photos={photos}
           ticket={ticket}
           uploading={uploading || photosLoading}
+          maxCount={9}
           onUpload={(file) => void upload(file)}
           onDelete={(id) => void removePhoto(id)}
         />

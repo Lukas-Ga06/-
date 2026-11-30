@@ -556,6 +556,18 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 | `sort_order` | `INT` | 否 | 排序，默认 0 |
 | `created_at` | `TIMESTAMP` | 是 | 上传时间 |
 
+照片字节的两条约定（2026-11-30）：
+
+- **张数上限 9 张**（`FootprintService.MAX_PHOTOS`）：第 10 张返回 400，判断依据是 `countByFootprintId`，
+  与行程照片的 `travel.photos.max-per-trip`（配置项）相互独立。
+- **压缩与缩略图**：长边超过 2400 的 JPEG 按比例收到 2400 后重编码（q0.85）；PNG / GIF / WebP 与小图
+  保存原始字节，避免动图只剩一帧、透明底变黑。每张照片另存一个缩略图对象，键名为
+  `thumb_<stored_name 主名>.jpg`（长边 480、q0.8）：缺失时由读取入口 `?variant=thumb` 现场生成并回写
+  （存量照片不需要一次性补偿脚本），原图不可解码（如 HEIC）时回退原图。缩略图与重编码前先按 EXIF
+  Orientation 把像素转到显示方向，否则手机竖拍图会横躺。
+  `size_bytes` 只记落盘原图的实际字节，**缩略图不单独计入用户配额**；删照片时原图与缩略图两份对象
+  一起在事务提交后清理。
+
 ### 2.5.6 `travel_diary` — 旅行日记（V36，索引 `idx_travel_diary_user_date (user_id, diary_date)`、`idx_travel_diary_trip (trip_id)`、`idx_travel_diary_footprint (footprint_id)`）
 
 自由文本 + 日期；`trip_id` / `footprint_id` 都可空，删行程/删足迹只解绑对应列，正文保留。

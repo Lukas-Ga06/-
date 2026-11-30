@@ -1943,6 +1943,7 @@ export interface components {
             sizeBytes?: number;
             /** Format: int32 */
             sortOrder?: number;
+            thumbUrl?: string;
             url?: string;
         };
         FootprintRequest: {
@@ -3542,7 +3543,9 @@ export interface operations {
     };
     rawPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                variant?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -3567,6 +3570,8 @@ export interface operations {
             query?: {
                 tripId?: number;
                 city?: string;
+                year?: number;
+                keyword?: string;
                 limit?: number;
                 offset?: number;
             };

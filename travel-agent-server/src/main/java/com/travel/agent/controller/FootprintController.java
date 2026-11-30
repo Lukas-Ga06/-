@@ -36,18 +36,23 @@ public class FootprintController {
     private final FootprintService footprintService;
     private final AuthService authService;
 
-    /** 列表：tripId / city 可选过滤，返回 data + pagination（limit 默认 20、上限 200） */
+    /**
+     * 列表：tripId / city / year / keyword 可选过滤，返回 data + pagination
+     * （limit 默认 20、上限 200）。keyword 匹配地点名 / 城市 / 备注（包含匹配）。
+     */
     @GetMapping("/api/footprints")
     public ApiResponse<List<FootprintDtos.FootprintResponse>> list(
             @RequestParam(required = false) Long tripId,
             @RequestParam(required = false) String city,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "" + Paging.DEFAULT_PAGE_LIMIT) int limit,
             @RequestParam(defaultValue = "0") int offset,
             Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
         int size = Paging.normalizeLimit(limit);
         int from = Paging.normalizeOffset(offset);
-        var page = footprintService.list(user.getId(), tripId, city, from, size);
+        var page = footprintService.list(user.getId(), tripId, city, year, keyword, from, size);
         return ApiResponse.ok(page.getContent(), Paging.meta(page.getTotalElements(), size, from));
     }
 
@@ -114,11 +119,16 @@ public class FootprintController {
         return ApiResponse.ok(null);
     }
 
-    /** 原图：&lt;img&gt; 不能自定义请求头，可用 {@code ?ticket=}（media-read）兜底认证 */
+    /**
+     * 照片：默认原图，{@code ?variant=thumb} 取缩略图（缺失时服务端懒生成）。
+     * &lt;img&gt; 不能自定义请求头，可用 {@code ?ticket=}（media-read）兜底认证。
+     */
     @GetMapping("/api/footprint-photos/{id}/raw")
-    public ResponseEntity<Resource> rawPhoto(@PathVariable Long id, Authentication authentication) {
+    public ResponseEntity<Resource> rawPhoto(@PathVariable Long id,
+                                             @RequestParam(defaultValue = "orig") String variant,
+                                             Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
-        FootprintService.StoredPhoto stored = footprintService.fileFor(id, user.getId());
-        return MediaRawResponse.of(stored.photo().getContentType(), stored.resource());
+        FootprintService.StoredPhoto stored = footprintService.fileFor(id, user.getId(), variant);
+        return MediaRawResponse.of(stored.contentType(), stored.resource());
     }
 }

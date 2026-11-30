@@ -11,18 +11,27 @@ import com.travel.agent.repository.FootprintRepository;
 import com.travel.agent.repository.ItineraryItemRepository;
 import com.travel.agent.repository.TravelDiaryRepository;
 import com.travel.agent.util.Paging;
+import com.travel.agent.util.PhotoImages;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -47,28 +56,37 @@ public class FootprintService {
     private final PhotoStore storage;
     private final PhotoQuotaService photoQuotaService;
 
-    /** 足迹照片 + 原图资源（本地文件或对象存储流） */
-    public record StoredPhoto(FootprintPhoto photo, Resource resource) {
+    /** 足迹照片 + 原图/缩略图资源（本地文件或对象存储流）；contentType 随变体变化 */
+    public record StoredPhoto(FootprintPhoto photo, Resource resource, String contentType) {
     }
 
-    /** 分页列表：tripId / city 都是可选过滤，排序固定为到访时间倒序 + id 倒序 */
+    /** 单条足迹的照片张数上限（产品口径：9 张，够一次旅行的精选；超出由用户先删再传） */
+    public static final int MAX_PHOTOS = 9;
+
+    /** 照片读取支持的版本：orig = 原图（默认），thumb = 缩略图 */
+    private static final String VARIANT_ORIGINAL = "orig";
+    private static final String VARIANT_THUMB = "thumb";
+
+    /** 关键词 LIKE 的转义符：用户输入的 % / _ 按字面匹配，不当通配符 */
+    private static final char LIKE_ESCAPE = '\\';
+
+    /** 年份筛选的合理区间；越界按空结果处理（见 {@link #filter}） */
+    private static final int MIN_YEAR = 1000;
+    private static final int MAX_YEAR = 9999;
+
+    /**
+     * 分页列表：tripId / city / year / keyword 都是可选过滤，排序固定为到访时间倒序 + id 倒序。
+     *
+     * <p>{@code year} 按到访年份筛选；{@code keyword} 对地点名 / 城市 / 备注做包含匹配
+     * （大小写不敏感，{@code %} 与 {@code _} 按字面匹配，不当通配符）。
+     */
     public Page<FootprintDtos.FootprintResponse> list(Long userId, Long tripId, String city,
+                                                      Integer year, String keyword,
                                                       int offset, int limit) {
-        String normalizedCity = trimToNull(city);
-        Pageable pageable = Paging.pageable(offset, limit, null);
-        Page<Footprint> page;
-        if (tripId != null && normalizedCity != null) {
-            page = footprintRepository.findByUserIdAndTripIdAndCityNameOrderByVisitedAtDescIdDesc(
-                    userId, tripId, normalizedCity, pageable);
-        } else if (tripId != null) {
-            page = footprintRepository.findByUserIdAndTripIdOrderByVisitedAtDescIdDesc(
-                    userId, tripId, pageable);
-        } else if (normalizedCity != null) {
-            page = footprintRepository.findByUserIdAndCityNameOrderByVisitedAtDescIdDesc(
-                    userId, normalizedCity, pageable);
-        } else {
-            page = footprintRepository.findByUserIdOrderByVisitedAtDescIdDesc(userId, pageable);
-        }
+        Pageable pageable = Paging.pageable(offset, limit,
+                Sort.by(Sort.Order.desc("visitedAt"), Sort.Order.desc("id")));
+        Page<Footprint> page = footprintRepository.findAll(
+                filter(userId, tripId, trimToNull(city), year, trimToNull(keyword)), pageable);
         return withPhotoCounts(page);
     }
 
@@ -132,8 +150,8 @@ public class FootprintService {
     public void delete(Long id, Long userId) {
         Footprint footprint = requireOwned(id, userId);
         List<String> photoFiles = photoRepository.findByFootprintIdOrderBySortOrderAscIdAsc(id).stream()
-                .map(FootprintPhoto::getStoredName)
-                .filter(java.util.Objects::nonNull)
+                .filter(photo -> photo.getStoredName() != null)
+                .flatMap(photo -> photoFiles(photo).stream())
                 .toList();
         photoRepository.deleteByFootprintId(id);
         travelDiaryRepository.clearFootprintId(id);
@@ -157,11 +175,29 @@ public class FootprintService {
 
     // ==================== 照片 ====================
 
+    /**
+     * 上传照片：张数上限 → 类型/大小校验 → 配额 → 压缩 + 缩略图 → 先元数据后落盘。
+     *
+     * <p>{@code size_bytes} 记落盘后的原图字节数（重编码只会更小），缩略图不计配额；
+     * 落盘失败时两份文件一起清掉，避免留下回收不到的孤儿对象。
+     */
     @Transactional
     public FootprintPhoto uploadPhoto(Long footprintId, Long userId, MultipartFile file) {
         Footprint footprint = requireOwned(footprintId, userId);
         PhotoUploadPolicy.Prepared prepared = PhotoUploadPolicy.prepare(file);
+        if (photoRepository.countByFootprintId(footprint.getId()) >= MAX_PHOTOS) {
+            throw new BusinessException(400, "每条足迹最多 " + MAX_PHOTOS + " 张照片，请先删除一些");
+        }
+        byte[] source;
+        try {
+            source = file.getBytes();
+        } catch (IOException e) {
+            throw new BusinessException(400, "无法读取上传文件，请重试");
+        }
+        // 配额按上传字节判断（生成物只会更小，不会突破配额），缩略图不单独计费
         photoQuotaService.assertCanUpload(userId, file.getSize());
+        PhotoImages.Processed processed = PhotoImages.process(source, prepared.contentType());
+        String thumbName = PhotoImages.thumbnailName(prepared.storedName());
         // 与行程照片同序：先写元数据、再落盘；落盘失败清理半成品并回滚事务
         FootprintPhoto photo = photoRepository.save(FootprintPhoto.builder()
                 .footprintId(footprint.getId())
@@ -169,13 +205,17 @@ public class FootprintService {
                 .storedName(prepared.storedName())
                 .originalName(file.getOriginalFilename())
                 .contentType(prepared.contentType())
-                .sizeBytes(file.getSize())
+                .sizeBytes((long) processed.originalBytes().length)
                 .sortOrder((int) photoRepository.countByFootprintId(footprint.getId()))
                 .build());
         try {
-            storage.store(file, prepared.storedName());
+            storage.store(processed.originalBytes(), prepared.storedName(), prepared.contentType());
+            if (processed.thumbnailBytes() != null) {
+                storage.store(processed.thumbnailBytes(), thumbName, PhotoImages.THUMBNAIL_CONTENT_TYPE);
+            }
         } catch (RuntimeException e) {
             storage.deleteQuietly(prepared.storedName());
+            storage.deleteQuietly(thumbName);
             throw e;
         }
         return photo;
@@ -186,14 +226,22 @@ public class FootprintService {
         return photoRepository.findByFootprintIdOrderBySortOrderAscIdAsc(footprintId);
     }
 
-    /** 读取原图：先按 user_id 校验归属，再确认文件还在 */
-    public StoredPhoto fileFor(Long photoId, Long userId) {
+    /**
+     * 读取照片：先按 user_id 校验归属与文件存在，再按 {@code variant} 取原图或缩略图。
+     * 缩略图对象缺失时从原图懒生成并回写（存量照片不需要一次性补偿脚本）；
+     * 原图不可解码（HEIC / 损坏文件）时回退原图，不制造 404。
+     */
+    public StoredPhoto fileFor(Long photoId, Long userId, String variant) {
         FootprintPhoto photo = photoRepository.findByIdAndUserId(photoId, userId)
                 .orElseThrow(() -> new BusinessException(404, "照片不存在或无权访问"));
         if (!storage.exists(photo.getStoredName())) {
             throw new BusinessException(404, "照片文件不存在（可能已被清理）");
         }
-        return new StoredPhoto(photo, storage.read(photo.getStoredName()));
+        String name = resolveVariantName(photo, variant);
+        String contentType = PhotoImages.thumbnailName(photo.getStoredName()).equals(name)
+                ? PhotoImages.THUMBNAIL_CONTENT_TYPE
+                : photo.getContentType();
+        return new StoredPhoto(photo, storage.read(name), contentType);
     }
 
     @Transactional
@@ -201,7 +249,7 @@ public class FootprintService {
         FootprintPhoto photo = photoRepository.findByIdAndUserId(photoId, userId)
                 .orElseThrow(() -> new BusinessException(404, "照片不存在或无权访问"));
         photoRepository.delete(photo);
-        PhotoFileDeletion.afterCommit(storage, List.of(photo.getStoredName()));
+        PhotoFileDeletion.afterCommit(storage, photoFiles(photo));
     }
 
     // ==================== 内部 ====================
@@ -209,6 +257,43 @@ public class FootprintService {
     private Footprint requireOwned(Long id, Long userId) {
         return footprintRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new BusinessException(404, "足迹不存在或无权访问"));
+    }
+
+    /** 变体归一：空/缺省按原图；只接受 orig / thumb，其它值 400 */
+    private String resolveVariantName(FootprintPhoto photo, String variant) {
+        String normalized = variant == null || variant.isBlank() ? VARIANT_ORIGINAL : variant.trim();
+        return switch (normalized) {
+            case VARIANT_ORIGINAL -> photo.getStoredName();
+            case VARIANT_THUMB -> ensureThumbnail(photo);
+            default -> throw new BusinessException(400, "不支持的图片版本，仅支持 orig 或 thumb");
+        };
+    }
+
+    /** 缩略图懒生成：对象在就直接用；原图不可解码则退回原图（浏览降级，不是错误） */
+    private String ensureThumbnail(FootprintPhoto photo) {
+        String thumbName = PhotoImages.thumbnailName(photo.getStoredName());
+        if (storage.exists(thumbName)) {
+            return thumbName;
+        }
+        byte[] generated = PhotoImages.thumbnail(readBytes(photo.getStoredName()));
+        if (generated == null) {
+            return photo.getStoredName();
+        }
+        storage.store(generated, thumbName, PhotoImages.THUMBNAIL_CONTENT_TYPE);
+        return thumbName;
+    }
+
+    private byte[] readBytes(String storedName) {
+        try (InputStream in = storage.read(storedName).getInputStream()) {
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new BusinessException(500, "照片读取失败，请重试");
+        }
+    }
+
+    /** 一张照片对应的全部存储对象：原图 + 缩略图（删除时两份都要清） */
+    private static List<String> photoFiles(FootprintPhoto photo) {
+        return List.of(photo.getStoredName(), PhotoImages.thumbnailName(photo.getStoredName()));
     }
 
     /** tripId 可空；非空时必须属于当前用户（与删行程后 tripId 置空的口径一致） */
@@ -227,6 +312,49 @@ public class FootprintService {
                         FootprintPhotoRepository.FootprintPhotoCount::getTotal));
         return page.map(footprint -> FootprintDtos.FootprintResponse.from(footprint,
                 counts.getOrDefault(footprint.getId(), 0L)));
+    }
+
+    /**
+     * 列表过滤条件：只拼调用方真正传了的条件，全部 AND；userId 恒定。
+     *
+     * <p>关键词匹配用小写比较（跨 H2/MySQL 行为一致；中文不受影响），并转义 {@code %} / {@code _}，
+     * 否则用户搜「100%」会变成全表匹配。年份越界（&lt;1000 或 &gt;9999）视为没有任何命中，
+     * 不抛错——筛选参数错写不该把列表打成 500，也不新增错误码。
+     */
+    private static Specification<Footprint> filter(Long userId, Long tripId, String city,
+                                                   Integer year, String keyword) {
+        String like = keyword == null ? null
+                : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("userId"), userId));
+            if (tripId != null) {
+                predicates.add(cb.equal(root.get("tripId"), tripId));
+            }
+            if (city != null) {
+                predicates.add(cb.equal(root.get("cityName"), city));
+            }
+            if (year != null) {
+                if (year < MIN_YEAR || year > MAX_YEAR) {
+                    predicates.add(cb.disjunction());
+                } else {
+                    Path<LocalDateTime> visitedAt = root.get("visitedAt");
+                    predicates.add(cb.greaterThanOrEqualTo(visitedAt, LocalDateTime.of(year, 1, 1, 0, 0)));
+                    predicates.add(cb.lessThan(visitedAt, LocalDateTime.of(year + 1, 1, 1, 0, 0)));
+                }
+            }
+            if (like != null) {
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.<String>get("placeName")), like, LIKE_ESCAPE),
+                        cb.like(cb.lower(root.<String>get("cityName")), like, LIKE_ESCAPE),
+                        cb.like(cb.lower(root.<String>get("note")), like, LIKE_ESCAPE)));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private static String requirePlaceName(String raw) {

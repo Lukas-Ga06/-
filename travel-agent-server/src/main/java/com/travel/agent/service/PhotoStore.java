@@ -14,6 +14,12 @@ public interface PhotoStore {
 
     void store(MultipartFile file, String storedName);
 
+    /**
+     * 写入已在内存中的字节：重编码后的原图与缩略图（没有 MultipartFile 可用）。
+     * contentType 由调用方给定（生成物是 JPEG，与原图声明的类型无关）。
+     */
+    void store(byte[] content, String storedName, String contentType);
+
     boolean exists(String storedName);
 
     /** 原图读取：本地实现返回文件资源，S3 实现返回对象流资源 */

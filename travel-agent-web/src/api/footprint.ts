@@ -11,6 +11,10 @@ import type {
 export interface FootprintQuery {
   tripId?: number;
   city?: string;
+  /** 到访年份（服务端按年筛选） */
+  year?: number;
+  /** 关键词：匹配地点名 / 城市 / 备注 */
+  keyword?: string;
   limit?: number;
   offset?: number;
 }
@@ -19,6 +23,8 @@ export function listFootprints(query: FootprintQuery = {}): Promise<PageResult<F
   return getPage<Footprint>('/footprints', {
     tripId: query.tripId,
     city: query.city,
+    year: query.year,
+    keyword: query.keyword,
     limit: query.limit,
     offset: query.offset,
   });
@@ -106,7 +112,9 @@ export function deleteDiaryPhoto(id: number): Promise<void> {
   return request<void>({ url: `/diary-photos/${id}`, method: 'delete' });
 }
 
-/** 原图地址：<img> 不能自定义请求头，带上 media-read 短期票据 */
+/** 原图/缩略图地址：<img> 不能自定义请求头，带上 media-read 短期票据（地址已带查询参数时用 & 续接） */
 export function footprintPhotoSrc(photo: { url: string }, ticket: string | null): string {
-  return ticket ? `${photo.url}?ticket=${encodeURIComponent(ticket)}` : photo.url;
+  if (!ticket) return photo.url;
+  const separator = photo.url.includes('?') ? '&' : '?';
+  return `${photo.url}${separator}ticket=${encodeURIComponent(ticket)}`;
 }
