@@ -554,6 +554,12 @@ if (Test-StubHost $hostName) {
     Write-Warn '端点指向本机回环地址：本次结果标 STUB-ONLY，不构成真实端点验收。'
 }
 if ([string]::IsNullOrWhiteSpace($Bucket)) { Write-Host '-Bucket 必填' -ForegroundColor Red; exit 2 }
+# 防呆：OSS 只支持 virtual-hosted。MinIO 的 -PathStyle 口径套到 OSS 上会得到 400/签名错误，
+# 现场很难第一时间分辨是配置错还是凭证错；这里在启动实例前直接拒绝。
+if ($PathStyle -and $hostName -match '(?i)(aliyuncs\.com|\.oss-)') {
+    Write-Host ('拒绝：端点 ' + $Endpoint + ' 是阿里云 OSS，只支持 virtual-hosted，不要加 -PathStyle（.env.local 里的 S3_PATH_STYLE=true 是 MinIO 口径）。') -ForegroundColor Red
+    exit 2
+}
 if ([string]::IsNullOrWhiteSpace($AccessKey) -or [string]::IsNullOrWhiteSpace($SecretKey)) {
     Write-Host '缺少凭证：用 -AccessKey/-SecretKey 或环境变量 S3_ACCESS_KEY/S3_SECRET_KEY。' -ForegroundColor Red
     exit 2
