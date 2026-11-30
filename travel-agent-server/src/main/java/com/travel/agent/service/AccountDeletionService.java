@@ -66,6 +66,9 @@ public class AccountDeletionService {
                 "SELECT stored_name FROM footprint_photo WHERE user_id = ?", String.class, userId));
         storedNames.addAll(jdbcTemplate.queryForList(
                 "SELECT stored_name FROM travel_diary_photo WHERE user_id = ?", String.class, userId));
+        // V41：头像对象只存 users.avatar_key，必须在删 users 行之前收集
+        storedNames.addAll(jdbcTemplate.queryForList(
+                "SELECT avatar_key FROM users WHERE id = ? AND avatar_key IS NOT NULL", String.class, userId));
 
         // V24：先让该用户已签发的 token 全部失效（版本+1），再删行。
         // 提交后旧 token 的 uid 查不到用户、ver 也对不上，双保险；回滚时版本一起回滚，不留半状态。

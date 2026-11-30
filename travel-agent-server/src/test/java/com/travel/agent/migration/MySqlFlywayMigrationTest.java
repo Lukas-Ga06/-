@@ -215,7 +215,7 @@ class MySqlFlywayMigrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("空库全量 Flyway 迁移（V1..V40 MySQL 链）+ Hibernate validate 35 个实体")
+    @DisplayName("空库全量 Flyway 迁移（V1..V41 MySQL 链）+ Hibernate validate 35 个实体")
     void freshDatabaseAppliesEveryMigrationAndMatchesEntities() throws Exception {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertThat(schema)
@@ -252,7 +252,7 @@ class MySqlFlywayMigrationTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(expectedVersions)
-                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V40，V14 仅 H2）")
+                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V41，V14 仅 H2）")
                 .containsAll(DOCUMENTED_MYSQL_VERSIONS);
         assertThat(expectedVersions)
                 .as("V14 是 H2 专属脚本，MySQL locations 不应包含它")
@@ -416,7 +416,7 @@ class MySqlFlywayMigrationTest {
 
     private static List<String> documentedMysqlVersions() {
         List<String> versions = new ArrayList<>();
-        for (int version = 1; version <= 40; version++) {
+        for (int version = 1; version <= 41; version++) {
             if (version != 14) { // V14 是 H2 专属（llm_quota_usage 唯一键）
                 versions.add(String.valueOf(version));
             }
@@ -505,7 +505,7 @@ class MySqlFlywayMigrationTest {
                 "user_id", "title", "destination", "note", "target_year", "status",
                 "footprint_id", "created_at", "fulfilled_at");
         // 其他实体基线列（证明表不是空壳）
-        addRequired(required, "users", "username", "password", "nickname");
+        addRequired(required, "users", "username", "password", "nickname", "avatar_key", "bio");
         addRequired(required, "rag_document", "doc_key", "fingerprint", "user_id");
         addRequired(required, "rag_document_version", "document_id", "version_no", "status");
         addRequired(required, "rag_chunk", "document_id", "version_id", "content");

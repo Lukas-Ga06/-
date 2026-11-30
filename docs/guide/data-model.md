@@ -6,7 +6,7 @@
 
 
 
-本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**32 个 JPA 实体对应 32 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **38 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
+本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**35 个 JPA 实体对应 35 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **41 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
 
 
 
@@ -273,6 +273,10 @@ erDiagram
 | `created_at` | `TIMESTAMP` | 是 | 注册时间，`@PrePersist` 兜底 |
 
 | `token_version` | `BIGINT` | 否 | V24：登录 token 版本，默认 0；+1 即吊销该用户已签发的全部 token（注销、改密、踢下线同一机制） |
+
+| `avatar_key` | `VARCHAR(120)` | 是 | V41：头像对象 key（`PhotoStore`）；NULL = 没设置，前端回退昵称首字。**不计照片配额**，换头像/删头像在事务提交后删旧对象 |
+
+| `bio` | `VARCHAR(500)` | 是 | V41：一句自我介绍；空白串按清空处理，不写空字符串 |
 
 
 
@@ -1671,6 +1675,8 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 39 | `V39__footprint_tags.sql` | `db/migration` | 新增 `tag` / `footprint_tag` 两表：`uk_tag_user_name (user_id, name)`、`uk_footprint_tag (footprint_id, tag_id)`、`idx_footprint_tag_tag (tag_id)` | 标签是用户私有词表；单独 join 表支持「按标签筛选」走索引与「删标签只解绑」，避免在 footprint 上存 JSON 数组导致全表扫描与并发覆盖。**不写种子数据** |
 
 | 40 | `V40__wishlist.sql` | `db/migration` | 新增 `wishlist` 表 + `idx_wishlist_user_status (user_id, status)` / `idx_wishlist_footprint (footprint_id)` | 行前心愿与行后足迹解耦：fulfill 同事务生成手工足迹并回写 `footprint_id`；删足迹只解绑。**不写种子数据** |
+
+| 41 | `V41__user_profile.sql` | `db/migration` | `users` 追加两个可空列 `avatar_key` / `bio` | 头像只存对象 key（复用 PhotoStore，不计照片配额）、简介为展示资料；两列可空以兼容全部存量账号，旧代码不读不影响启动 |
 
 
 

@@ -162,6 +162,7 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 - `FootprintRequest` / `FootprintResponse` 各新增 6 个可空字段：`province` / `district` / `stayDays` / `companions` / `transportMode` / `perCapitaCost`（PUT 语义仍是「null 保持原值、空串清空」）；
 - V39 标签：`FootprintRequest.tags`（`null` = 保持原样、`[]` = 清空、单条最多 10 个、单名最多 20 字），`FootprintResponse.tags`（名称升序）与 `coverThumbUrl`（第一张照片的缩略图地址，无照片为 `null`）；新增 `GET /api/tags?keyword=`（≤10 条，按绑定足迹数降序、同频按名称升序）与 `DELETE /api/tags/{id}`（只解绑、不删足迹；非本人一律 404）。
 - V40 心愿单：`GET /api/wishlist?status=`（`pending` / `fulfilled` / `archived`，缺省全部，创建时间倒序）、`POST /api/wishlist`、`PUT /api/wishlist/{id}`、`DELETE /api/wishlist/{id}`；`POST /api/wishlist/{id}/fulfill`（body 可空，字段同 `FootprintRequest`；缺省地点名 = 标题、城市 = 目的地、备注 = 心愿备注；同一事务生成手工足迹并回写，重复 / 已归档 409）与 `POST /api/wishlist/{id}/archive`（仅 `pending` 可归档）。
+- V41 个人资料：`GET /api/auth/me` 增加 `bio` / `avatarUrl`，`PUT /api/auth/me` 更新昵称 / 简介（null = 保持、空串 = 清空），`POST /api/auth/me/avatar`（multipart，≤2MB，不计照片配额）、`DELETE /api/auth/me/avatar`；头像读取 `GET /api/users/{id}/avatar/raw`（登录态或 media-read 票据，未设置 / 用户不存在 404，响应头同照片通道）。
 
 这些字段只改在 Java 代码里，所以**快照与前端类型必须重新生成**：按第 3 节两条命令重建
 （`mvn -B -Dtest=OpenApiSnapshotTest -Dopenapi.update=true test` → `npm run api:generate`），
