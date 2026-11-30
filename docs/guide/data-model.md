@@ -179,6 +179,8 @@ erDiagram
 
 | `footprint_tag`（`FootprintTag` / `FootprintTagId`） | 足迹–标签绑定（V39） | `(footprint_id, tag_id)` |
 
+| `wishlist`（`Wishlist`） | 心愿单（V40） | `id` |
+
 | `travel_diary`（`TravelDiary`） | 日记（P1-1 / V36） | `id` |
 
 | `travel_diary_photo`（`TravelDiaryPhoto`） | 日记照片（P1-1 / V36） | `id` |
@@ -624,6 +626,25 @@ V38 追加 6 个补充列（`province` / `district` / `stay_days` / `companions`
 | --- | --- | --- | --- |
 | `footprint_id` | `BIGINT` | 否 | 足迹 id |
 | `tag_id` | `BIGINT` | 否 | 标签 id（归属由 `tag.user_id` 保证） |
+
+### 2.5.10 `wishlist` — 心愿单（V40，索引 `idx_wishlist_user_status (user_id, status)`、`idx_wishlist_footprint (footprint_id)`）
+
+行前的「想去哪里」：`pending → fulfilled | archived` 一步结束。`fulfill` 在同一事务里生成一条
+手工足迹（`source=manual`）并回写 `footprint_id`；删除生成的那条足迹只把本列置空，心愿单保留。
+`footprint_id` 是可空逻辑外键，不建数据库外键（删足迹时的置空由 `FootprintService` 显式完成）。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `user_id` | `BIGINT` | 否 | 归属用户；所有读写按它隔离 |
+| `title` | `VARCHAR(200)` | 否 | 心愿标题；生成足迹时作为默认地点名 |
+| `destination` | `VARCHAR(100)` | 是 | 目标目的地；生成足迹时作为默认城市名 |
+| `note` | `VARCHAR(500)` | 是 | 备注；生成足迹时作为默认备注 |
+| `target_year` | `INT` | 是 | 目标年份，只是愿望，不承诺具体日期 |
+| `status` | `VARCHAR(20)` | 否 | `pending` / `fulfilled` / `archived`，默认 `pending` |
+| `footprint_id` | `BIGINT` | 是 | 生成的手工足迹；删足迹时置空 |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+| `fulfilled_at` | `TIMESTAMP` | 是 | 生成足迹的时间 |
 
 ### 2.6 `operation_history` — 操作历史（索引 `idx_history_trip_status (trip_id, status)`、`idx_history_user_domain (user_id, domain, status)`）
 
@@ -1648,6 +1669,8 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 38 | `V38__footprint_fields.sql` | `db/migration` | `footprint` 追加 6 个可空列 `province` / `district` / `stay_days` / `companions` / `transport_mode` / `per_capita_cost`，并建索引 `idx_footprint_user_province (user_id, province)` | 支撑省份筛选、年度小结与演示数据；六列可空以兼容 V35 存量行与行程同步行（后者只填 `companions`，口径见 [能力边界](capability-boundaries.md) §1.3）。**不写种子数据**：迁移只改结构，演示数据由应用侧按需写入 |
 
 | 39 | `V39__footprint_tags.sql` | `db/migration` | 新增 `tag` / `footprint_tag` 两表：`uk_tag_user_name (user_id, name)`、`uk_footprint_tag (footprint_id, tag_id)`、`idx_footprint_tag_tag (tag_id)` | 标签是用户私有词表；单独 join 表支持「按标签筛选」走索引与「删标签只解绑」，避免在 footprint 上存 JSON 数组导致全表扫描与并发覆盖。**不写种子数据** |
+
+| 40 | `V40__wishlist.sql` | `db/migration` | 新增 `wishlist` 表 + `idx_wishlist_user_status (user_id, status)` / `idx_wishlist_footprint (footprint_id)` | 行前心愿与行后足迹解耦：fulfill 同事务生成手工足迹并回写 `footprint_id`；删足迹只解绑。**不写种子数据** |
 
 
 

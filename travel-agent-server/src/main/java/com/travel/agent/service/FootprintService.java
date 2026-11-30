@@ -14,6 +14,7 @@ import com.travel.agent.repository.FootprintTagRepository;
 import com.travel.agent.repository.ItineraryItemRepository;
 import com.travel.agent.repository.TagRepository;
 import com.travel.agent.repository.TravelDiaryRepository;
+import com.travel.agent.repository.WishlistRepository;
 import com.travel.agent.util.Paging;
 import com.travel.agent.util.PhotoImages;
 import jakarta.persistence.criteria.Path;
@@ -66,6 +67,8 @@ public class FootprintService {
     private final FootprintTagRepository footprintTagRepository;
     /** 删足迹时解绑日记（正文保留），与删行程的解绑口径对称 */
     private final TravelDiaryRepository travelDiaryRepository;
+    /** 删足迹时解绑心愿单（心愿保留、状态不回退） */
+    private final WishlistRepository wishlistRepository;
     private final TripService tripService;
     private final ItineraryItemRepository itineraryItemRepository;
     private final FootprintItinerarySync itinerarySync;
@@ -273,6 +276,7 @@ public class FootprintService {
         photoRepository.deleteByFootprintId(id);
         footprintTagRepository.deleteByFootprintId(id);
         travelDiaryRepository.clearFootprintId(id);
+        wishlistRepository.clearFootprintId(id);
         footprintRepository.delete(footprint);
         PhotoFileDeletion.afterCommit(storage, photoFiles);
     }

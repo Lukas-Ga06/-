@@ -16,10 +16,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 默认 profile（H2）的迁移链真实执行：V1..V39 在全新库上跑完，
+ * 默认 profile（H2）的迁移链真实执行：V1..V40 在全新库上跑完，
  * 且 V22 / V23 的唯一约束、V30 的记账解绑结构、V31 的日程域历史结构、V32 的照片用途列、
  * V33 的行程城市/地点表、V34 的分类预算表、V35 的足迹/V36 的旅行日记、V38 的足迹扩展字段/
- * V39 的足迹标签表真的建出来；另用「先迁到 V34、造数、再迁到最新」验证 V35 的存量回填只认 visited_at。
+ * V39 的足迹标签表/V40 的心愿单真的建出来；另用「先迁到 V34、造数、再迁到最新」验证 V35 的存量回填只认 visited_at。
  *
  * <p>为什么需要：其它测试用 {@code ddl-auto=create-drop} 且关闭 Flyway，覆盖不到迁移脚本；
  * 而默认 profile 是「不装数据库也能跑」的主路径，迁移脚本里的一句方言错误
@@ -53,9 +53,11 @@ class H2FlywayMigrationTest {
     private static final String V39_TAG_UNIQUE_INDEX = "uk_tag_user_name";
     private static final String V39_FOOTPRINT_TAG_UNIQUE_INDEX = "uk_footprint_tag";
     private static final String V39_FOOTPRINT_TAG_TAG_INDEX = "idx_footprint_tag_tag";
+    private static final String V40_WISHLIST_USER_STATUS_INDEX = "idx_wishlist_user_status";
+    private static final String V40_WISHLIST_FOOTPRINT_INDEX = "idx_wishlist_footprint";
 
     @Test
-    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30–V39 结构")
+    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30–V40 结构")
     void migrationsApplyOnFreshH2Database() throws Exception {
         // 与 application.yml 的默认 datasource 保持同一模式（MODE=MySQL），内存库避免落盘
         String url = "jdbc:h2:mem:flyway-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
@@ -230,6 +232,21 @@ class H2FlywayMigrationTest {
                     .as("V39 必须创建 %s / %s（防重复绑定、按标签反查与解绑）",
                             V39_FOOTPRINT_TAG_UNIQUE_INDEX, V39_FOOTPRINT_TAG_TAG_INDEX)
                     .contains(V39_FOOTPRINT_TAG_UNIQUE_INDEX, V39_FOOTPRINT_TAG_TAG_INDEX);
+
+            // V40：心愿单——归属/标题/状态必填，按用户+状态与按足迹的索引必须在
+            assertThat(nullableOf(connection, "WISHLIST", "USER_ID"))
+                    .as("V40 必须建出 wishlist.user_id（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(nullableOf(connection, "WISHLIST", "TITLE"))
+                    .as("V40 必须建出 wishlist.title（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(nullableOf(connection, "WISHLIST", "STATUS"))
+                    .as("V40 必须建出 wishlist.status（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(indexNames(connection, "WISHLIST"))
+                    .as("V40 必须创建 %s / %s（按状态取列表、删足迹时反查置空）",
+                            V40_WISHLIST_USER_STATUS_INDEX, V40_WISHLIST_FOOTPRINT_INDEX)
+                    .contains(V40_WISHLIST_USER_STATUS_INDEX, V40_WISHLIST_FOOTPRINT_INDEX);
         }
     }
 

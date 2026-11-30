@@ -80,7 +80,8 @@ class MigrationBaselineTest {
             "idx_conversation_message_user_conv_created", "idx_operation_history_trip_created",
             "idx_pending_plan_user", "idx_rag_document_user",
             "schedule_item_id", "idx_expense_schedule",
-            "footprint_tag", "uk_tag_user_name", "idx_footprint_tag_tag");
+            "footprint_tag", "uk_tag_user_name", "idx_footprint_tag_tag",
+            "wishlist", "idx_wishlist_user_status", "idx_wishlist_footprint");
 
     /** V13 两个方言版补的缺口列（同一份清单，防止两边漂移）。 */
     private static final List<String> GAP_COLUMNS = List.of(
@@ -153,6 +154,8 @@ class MigrationBaselineTest {
         core.add(38);
         // V39：足迹标签（tag / footprint_tag），建表 + 唯一索引 + 普通索引，双方言中性 SQL
         core.add(39);
+        // V40：心愿单（wishlist），建表 + 两个普通索引，双方言中性 SQL
+        core.add(40);
         Set<Integer> mysqlExpected = new LinkedHashSet<>(core);
         mysqlExpected.addAll(List.of(8, 12, 13));
         Set<Integer> h2Expected = new LinkedHashSet<>(core);

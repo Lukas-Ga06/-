@@ -113,6 +113,8 @@ public class AccountDeletionService {
         delete(rows, "footprint_tag",
                 "DELETE FROM footprint_tag WHERE tag_id IN (SELECT id FROM tag WHERE user_id = ?)", userId);
         delete(rows, "tag", "DELETE FROM tag WHERE user_id = ?", userId);
+        // V40：心愿单在足迹之前删（wishlist.footprint_id 只是逻辑外键，顺序不影响结果）
+        delete(rows, "wishlist", "DELETE FROM wishlist WHERE user_id = ?", userId);
         delete(rows, "footprint", "DELETE FROM footprint WHERE user_id = ?", userId);
         delete(rows, "travel_diary", "DELETE FROM travel_diary WHERE user_id = ?", userId);
 
