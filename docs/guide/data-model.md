@@ -175,6 +175,10 @@ erDiagram
 
 | `footprint_photo`（`FootprintPhoto`） | 足迹照片（P1-1 / V35） | `id` |
 
+| `tag`（`Tag`） | 足迹标签词表（V39） | `id` |
+
+| `footprint_tag`（`FootprintTag` / `FootprintTagId`） | 足迹–标签绑定（V39） | `(footprint_id, tag_id)` |
+
 | `travel_diary`（`TravelDiary`） | 日记（P1-1 / V36） | `id` |
 
 | `travel_diary_photo`（`TravelDiaryPhoto`） | 日记照片（P1-1 / V36） | `id` |
@@ -598,6 +602,28 @@ V38 追加 6 个补充列（`province` / `district` / `stay_days` / `companions`
 ### 2.5.7 `travel_diary_photo` — 日记照片（V36，索引 `idx_travel_diary_photo_diary (diary_id)`、`idx_travel_diary_photo_user (user_id)`）
 
 与 `footprint_photo` 同构，挂 `diary_id`；读取走 `/api/diary-photos/{id}/raw`，配额与行程/足迹照片共用。
+
+### 2.5.8 `tag` — 足迹标签词表（V39，唯一索引 `uk_tag_user_name (user_id, name)`）
+
+用户私有的标签词表：同一用户同名标签一行，不同用户各用各的。标签没有独立的「新建」接口，
+由足迹保存时按名字惰性创建（忽略大小写复用已有行）；删除标签只清绑定、不删足迹。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `user_id` | `BIGINT` | 否 | 归属用户；所有读写按它隔离 |
+| `name` | `VARCHAR(20)` | 否 | 标签名（trim 后非空，最多 20 字）；大小写由服务层归一复用 |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+
+### 2.5.9 `footprint_tag` — 足迹–标签绑定（V39，唯一索引 `uk_footprint_tag (footprint_id, tag_id)`、索引 `idx_footprint_tag_tag (tag_id)`）
+
+多对多绑定表，无独立主键（联合主键 `FootprintTagId`）。不建外键：删足迹 / 删标签都显式清本表行；
+`idx_footprint_tag_tag` 服务「删标签解绑」与「联想按使用频次排序」的计数。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `footprint_id` | `BIGINT` | 否 | 足迹 id |
+| `tag_id` | `BIGINT` | 否 | 标签 id（归属由 `tag.user_id` 保证） |
 
 ### 2.6 `operation_history` — 操作历史（索引 `idx_history_trip_status (trip_id, status)`、`idx_history_user_domain (user_id, domain, status)`）
 
@@ -1620,6 +1646,8 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 37 | `V37__legacy_operation_history_types.sql` | `db/migration` | `operation_history.before_state` / `after_state` 由旧库的 `JSON` 改为 `TEXT NULL`（双方言共用 `MODIFY COLUMN`） | 极端旧库的列类型兼容：历史 `init.sql` 用 `JSON` 建过这两列，当前实体契约是 `TEXT`，而只被 Flyway `baseline` 跳过的旧库不会被 V1 等价基线改写，`ddl-auto=validate` 会报 wrong column type 启动失败；只改类型不动数据（两者均为字符串存储），列可空与实体一致、不加默认值 |
 
 | 38 | `V38__footprint_fields.sql` | `db/migration` | `footprint` 追加 6 个可空列 `province` / `district` / `stay_days` / `companions` / `transport_mode` / `per_capita_cost`，并建索引 `idx_footprint_user_province (user_id, province)` | 支撑省份筛选、年度小结与演示数据；六列可空以兼容 V35 存量行与行程同步行（后者只填 `companions`，口径见 [能力边界](capability-boundaries.md) §1.3）。**不写种子数据**：迁移只改结构，演示数据由应用侧按需写入 |
+
+| 39 | `V39__footprint_tags.sql` | `db/migration` | 新增 `tag` / `footprint_tag` 两表：`uk_tag_user_name (user_id, name)`、`uk_footprint_tag (footprint_id, tag_id)`、`idx_footprint_tag_tag (tag_id)` | 标签是用户私有词表；单独 join 表支持「按标签筛选」走索引与「删标签只解绑」，避免在 footprint 上存 JSON 数组导致全表扫描与并发覆盖。**不写种子数据** |
 
 
 

@@ -24,7 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
- * 足迹（P1-1）：手工 CRUD、行程项补记、足迹照片。
+ * 足迹（P1-1）：手工 CRUD、行程项补记、足迹照片、标签（V39）。
  *
  * <p>所有接口按登录用户隔离，归属校验在 {@link FootprintService}；路径里没有 tripId，
  * 因为足迹在删行程后仍然存在（tripId 只是可空关联）。
@@ -37,9 +37,10 @@ public class FootprintController {
     private final AuthService authService;
 
     /**
-     * 列表：tripId / city / year / province / keyword 可选过滤，返回 data + pagination
+     * 列表：tripId / city / year / province / keyword / tag 可选过滤，返回 data + pagination
      * （limit 默认 20、上限 200）。province 按省级行政区全称等值匹配（与 city 同口径，空白忽略）；
-     * keyword 匹配地点名 / 城市 / 备注（包含匹配）。
+     * keyword 匹配地点名 / 城市 / 备注（包含匹配）；tag 按本人标签名等值匹配（忽略大小写，
+     * 本人词表里没有的名字返回空页）。
      */
     @GetMapping("/api/footprints")
     public ApiResponse<List<FootprintDtos.FootprintResponse>> list(
@@ -48,13 +49,14 @@ public class FootprintController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) String province,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String tag,
             @RequestParam(defaultValue = "" + Paging.DEFAULT_PAGE_LIMIT) int limit,
             @RequestParam(defaultValue = "0") int offset,
             Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
         int size = Paging.normalizeLimit(limit);
         int from = Paging.normalizeOffset(offset);
-        var page = footprintService.list(user.getId(), tripId, city, year, province, keyword, from, size);
+        var page = footprintService.list(user.getId(), tripId, city, year, province, keyword, tag, from, size);
         return ApiResponse.ok(page.getContent(), Paging.meta(page.getTotalElements(), size, from));
     }
 
@@ -66,6 +68,22 @@ public class FootprintController {
     public ApiResponse<List<FootprintDtos.FootprintYearCount>> years(Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
         return ApiResponse.ok(footprintService.years(user.getId()));
+    }
+
+    /** 标签联想：只返回本人词表，按使用频次降序，最多 10 条（供表单与筛选栏补全） */
+    @GetMapping("/api/tags")
+    public ApiResponse<List<FootprintDtos.TagResponse>> tags(
+            @RequestParam(required = false) String keyword, Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        return ApiResponse.ok(footprintService.suggestTags(user.getId(), keyword));
+    }
+
+    /** 删除标签：只解绑足迹，不删足迹；非本人标签一律 404（不泄漏存在性） */
+    @DeleteMapping("/api/tags/{id}")
+    public ApiResponse<Void> deleteTag(@PathVariable Long id, Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        footprintService.deleteTag(id, user.getId());
+        return ApiResponse.ok(null);
     }
 
     @PostMapping("/api/footprints")

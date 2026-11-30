@@ -867,6 +867,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseListTagResponse" : {
+        "properties" : {
+          "code" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TagResponse"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListTravelDiaryResponse" : {
         "properties" : {
           "code" : {
@@ -2070,6 +2091,16 @@
             "minimum" : 1,
             "type" : "integer"
           },
+          "tags" : {
+            "items" : {
+              "maxLength" : 20,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 10,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "transportMode" : {
             "maxLength" : 20,
             "minLength" : 0,
@@ -2094,6 +2125,9 @@
           "companions" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "coverThumbUrl" : {
+            "type" : "string"
           },
           "createdAt" : {
             "type" : "string"
@@ -2139,6 +2173,12 @@
           "stayDays" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "tags" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "transportMode" : {
             "type" : "string"
@@ -2999,6 +3039,22 @@
       "SseEmitter" : {
         "properties" : {
           "timeout" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TagResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "usageCount" : {
             "format" : "int64",
             "type" : "integer"
           }
@@ -5139,6 +5195,13 @@
           }
         }, {
           "in" : "query",
+          "name" : "tag",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "limit",
           "required" : false,
           "schema" : {
@@ -6167,6 +6230,59 @@
           }
         },
         "tags" : [ "system-controller" ]
+      }
+    },
+    "/api/tags" : {
+      "get" : {
+        "operationId" : "tags",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListTagResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "footprint-controller" ]
+      }
+    },
+    "/api/tags/{id}" : {
+      "delete" : {
+        "operationId" : "deleteTag",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "footprint-controller" ]
       }
     },
     "/api/trips" : {

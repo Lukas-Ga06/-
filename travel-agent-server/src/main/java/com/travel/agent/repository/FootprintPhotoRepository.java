@@ -37,4 +37,21 @@ public interface FootprintPhotoRepository extends JpaRepository<FootprintPhoto, 
 
         long getTotal();
     }
+
+    /**
+     * 列表页封面：按足迹分组取排序第一张照片的 id（sort_order 相同按 id），一次查回本页全部候选，
+     * 服务层每组只留第一条。列表响应带 {@code coverThumbUrl} 后，卡片不再逐张请求照片列表。
+     */
+    @Query("select p.footprintId as footprintId, p.id as photoId, p.sortOrder as sortOrder "
+            + "from FootprintPhoto p where p.footprintId in :footprintIds "
+            + "order by p.footprintId asc, p.sortOrder asc, p.id asc")
+    List<FootprintPhotoCover> findCovers(@Param("footprintIds") Collection<Long> footprintIds);
+
+    interface FootprintPhotoCover {
+        Long getFootprintId();
+
+        Long getPhotoId();
+
+        Integer getSortOrder();
+    }
 }

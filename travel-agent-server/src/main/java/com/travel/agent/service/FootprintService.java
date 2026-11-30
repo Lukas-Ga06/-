@@ -3,17 +3,23 @@ package com.travel.agent.service;
 import com.travel.agent.dto.FootprintDtos;
 import com.travel.agent.entity.Footprint;
 import com.travel.agent.entity.FootprintPhoto;
+import com.travel.agent.entity.FootprintTag;
 import com.travel.agent.entity.ItineraryItem;
+import com.travel.agent.entity.Tag;
 import com.travel.agent.entity.Trip;
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.repository.FootprintPhotoRepository;
 import com.travel.agent.repository.FootprintRepository;
+import com.travel.agent.repository.FootprintTagRepository;
 import com.travel.agent.repository.ItineraryItemRepository;
+import com.travel.agent.repository.TagRepository;
 import com.travel.agent.repository.TravelDiaryRepository;
 import com.travel.agent.util.Paging;
 import com.travel.agent.util.PhotoImages;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
@@ -30,17 +36,25 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 足迹：手工记录 / 自动同步 / 列表与照片（P1-1）。
+ * 足迹：手工记录 / 自动同步 / 列表与照片 / 标签（P1-1、V39）。
  *
- * <p>归属只按 {@code user_id}：列表、读写、照片都不依赖行程绑定，删掉行程后足迹仍然可读可改
+ * <p>归属只按 {@code user_id}：列表、读写、照片、标签都不依赖行程绑定，删掉行程后足迹仍然可读可改
  * （{@code tripId} 由删行程流程置空）。自动同步的规则在 {@link FootprintItinerarySync}，
  * 这里负责手工 CRUD 与「把一个行程项显式同步成足迹」；两者共用同一份 upsert 实现。
+ *
+ * <p>标签是用户私有词表（V39）：保存足迹时按名字惰性创建并复用（忽略大小写），
+ * 列表一次取回本页绑定避免逐卡查询；删标签只解绑、不删足迹。
  */
 @Service
 @RequiredArgsConstructor
@@ -48,6 +62,8 @@ public class FootprintService {
 
     private final FootprintRepository footprintRepository;
     private final FootprintPhotoRepository photoRepository;
+    private final TagRepository tagRepository;
+    private final FootprintTagRepository footprintTagRepository;
     /** 删足迹时解绑日记（正文保留），与删行程的解绑口径对称 */
     private final TravelDiaryRepository travelDiaryRepository;
     private final TripService tripService;
@@ -63,6 +79,13 @@ public class FootprintService {
     /** 单条足迹的照片张数上限（产品口径：9 张，够一次旅行的精选；超出由用户先删再传） */
     public static final int MAX_PHOTOS = 9;
 
+    /** 单条足迹的标签数上限、单个标签名长度上限：与 DTO 校验、V39 列宽一致 */
+    public static final int MAX_TAGS = 10;
+    public static final int MAX_TAG_LENGTH = 20;
+
+    /** 联想接口最多返回的候选数（DoD：≤10 条，按使用频次排序） */
+    private static final int TAG_SUGGESTION_LIMIT = 10;
+
     /** 照片读取支持的版本：orig = 原图（默认），thumb = 缩略图 */
     private static final String VARIANT_ORIGINAL = "orig";
     private static final String VARIANT_THUMB = "thumb";
@@ -75,21 +98,32 @@ public class FootprintService {
     private static final int MAX_YEAR = 9999;
 
     /**
-     * 分页列表：tripId / city / year / province / keyword 都是可选过滤，排序固定为到访时间倒序 + id 倒序。
+     * 分页列表：tripId / city / year / province / keyword / tag 都是可选过滤，排序固定为到访时间倒序 + id 倒序。
      *
      * <p>{@code year} 按到访年份筛选；{@code province} 按省级行政区全称等值匹配（与 city 同口径，
      * 空白忽略）；{@code keyword} 对地点名 / 城市 / 备注做包含匹配
-     * （大小写不敏感，{@code %} 与 {@code _} 按字面匹配，不当通配符）。
+     * （大小写不敏感，{@code %} 与 {@code _} 按字面匹配，不当通配符）；{@code tag} 按用户私有标签名
+     * 等值匹配（忽略大小写）：标签名在本人词表里找不到时直接返回空页，不把别人的同名标签带进来。
      */
     public Page<FootprintDtos.FootprintResponse> list(Long userId, Long tripId, String city,
                                                       Integer year, String province, String keyword,
-                                                      int offset, int limit) {
+                                                      String tag, int offset, int limit) {
         Pageable pageable = Paging.pageable(offset, limit,
                 Sort.by(Sort.Order.desc("visitedAt"), Sort.Order.desc("id")));
+        String normalizedTag = trimToNull(tag);
+        Long tagId = null;
+        if (normalizedTag != null) {
+            tagId = tagRepository.findFirstByUserIdAndNameIgnoreCase(userId, normalizedTag)
+                    .map(Tag::getId)
+                    .orElse(null);
+            if (tagId == null) {
+                return Page.empty(pageable);
+            }
+        }
         Page<Footprint> page = footprintRepository.findAll(
-                filter(userId, tripId, trimToNull(city), year, trimToNull(province), trimToNull(keyword)),
+                filter(userId, tripId, trimToNull(city), year, trimToNull(province), trimToNull(keyword), tagId),
                 pageable);
-        return withPhotoCounts(page);
+        return withListExtras(page);
     }
 
     /** 年度足迹计数：只返回有数据的年份、年份倒序（年度回看的轴刻度） */
@@ -103,8 +137,49 @@ public class FootprintService {
     }
 
     public FootprintDtos.FootprintResponse get(Long id, Long userId) {
-        Footprint footprint = requireOwned(id, userId);
-        return FootprintDtos.FootprintResponse.from(footprint, photoRepository.countByFootprintId(id));
+        return toResponse(requireOwned(id, userId));
+    }
+
+    /**
+     * 标签联想（GET /api/tags）：只返回本人词表，名称包含 keyword 的候选（忽略大小写），
+     * 按绑定足迹次数降序、同频按名称升序，最多 {@value #TAG_SUGGESTION_LIMIT} 条。
+     */
+    public List<FootprintDtos.TagResponse> suggestTags(Long userId, String keyword) {
+        List<Tag> tags = tagRepository.findByUserIdOrderByNameAsc(userId);
+        String needle = trimToNull(keyword);
+        if (needle != null) {
+            String lower = needle.toLowerCase(Locale.ROOT);
+            tags = tags.stream()
+                    .filter(tag -> tag.getName().toLowerCase(Locale.ROOT).contains(lower))
+                    .toList();
+        }
+        if (tags.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> usage = footprintTagRepository
+                .countByTagIds(tags.stream().map(Tag::getId).toList()).stream()
+                .collect(Collectors.toMap(FootprintTagRepository.TagUsage::getTagId,
+                        FootprintTagRepository.TagUsage::getTotal));
+        return tags.stream()
+                .map(tag -> FootprintDtos.TagResponse.builder()
+                        .id(tag.getId())
+                        .name(tag.getName())
+                        .usageCount(usage.getOrDefault(tag.getId(), 0L))
+                        .build())
+                .sorted(Comparator.comparingLong(FootprintDtos.TagResponse::getUsageCount)
+                        .reversed()
+                        .thenComparing(FootprintDtos.TagResponse::getName))
+                .limit(TAG_SUGGESTION_LIMIT)
+                .toList();
+    }
+
+    /** 删标签只解绑：先删绑定行、再删词表行，足迹本身不动（DoD：删标签不删足迹） */
+    @Transactional
+    public void deleteTag(Long tagId, Long userId) {
+        Tag tag = tagRepository.findByIdAndUserId(tagId, userId)
+                .orElseThrow(() -> new BusinessException(404, "标签不存在或无权访问"));
+        footprintTagRepository.deleteByTagId(tagId);
+        tagRepository.delete(tag);
     }
 
     /** 手工新增：source 固定 manual；visitedAt 缺省视为现在（前端表单总会带，缺省不落 500） */
@@ -127,7 +202,9 @@ public class FootprintService {
                 .perCapitaCost(request.getPerCapitaCost())
                 .source(Footprint.SOURCE_MANUAL)
                 .build();
-        return FootprintDtos.FootprintResponse.from(footprintRepository.save(footprint), 0);
+        Footprint saved = footprintRepository.save(footprint);
+        replaceTags(userId, saved.getId(), request.getTags());
+        return toResponse(saved);
     }
 
     /** 只覆盖非 null 字段；tripId 若要改必须是当前用户自己的行程，placeName 传了就不能是空白 */
@@ -176,7 +253,10 @@ public class FootprintService {
             footprint.setPerCapitaCost(request.getPerCapitaCost());
         }
         Footprint saved = footprintRepository.save(footprint);
-        return FootprintDtos.FootprintResponse.from(saved, photoRepository.countByFootprintId(saved.getId()));
+        if (request.getTags() != null) {
+            replaceTags(userId, saved.getId(), request.getTags());
+        }
+        return toResponse(saved);
     }
 
     /**
@@ -191,6 +271,7 @@ public class FootprintService {
                 .flatMap(photo -> photoFiles(photo).stream())
                 .toList();
         photoRepository.deleteByFootprintId(id);
+        footprintTagRepository.deleteByFootprintId(id);
         travelDiaryRepository.clearFootprintId(id);
         footprintRepository.delete(footprint);
         PhotoFileDeletion.afterCommit(storage, photoFiles);
@@ -207,7 +288,7 @@ public class FootprintService {
                 .orElseThrow(() -> new BusinessException(404, "行程条目不存在或无权访问"));
         Trip trip = tripService.getOwned(item.getTripId(), userId);
         Footprint footprint = itinerarySync.upsertFromItinerary(trip, item);
-        return FootprintDtos.FootprintResponse.from(footprint, photoRepository.countByFootprintId(footprint.getId()));
+        return toResponse(footprint);
     }
 
     // ==================== 照片 ====================
@@ -338,17 +419,114 @@ public class FootprintService {
         return tripId == null ? null : tripService.getOwned(tripId, userId).getId();
     }
 
-    /** 列表页一次性取回本页张数，避免逐条 count */
-    private Page<FootprintDtos.FootprintResponse> withPhotoCounts(Page<Footprint> page) {
+    /** 单条响应：照片张数、封面、标签各自一次查询，供详情 / 创建 / 更新 / 同步共用 */
+    private FootprintDtos.FootprintResponse toResponse(Footprint footprint) {
+        Long id = footprint.getId();
+        return FootprintDtos.FootprintResponse.from(footprint,
+                photoRepository.countByFootprintId(id), tagNamesOf(id), coverThumbUrlOf(id));
+    }
+
+    /** 列表页一次性取回本页照片张数、封面与标签，避免逐条查询（N+1） */
+    private Page<FootprintDtos.FootprintResponse> withListExtras(Page<Footprint> page) {
         List<Long> ids = page.getContent().stream().map(Footprint::getId).toList();
         if (ids.isEmpty()) {
-            return page.map(footprint -> FootprintDtos.FootprintResponse.from(footprint, 0));
+            return page.map(footprint -> FootprintDtos.FootprintResponse.from(footprint, 0, List.of(), null));
         }
         Map<Long, Long> counts = photoRepository.countByFootprintIds(ids).stream()
                 .collect(Collectors.toMap(FootprintPhotoRepository.FootprintPhotoCount::getFootprintId,
                         FootprintPhotoRepository.FootprintPhotoCount::getTotal));
+        Map<Long, Long> covers = coverPhotoIds(ids);
+        Map<Long, List<String>> tags = tagNamesByFootprintIds(ids);
         return page.map(footprint -> FootprintDtos.FootprintResponse.from(footprint,
-                counts.getOrDefault(footprint.getId(), 0L)));
+                counts.getOrDefault(footprint.getId(), 0L),
+                tags.getOrDefault(footprint.getId(), List.of()),
+                coverThumbUrl(covers.get(footprint.getId()))));
+    }
+
+    /** 本页封面：每个足迹按 sort_order/id 排序后的第一张照片（查询已按足迹分组排序） */
+    private Map<Long, Long> coverPhotoIds(Collection<Long> footprintIds) {
+        Map<Long, Long> covers = new LinkedHashMap<>();
+        for (FootprintPhotoRepository.FootprintPhotoCover row : photoRepository.findCovers(footprintIds)) {
+            covers.putIfAbsent(row.getFootprintId(), row.getPhotoId());
+        }
+        return covers;
+    }
+
+    private String coverThumbUrlOf(Long footprintId) {
+        return coverThumbUrl(coverPhotoIds(List.of(footprintId)).get(footprintId));
+    }
+
+    private static String coverThumbUrl(Long photoId) {
+        return photoId == null ? null : "/api/footprint-photos/" + photoId + "/raw?variant=thumb";
+    }
+
+    /** 单个足迹的标签名（按名称升序） */
+    private List<String> tagNamesOf(Long footprintId) {
+        return tagNamesByFootprintIds(List.of(footprintId)).getOrDefault(footprintId, List.of());
+    }
+
+    /** 一批足迹的标签名：一次取绑定、一次取词表；按名称升序，前端无需再排序 */
+    private Map<Long, List<String>> tagNamesByFootprintIds(Collection<Long> footprintIds) {
+        List<FootprintTag> links = footprintTagRepository.findByFootprintIdIn(footprintIds);
+        if (links.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> namesById = tagRepository.findAllById(
+                        links.stream().map(FootprintTag::getTagId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Tag::getId, Tag::getName));
+        Map<Long, List<String>> names = new LinkedHashMap<>();
+        for (FootprintTag link : links) {
+            String name = namesById.get(link.getTagId());
+            if (name != null) {
+                names.computeIfAbsent(link.getFootprintId(), key -> new ArrayList<>()).add(name);
+            }
+        }
+        names.values().forEach(list -> list.sort(String::compareTo));
+        return names;
+    }
+
+    /** 重建一个足迹的标签绑定：先删旧绑定，再按名字复用/创建标签；返回最终名称（升序） */
+    private List<String> replaceTags(Long userId, Long footprintId, List<String> rawTags) {
+        footprintTagRepository.deleteByFootprintId(footprintId);
+        List<String> names = normalizeTagNames(rawTags);
+        if (names.isEmpty()) {
+            return List.of();
+        }
+        List<Tag> resolved = new ArrayList<>(names.size());
+        for (String name : names) {
+            resolved.add(tagRepository.findFirstByUserIdAndNameIgnoreCase(userId, name)
+                    .orElseGet(() -> tagRepository.save(Tag.builder().userId(userId).name(name).build())));
+        }
+        footprintTagRepository.saveAll(resolved.stream()
+                .map(tag -> new FootprintTag(footprintId, tag.getId()))
+                .toList());
+        // 返回词表里的规范名（大小写可能被已有标签改写），而不是本次请求的原始拼写
+        return resolved.stream().map(Tag::getName).sorted().toList();
+    }
+
+    /** 标签名归一：trim、丢弃空串、忽略大小写去重，并校验条数 / 单名长度（DTO 已校验，服务层兜底） */
+    private static List<String> normalizeTagNames(List<String> rawTags) {
+        if (rawTags == null) {
+            return List.of();
+        }
+        Set<String> seen = new HashSet<>();
+        List<String> names = new ArrayList<>();
+        for (String raw : rawTags) {
+            String name = raw == null ? "" : raw.trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            if (name.length() > MAX_TAG_LENGTH) {
+                throw new BusinessException(400, "标签名不能超过 " + MAX_TAG_LENGTH + " 个字符");
+            }
+            if (seen.add(name.toLowerCase(Locale.ROOT))) {
+                names.add(name);
+            }
+        }
+        if (names.size() > MAX_TAGS) {
+            throw new BusinessException(400, "每条足迹最多 " + MAX_TAGS + " 个标签");
+        }
+        return names;
     }
 
     /**
@@ -357,10 +535,12 @@ public class FootprintService {
      * <p>关键词匹配用小写比较（跨 H2/MySQL 行为一致；中文不受影响），并转义 {@code %} / {@code _}，
      * 否则用户搜「100%」会变成全表匹配。年份越界（&lt;1000 或 &gt;9999）视为没有任何命中，
      * 不抛错——筛选参数错写不该把列表打成 500，也不新增错误码。province 是等值匹配（34 个全称之一
-     * 才可能有命中），空白串在调用方已归成 null，与 city 同口径。
+     * 才可能有命中），空白串在调用方已归成 null，与 city 同口径。tag 用 EXISTS 子查询筛绑定行，
+     * 与其它条件同层 AND，可自由组合。
      */
     private static Specification<Footprint> filter(Long userId, Long tripId, String city,
-                                                   Integer year, String province, String keyword) {
+                                                   Integer year, String province, String keyword,
+                                                   Long tagId) {
         String like = keyword == null ? null
                 : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> {
@@ -374,6 +554,12 @@ public class FootprintService {
             }
             if (province != null) {
                 predicates.add(cb.equal(root.get("province"), province));
+            }
+            if (tagId != null) {
+                Subquery<Long> linked = query.subquery(Long.class);
+                Root<FootprintTag> link = linked.from(FootprintTag.class);
+                linked.select(link.get("footprintId")).where(cb.equal(link.get("tagId"), tagId));
+                predicates.add(root.get("id").in(linked));
             }
             if (year != null) {
                 if (year < MIN_YEAR || year > MAX_YEAR) {

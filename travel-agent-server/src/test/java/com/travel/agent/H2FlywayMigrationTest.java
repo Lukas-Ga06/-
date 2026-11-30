@@ -16,10 +16,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 默认 profile（H2）的迁移链真实执行：V1..V38 在全新库上跑完，
+ * 默认 profile（H2）的迁移链真实执行：V1..V39 在全新库上跑完，
  * 且 V22 / V23 的唯一约束、V30 的记账解绑结构、V31 的日程域历史结构、V32 的照片用途列、
- * V33 的行程城市/地点表、V34 的分类预算表、V35 的足迹/V36 的旅行日记、V38 的足迹扩展字段
- * 真的建出来；另用「先迁到 V34、造数、再迁到最新」验证 V35 的存量回填只认 visited_at。
+ * V33 的行程城市/地点表、V34 的分类预算表、V35 的足迹/V36 的旅行日记、V38 的足迹扩展字段/
+ * V39 的足迹标签表真的建出来；另用「先迁到 V34、造数、再迁到最新」验证 V35 的存量回填只认 visited_at。
  *
  * <p>为什么需要：其它测试用 {@code ddl-auto=create-drop} 且关闭 Flyway，覆盖不到迁移脚本；
  * 而默认 profile 是「不装数据库也能跑」的主路径，迁移脚本里的一句方言错误
@@ -50,9 +50,12 @@ class H2FlywayMigrationTest {
     private static final String V36_PHOTO_DIARY_INDEX = "idx_travel_diary_photo_diary";
     private static final String V36_PHOTO_USER_INDEX = "idx_travel_diary_photo_user";
     private static final String V38_FOOTPRINT_PROVINCE_INDEX = "idx_footprint_user_province";
+    private static final String V39_TAG_UNIQUE_INDEX = "uk_tag_user_name";
+    private static final String V39_FOOTPRINT_TAG_UNIQUE_INDEX = "uk_footprint_tag";
+    private static final String V39_FOOTPRINT_TAG_TAG_INDEX = "idx_footprint_tag_tag";
 
     @Test
-    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30–V38 结构")
+    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30–V39 结构")
     void migrationsApplyOnFreshH2Database() throws Exception {
         // 与 application.yml 的默认 datasource 保持同一模式（MODE=MySQL），内存库避免落盘
         String url = "jdbc:h2:mem:flyway-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
@@ -206,6 +209,27 @@ class H2FlywayMigrationTest {
                     .as("V38 必须创建 %s，否则按省筛选与按省聚合退化为全表扫描",
                             V38_FOOTPRINT_PROVINCE_INDEX)
                     .contains(V38_FOOTPRINT_PROVINCE_INDEX);
+
+            // V39：足迹标签——tag 的两个业务列必填、词表唯一键与 join 表索引必须在
+            assertThat(nullableOf(connection, "TAG", "USER_ID"))
+                    .as("V39 必须建出 tag.user_id（NOT NULL，归属隔离靠它）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(nullableOf(connection, "TAG", "NAME"))
+                    .as("V39 必须建出 tag.name（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(indexNames(connection, "TAG"))
+                    .as("V39 必须创建 %s（同用户同名标签唯一）", V39_TAG_UNIQUE_INDEX)
+                    .contains(V39_TAG_UNIQUE_INDEX);
+            assertThat(nullableOf(connection, "FOOTPRINT_TAG", "FOOTPRINT_ID"))
+                    .as("V39 必须建出 footprint_tag.footprint_id（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(nullableOf(connection, "FOOTPRINT_TAG", "TAG_ID"))
+                    .as("V39 必须建出 footprint_tag.tag_id（NOT NULL）")
+                    .isEqualTo(DatabaseMetaData.columnNoNulls);
+            assertThat(indexNames(connection, "FOOTPRINT_TAG"))
+                    .as("V39 必须创建 %s / %s（防重复绑定、按标签反查与解绑）",
+                            V39_FOOTPRINT_TAG_UNIQUE_INDEX, V39_FOOTPRINT_TAG_TAG_INDEX)
+                    .contains(V39_FOOTPRINT_TAG_UNIQUE_INDEX, V39_FOOTPRINT_TAG_TAG_INDEX);
         }
     }
 

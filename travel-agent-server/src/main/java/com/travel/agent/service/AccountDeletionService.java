@@ -109,6 +109,10 @@ public class AccountDeletionService {
         // ---- P1-1 足迹与日记：先照片元数据、再主体（顺序与删行程/删足迹一致） ----
         delete(rows, "footprint_photo", "DELETE FROM footprint_photo WHERE user_id = ?", userId);
         delete(rows, "travel_diary_photo", "DELETE FROM travel_diary_photo WHERE user_id = ?", userId);
+        // V39：绑定关系先于标签词表，两者都先于足迹主体（标签是用户私有词表，按 tag.user_id 归属）
+        delete(rows, "footprint_tag",
+                "DELETE FROM footprint_tag WHERE tag_id IN (SELECT id FROM tag WHERE user_id = ?)", userId);
+        delete(rows, "tag", "DELETE FROM tag WHERE user_id = ?", userId);
         delete(rows, "footprint", "DELETE FROM footprint WHERE user_id = ?", userId);
         delete(rows, "travel_diary", "DELETE FROM travel_diary WHERE user_id = ?", userId);
 

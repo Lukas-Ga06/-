@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 足迹（P1-1）请求与响应。
@@ -62,6 +63,12 @@ public class FootprintDtos {
         /** 人均花费（≥0），可空；Jackson 输出为数字 */
         @DecimalMin(value = "0.00", message = "不能为负数")
         private BigDecimal perCapitaCost;
+        /**
+         * 标签名列表（V39）：null / 缺省 = 修改时不动现有标签；空数组 = 清空；
+         * 名称由服务层 trim、忽略大小写去重并按用户词表复用，单条足迹最多 10 个。
+         */
+        @Size(max = 10, message = "每条足迹最多 10 个标签")
+        private List<@Size(max = 20, message = "标签名不能超过 20 个字符") String> tags;
     }
 
     @Data
@@ -89,8 +96,13 @@ public class FootprintDtos {
         private Integer companions;
         private String transportMode;
         private BigDecimal perCapitaCost;
+        /** 标签名（按名称升序，前端直接渲染成 Tag 列表） */
+        private List<String> tags;
+        /** 列表封面缩略图地址（第一张照片的 thumb）；没有照片时为 null */
+        private String coverThumbUrl;
 
-        public static FootprintResponse from(Footprint footprint, long photoCount) {
+        public static FootprintResponse from(Footprint footprint, long photoCount, List<String> tags,
+                                             String coverThumbUrl) {
             return FootprintResponse.builder()
                     .id(footprint.getId())
                     .tripId(footprint.getTripId())
@@ -110,8 +122,21 @@ public class FootprintDtos {
                     .companions(footprint.getCompanions())
                     .transportMode(footprint.getTransportMode())
                     .perCapitaCost(footprint.getPerCapitaCost())
+                    .tags(tags == null ? List.of() : List.copyOf(tags))
+                    .coverThumbUrl(coverThumbUrl)
                     .build();
         }
+    }
+
+    /** 标签联想候选（GET /api/tags）：usageCount 用于按使用频次排序与展示 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TagResponse {
+        private Long id;
+        private String name;
+        private long usageCount;
     }
 
     /** 年度足迹计数（GET /api/footprints/years）：year = 到访年份，count = 当年足迹条数 */

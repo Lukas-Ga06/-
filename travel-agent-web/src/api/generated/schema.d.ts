@@ -964,6 +964,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trips": {
         parameters: {
             query?: never;
@@ -1543,6 +1575,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListTagResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TagResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListTravelDiaryResponse: {
             /** Format: int32 */
             code?: number;
@@ -1984,6 +2023,7 @@ export interface components {
             province?: string;
             /** Format: int32 */
             stayDays?: number;
+            tags?: string[];
             transportMode?: string;
             /** Format: int64 */
             tripId?: number;
@@ -1993,6 +2033,7 @@ export interface components {
             cityName?: string;
             /** Format: int32 */
             companions?: number;
+            coverThumbUrl?: string;
             createdAt?: string;
             district?: string;
             /** Format: int64 */
@@ -2012,6 +2053,7 @@ export interface components {
             source?: string;
             /** Format: int32 */
             stayDays?: number;
+            tags?: string[];
             transportMode?: string;
             /** Format: int64 */
             tripId?: number;
@@ -2342,6 +2384,13 @@ export interface components {
         SseEmitter: {
             /** Format: int64 */
             timeout?: number;
+        };
+        TagResponse: {
+            /** Format: int64 */
+            id?: number;
+            name?: string;
+            /** Format: int64 */
+            usageCount?: number;
         };
         TaskView: {
             /** Format: int32 */
@@ -3618,6 +3667,7 @@ export interface operations {
                 year?: number;
                 province?: string;
                 keyword?: string;
+                tag?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -4416,6 +4466,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMapStringObject"];
+                };
+            };
+        };
+    };
+    tags: {
+        parameters: {
+            query?: {
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTagResponse"];
+                };
+            };
+        };
+    };
+    deleteTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };
