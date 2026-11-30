@@ -77,12 +77,12 @@ test.describe('离线范围（Service Worker 开启）', () => {
     // 被排除的页面：懒加载 chunk 拿不到 → ErrorBoundary（不是优雅降级）
     await page.goto('/footprint/stats', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('页面出错了')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.ant-result-subtitle')).toContainText('Unable to preload');
+    await expect(page.locator('.route-error-subtitle')).toContainText('Unable to preload');
     await page.screenshot({ path: path.join(EVIDENCE_DIR, '01-stats-offline-error.png') });
 
     await page.goto('/knowledge', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('页面出错了')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.ant-result-subtitle')).toContainText('Unable to preload');
+    await expect(page.locator('.route-error-subtitle')).toContainText('Unable to preload');
     await page.screenshot({ path: path.join(EVIDENCE_DIR, '02-knowledge-offline-error.png') });
 
     // 主路由：precache 的 app shell 仍能渲染（离线横幅 + 首页内容）
