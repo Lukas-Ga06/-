@@ -1,16 +1,18 @@
 ﻿# ============================================================================
-# mysql-it.ps1 —— 本地一键跑「真实 MySQL Flyway 全量迁移 + Hibernate validate」
+# mysql-it.ps1 —— 本地一键跑真实 MySQL 的迁移验证 + 足迹导入导出往返验证
 #
 # 做的事：
 #   1) 清理 24 小时前的一次性测试库 travel_agent_it_*（可用 -KeepOldDatabases 跳过）；
 #   2) 导出 MYSQL_IT_* 环境变量；
-#   3) 在 travel-agent-server/ 下执行：
-#        mvn -B -Dtest=MySqlFlywayMigrationTest test
+#   3) 在 travel-agent-server/ 下执行下面两个测试（都以 MYSQL_IT=true 为开关）：
+#        mvn -B "-Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest" test
+#      - MySqlFlywayMigrationTest：Flyway 全量迁移 + Hibernate validate，证据库保留；
+#      - MySqlFootprintTransferRoundTripTest：5000 行 JSON 导入/导出往返，用后 DROP 自己的库。
 #      并把 Maven 退出码原样透传。
 #
-# 默认值面向本机便携 MySQL 8.4（127.0.0.1:3307 / root / 123456）。
+# 默认值面向本机 MySQL 服务（127.0.0.1:3306 / root / 123456）；便携实例用 -DbPort 3307 覆盖。
 # CI 或远程实例用参数覆盖，例如：
-#   .\scripts\mysql-it.ps1 -DbHost 127.0.0.1 -DbPort 3306 -DbPassword root
+#   .\scripts\mysql-it.ps1 -DbHost 127.0.0.1 -DbPort 3307 -DbPassword root
 #
 # 依赖：MySQL 实例已启动；账号需要 CREATE DATABASE 权限；PATH 中有 mvn（JDK 17）。
 # 编码：UTF-8（带 BOM，Windows PowerShell 5.1 才能正确读取中文）；换行 CRLF（.gitattributes）。
@@ -19,7 +21,7 @@
 [CmdletBinding()]
 param(
     [string]$DbHost = "127.0.0.1",
-    [int]$DbPort = 3307,
+    [int]$DbPort = 3306,
     [string]$DbUser = "root",
     [string]$DbPassword = "123456",
     # 可选：mysql.exe 绝对路径；默认自动找仓库内置便携客户端或 PATH
@@ -189,8 +191,8 @@ $env:MYSQL_IT_USERNAME = $DbUser
 $env:MYSQL_IT_PASSWORD = $DbPassword
 
 Write-Host "[mysql-it] MySQL=$DbHost`:$DbPort user=$DbUser"
-Write-Host "[mysql-it] 运行: mvn -B -Dtest=MySqlFlywayMigrationTest test  (cwd=$ServerDir)"
-Write-Host "[mysql-it] 测试会创建一次性库 travel_agent_it_<timestamp> 并保留作为证据。"
+Write-Host "[mysql-it] 运行: mvn -B -Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest test  (cwd=$ServerDir)"
+Write-Host "[mysql-it] 迁移测试保留一次性证据库；5000 行往返测试用后 DROP 自己的库。"
 Write-Host ""
 
 # ----------------------------------------------------------------------------
@@ -199,7 +201,7 @@ Write-Host ""
 $exitCode = 1
 Push-Location -LiteralPath $ServerDir
 try {
-    & mvn -B -Dtest=MySqlFlywayMigrationTest test
+    & mvn -B "-Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest" test
     $exitCode = $LASTEXITCODE
 } catch {
     Write-Error "无法执行 mvn（确认 Maven 3.9+ 与 JDK 17 在 PATH 中）：$($_.Exception.Message)"
@@ -210,8 +212,8 @@ try {
 
 Write-Host ""
 if ($exitCode -eq 0) {
-    Write-Host "[mysql-it] 通过（exit=0）。证据库保留；排障与证据查询见 docs/guide/data-model.md"
+    Write-Host "[mysql-it] 通过（exit=0）。迁移证据库保留，往返测试库已 DROP；排障与证据查询见 docs/guide/data-model.md"
 } else {
-    Write-Host "[mysql-it] 失败（exit=$exitCode）。排障步骤见 docs/guide/data-model.md"
+    Write-Host "[mysql-it] 失败（exit=$exitCode）。迁移与往返两个测试都可能中断；排障步骤见 docs/guide/data-model.md"
 }
 exit $exitCode
