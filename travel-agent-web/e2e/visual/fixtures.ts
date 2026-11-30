@@ -458,10 +458,7 @@ export interface ApiMockOptions {
 }
 
 /** 把 /api/** 全部接管；未列出的路径返回 data:null（调用方按缺失降级） */
-export async function installApiMocks(
-  page: Page,
-  options: ApiMockOptions = {},
-): Promise<void> {
+export async function installApiMocks(page: Page, options: ApiMockOptions = {}): Promise<void> {
   await page.route('**/api/**', async (route: Route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -469,7 +466,15 @@ export async function installApiMocks(
     const method = req.method();
 
     if (method === 'GET' && path === '/auth/me') {
-      return route.fulfill(ok({ id: 1, username: 'demo', nickname: '旅行者' }));
+      return route.fulfill(
+        ok({
+          id: 1,
+          username: 'demo',
+          nickname: '旅行者',
+          bio: '在路上，记录每一次出发。',
+          avatarUrl: '/api/users/1/avatar/raw',
+        }),
+      );
     }
     if (method === 'GET' && path === '/trips/map') {
       return route.fulfill(
@@ -574,15 +579,17 @@ export async function installApiMocks(
         { id: 3, name: '出差', usageCount: 1 },
         { id: 4, name: '海边', usageCount: 1 },
       ];
-      const rows = keyword
-        ? all.filter((tag) => tag.name.toLowerCase().includes(keyword))
-        : all;
+      const rows = keyword ? all.filter((tag) => tag.name.toLowerCase().includes(keyword)) : all;
       return route.fulfill(ok(rows.slice(0, 10)));
     }
     const rawPhoto = /^\/footprint-photos\/(\d+)\/raw$/.exec(path);
     if (method === 'GET' && rawPhoto) {
       const tone = PHOTO_TONES[Number(rawPhoto[1]) % PHOTO_TONES.length];
       return route.fulfill({ status: 200, contentType: 'image/png', body: tone });
+    }
+    const userAvatar = /^\/users\/(\d+)\/avatar\/raw$/.exec(path);
+    if (method === 'GET' && userAvatar) {
+      return route.fulfill({ status: 200, contentType: 'image/png', body: PHOTO_TONES[0] });
     }
     const photoList = /^\/footprints\/(\d+)\/photos$/.exec(path);
     if (method === 'GET' && photoList) {

@@ -137,14 +137,17 @@ export default defineConfig(({ mode }) => ({
         // 地图引擎不进 precache：它是按需加载的大文件，预缓存会让所有用户白下载 1.6 MB；
         // 地图页真正打开时走浏览器 HTTP 缓存（vendor URL 带版本号，可安全长缓存）。
         // bundle-stats.html 只在 analyze 模式产生，也不该被当成 app shell 预缓存。
-        // 足迹记录页是深层路由（登录 + 有足迹数据才会打开），同样不进 precache：它的 chunk/CSS
-        // 只服务这一个页面，预缓存会挤占 2.30 MiB 的 app shell 预算；首次访问按网络加载，
-        // 之后走浏览器 HTTP 缓存。离线状态下该路由拿不到 chunk（按设计接受，主路由不受影响）。
+        // 足迹记录页与个人资料页都是深层路由（登录后才会打开），同样不进 precache：
+        // 它们的 chunk/CSS 只服务单个页面，预缓存会挤占 2.30 MiB 的 app shell 预算；
+        // 首次访问按网络加载，之后走浏览器 HTTP 缓存。离线状态下这两个路由拿不到 chunk
+        //（按设计接受，主路由不受影响）。个人资料页带图片裁剪依赖，尤其不该预缓存。
         globIgnores: [
           '**/vendor/maplibre/**',
           '**/bundle-stats.html',
           '**/RecordsPage-*.js',
           '**/RecordsPage-*.css',
+          '**/ProfilePage-*.js',
+          '**/ProfilePage-*.css',
         ],
         // 不动 precache：仍只预缓存 app shell（构建产物 + SPA 回退），不扩大体积。
         // runtimeCaching 只管下面这一条：离线时能继续看已打开过的行程。

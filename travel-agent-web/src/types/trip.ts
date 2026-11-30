@@ -2,6 +2,10 @@ export interface UserInfo {
   id: number;
   username: string;
   nickname: string;
+  /** V41：一句自我介绍，可空 */
+  bio?: string | null;
+  /** V41：头像读取地址；未设置时为 null。img 需带 media-read 票据 */
+  avatarUrl?: string | null;
 }
 
 export interface AuthResp {
@@ -9,6 +13,17 @@ export interface AuthResp {
   id: number;
   username: string;
   nickname: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+}
+
+/** 资料更新/头像上传的响应（V41）：公开资料，不含 token */
+export interface ProfileResp {
+  id: number;
+  username: string;
+  nickname: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
 }
 
 export interface Trip {

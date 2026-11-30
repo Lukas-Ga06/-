@@ -44,7 +44,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Home = lazy(() => import('./pages/Home'));
 const Planner = lazy(() => import('./pages/Planner'));
 const Trip = lazy(() => import('./pages/Trip'));
-const Profile = lazy(() => import('./pages/Profile'));
+const Profile = lazy(() => import('./pages/Profile/ProfilePage'));
 const Expenses = lazy(() => import('./pages/Expenses'));
 const Memos = lazy(() => import('./pages/Memos'));
 const Footprint = lazy(() => import('./pages/Footprint'));
@@ -311,7 +311,13 @@ export default function App() {
         try {
           const resp = await meApi();
           if (cancelled) return;
-          setUser({ id: resp.id, username: resp.username, nickname: resp.nickname });
+          setUser({
+            id: resp.id,
+            username: resp.username,
+            nickname: resp.nickname,
+            bio: resp.bio ?? null,
+            avatarUrl: resp.avatarUrl ?? null,
+          });
           return;
         } catch (err) {
           if (cancelled) return;
@@ -365,7 +371,13 @@ export default function App() {
       if (!useAuthStore.getState().user) return;
       try {
         const resp = await meApi();
-        setUser({ id: resp.id, username: resp.username, nickname: resp.nickname });
+        setUser({
+          id: resp.id,
+          username: resp.username,
+          nickname: resp.nickname,
+          bio: resp.bio ?? null,
+          avatarUrl: resp.avatarUrl ?? null,
+        });
       } catch (err) {
         if (isAuthExpired(getErrorStatus(err))) {
           useAuthStore.getState().logout();

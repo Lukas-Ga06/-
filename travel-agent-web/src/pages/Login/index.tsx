@@ -42,7 +42,13 @@ export default function Login() {
         mode === 'login'
           ? await loginApi(values.username, values.password)
           : await registerApi(values.username, values.password, values.nickname ?? '');
-      setAuth(resp.token, { id: resp.id, username: resp.username, nickname: resp.nickname });
+      setAuth(resp.token, {
+        id: resp.id,
+        username: resp.username,
+        nickname: resp.nickname,
+        bio: resp.bio ?? null,
+        avatarUrl: resp.avatarUrl ?? null,
+      });
       message.success(mode === 'login' ? '欢迎回来！' : '注册成功，开始规划旅行吧！');
       navigate('/');
     } catch (e: any) {

@@ -44,6 +44,77 @@
   box-shadow: none;
 }
 
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.profile-avatar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.profile-bio {
+  max-width: 520px;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 个人资料编辑（V41） ---------- */
+
+.profile-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--grad-card);
+}
+
+.profile-edit-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-edit-title span {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.profile-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.profile-crop {
+  position: relative;
+  width: 100%;
+  height: 320px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #111;
+}
+
 .stat-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
