@@ -1,8 +1,9 @@
-import { getPage, request, type PageResult } from './client';
+import { get, getPage, request, type PageResult } from './client';
 import type {
   Footprint,
   FootprintPayload,
   FootprintPhoto,
+  FootprintYearCount,
   TravelDiary,
   TravelDiaryPayload,
   TravelDiaryPhoto,
@@ -11,6 +12,8 @@ import type {
 export interface FootprintQuery {
   tripId?: number;
   city?: string;
+  /** 省级全称（与 pages/Footprint/provinces.ts 同一口径） */
+  province?: string;
   /** 到访年份（服务端按年筛选） */
   year?: number;
   /** 关键词：匹配地点名 / 城市 / 备注 */
@@ -23,11 +26,17 @@ export function listFootprints(query: FootprintQuery = {}): Promise<PageResult<F
   return getPage<Footprint>('/footprints', {
     tripId: query.tripId,
     city: query.city,
+    province: query.province,
     year: query.year,
     keyword: query.keyword,
     limit: query.limit,
     offset: query.offset,
   });
+}
+
+/** 有足迹的年份与对应条数，供年度筛选/分组使用 */
+export function listFootprintYears(): Promise<FootprintYearCount[]> {
+  return get<FootprintYearCount[]>('/footprints/years');
 }
 
 export function createFootprint(payload: FootprintPayload): Promise<Footprint> {

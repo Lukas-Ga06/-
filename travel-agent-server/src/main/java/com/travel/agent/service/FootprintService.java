@@ -75,19 +75,31 @@ public class FootprintService {
     private static final int MAX_YEAR = 9999;
 
     /**
-     * 分页列表：tripId / city / year / keyword 都是可选过滤，排序固定为到访时间倒序 + id 倒序。
+     * 分页列表：tripId / city / year / province / keyword 都是可选过滤，排序固定为到访时间倒序 + id 倒序。
      *
-     * <p>{@code year} 按到访年份筛选；{@code keyword} 对地点名 / 城市 / 备注做包含匹配
+     * <p>{@code year} 按到访年份筛选；{@code province} 按省级行政区全称等值匹配（与 city 同口径，
+     * 空白忽略）；{@code keyword} 对地点名 / 城市 / 备注做包含匹配
      * （大小写不敏感，{@code %} 与 {@code _} 按字面匹配，不当通配符）。
      */
     public Page<FootprintDtos.FootprintResponse> list(Long userId, Long tripId, String city,
-                                                      Integer year, String keyword,
+                                                      Integer year, String province, String keyword,
                                                       int offset, int limit) {
         Pageable pageable = Paging.pageable(offset, limit,
                 Sort.by(Sort.Order.desc("visitedAt"), Sort.Order.desc("id")));
         Page<Footprint> page = footprintRepository.findAll(
-                filter(userId, tripId, trimToNull(city), year, trimToNull(keyword)), pageable);
+                filter(userId, tripId, trimToNull(city), year, trimToNull(province), trimToNull(keyword)),
+                pageable);
         return withPhotoCounts(page);
+    }
+
+    /** 年度足迹计数：只返回有数据的年份、年份倒序（年度回看的轴刻度） */
+    public List<FootprintDtos.FootprintYearCount> years(Long userId) {
+        return footprintRepository.countByYear(userId).stream()
+                .map(row -> FootprintDtos.FootprintYearCount.builder()
+                        .year(row.getYear())
+                        .count(row.getTotal())
+                        .build())
+                .toList();
     }
 
     public FootprintDtos.FootprintResponse get(Long id, Long userId) {
@@ -107,6 +119,12 @@ public class FootprintService {
                 .longitude(request.getLongitude())
                 .visitedAt(parseVisitedAt(request.getVisitedAt(), LocalDateTime.now()))
                 .note(trimToNull(request.getNote()))
+                .province(requireProvince(request.getProvince()))
+                .district(trimToNull(request.getDistrict()))
+                .stayDays(request.getStayDays())
+                .companions(request.getCompanions())
+                .transportMode(requireTransportMode(request.getTransportMode()))
+                .perCapitaCost(request.getPerCapitaCost())
                 .source(Footprint.SOURCE_MANUAL)
                 .build();
         return FootprintDtos.FootprintResponse.from(footprintRepository.save(footprint), 0);
@@ -137,6 +155,25 @@ public class FootprintService {
         }
         if (request.getNote() != null) {
             footprint.setNote(trimToNull(request.getNote()));
+        }
+        // 扩展字段：字符串传空串/空白 = 清空；数值非 null 才覆盖（companions=0 是「独自出行」，必须写入）
+        if (request.getProvince() != null) {
+            footprint.setProvince(requireProvince(request.getProvince()));
+        }
+        if (request.getDistrict() != null) {
+            footprint.setDistrict(trimToNull(request.getDistrict()));
+        }
+        if (request.getStayDays() != null) {
+            footprint.setStayDays(request.getStayDays());
+        }
+        if (request.getCompanions() != null) {
+            footprint.setCompanions(request.getCompanions());
+        }
+        if (request.getTransportMode() != null) {
+            footprint.setTransportMode(requireTransportMode(request.getTransportMode()));
+        }
+        if (request.getPerCapitaCost() != null) {
+            footprint.setPerCapitaCost(request.getPerCapitaCost());
         }
         Footprint saved = footprintRepository.save(footprint);
         return FootprintDtos.FootprintResponse.from(saved, photoRepository.countByFootprintId(saved.getId()));
@@ -319,10 +356,11 @@ public class FootprintService {
      *
      * <p>关键词匹配用小写比较（跨 H2/MySQL 行为一致；中文不受影响），并转义 {@code %} / {@code _}，
      * 否则用户搜「100%」会变成全表匹配。年份越界（&lt;1000 或 &gt;9999）视为没有任何命中，
-     * 不抛错——筛选参数错写不该把列表打成 500，也不新增错误码。
+     * 不抛错——筛选参数错写不该把列表打成 500，也不新增错误码。province 是等值匹配（34 个全称之一
+     * 才可能有命中），空白串在调用方已归成 null，与 city 同口径。
      */
     private static Specification<Footprint> filter(Long userId, Long tripId, String city,
-                                                   Integer year, String keyword) {
+                                                   Integer year, String province, String keyword) {
         String like = keyword == null ? null
                 : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> {
@@ -333,6 +371,9 @@ public class FootprintService {
             }
             if (city != null) {
                 predicates.add(cb.equal(root.get("cityName"), city));
+            }
+            if (province != null) {
+                predicates.add(cb.equal(root.get("province"), province));
             }
             if (year != null) {
                 if (year < MIN_YEAR || year > MAX_YEAR) {
@@ -363,6 +404,30 @@ public class FootprintService {
             throw new BusinessException(400, "地点名称不能为空");
         }
         return name;
+    }
+
+    /** province 只收 34 个省级行政区全称；空白串视为未填（清空），不做模糊匹配 */
+    private static String requireProvince(String raw) {
+        String province = trimToNull(raw);
+        if (province == null) {
+            return null;
+        }
+        if (!Footprint.PROVINCES.contains(province)) {
+            throw new BusinessException(400, "省份必须是 34 个省级行政区全称之一");
+        }
+        return province;
+    }
+
+    /** transportMode 只收 {@link Footprint#TRANSPORT_MODES} 里的英文 key；空白串视为未填 */
+    private static String requireTransportMode(String raw) {
+        String mode = trimToNull(raw);
+        if (mode == null) {
+            return null;
+        }
+        if (!Footprint.TRANSPORT_MODES.contains(mode)) {
+            throw new BusinessException(400, "交通方式必须是 flight/train/drive/bus/ship/walk/other 之一");
+        }
+        return mode;
     }
 
     /**

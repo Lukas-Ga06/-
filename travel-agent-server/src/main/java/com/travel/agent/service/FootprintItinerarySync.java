@@ -24,6 +24,11 @@ import java.util.Set;
  *
  * <p>口径：只有真的到访才写足迹（{@code visitedAt} 为空时视为「现在到访」，由 from-itinerary 显式触发）；
  * 计划中的地点不会被推断成到访。
+ *
+ * <p>V38 扩展字段：只写 {@code companions}（{@code trip.partySize - 1}，不含本人；partySize 为空
+ * 时保持 null），其余五列（province / district / stayDays / transportMode / perCapitaCost）不动，
+ * 留给用户手工补记 —— upsert 只覆盖固定的快照字段，不会把用户后来补的取值抹成 null。
+ * companions 与 cityName / placeName 一样属于「行程声明的快照」，再次同步会按当前 partySize 重算。
  */
 @Service
 @RequiredArgsConstructor
@@ -54,6 +59,8 @@ public class FootprintItinerarySync {
         footprint.setLatitude(item.getLatitude());
         footprint.setLongitude(item.getLongitude());
         footprint.setVisitedAt(visitedAt);
+        // 同行人数不含本人：partySize=1 的独自出行写 0（0 是合法值，不能被当成「未填」跳过）
+        footprint.setCompanions(trip.getPartySize() == null ? null : Math.max(trip.getPartySize() - 1, 0));
         return footprintRepository.save(footprint);
     }
 

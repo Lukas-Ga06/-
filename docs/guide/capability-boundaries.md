@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -62,6 +62,26 @@
 - **关联是规则推断，不是事实**：同日未完成日程（有时间优先）+ 覆盖该日期且目的地出现在票面上的行程
   （同城才关联）；匹配不到就明确写「未关联」。账单**不进入行程预算**（口径见 §1.1）。
 - **真实识别质量没有验收**：缺百度云 Key（见 §5），CI 只覆盖响应解析与未配置/失败路径。
+
+### 1.3 足迹口径（V38 起）
+
+- **真数据是「到过」，补充字段是自述**：足迹的地点、坐标与 `visitedAt` 来自手工记录或完成行程项后的自动同步，
+  是「真的到过」的事实；V38 的 `province` / `district` / `stay_days` / `companions` / `transport_mode` /
+  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。
+- **`companions` 不含本人**：同行人数只数别人，合计人数 = `companions + 1`；`0` 是明确的「独自出行」且参与合计（按 1 人），
+  NULL 表示未填、不参与合计——两者不能混为一谈。
+- **年度花费是估算，不是记账**：合计 = `Σ per_capita_cost × (companions + 1)`，NULL 跳过；界面与文案必须标「估算」。
+  真实支出以 `expense` 账本为准（口径见 §1.1），两者不会自动对账。
+- **行程同步只补 `companions`**：`FootprintItinerarySync.upsertFromItinerary` 只写 `companions = max(trip.partySize - 1, 0)`
+  （`partySize` 为空时保持 NULL）；`province` / `district` / `stay_days` / `transport_mode` / `per_capita_cost` 保持 NULL，
+  因为 `CityAtlas` 城市目录没有省份信息、`item_type=transport` 不区分具体交通方式、行程预算 ≠ 实际花费、单个地点的停留天数推不出来。
+  其余五列不会被同步抹掉；`companions` 属于行程声明的快照字段，重复同步 / 重新打卡会按当前 `partySize` 重算——
+  用户手工改过 `companions` 后再同步同一行程项，会被行程值覆盖（其余五列保留）。
+- **省份只认 34 个省级行政区全称**：与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的
+  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称。
+- **缺省份的自动足迹按「待补省份」处理**：省份筛选与年度小结只统计 `province` 有值的行；不要从城市名反推省份，
+  也不要把未补录合并成「其他」——足迹列表对缺省份的行标「待补省份」，提醒用户补录，空值保持空。
+- **年份聚合按 `visited_at` 的本地年份**：`GET /api/footprints/years` 不做时区换算，与界面展示的日期口径一致。
 
 ## 2. 可选增强（显式配置后才生效）
 

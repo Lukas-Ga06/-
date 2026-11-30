@@ -677,6 +677,27 @@
         },
         "type" : "object"
       },
+      "ApiResponseListFootprintYearCount" : {
+        "properties" : {
+          "code" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FootprintYearCount"
+            },
+            "type" : "array"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseListItineraryItemDTO" : {
         "properties" : {
           "code" : {
@@ -2007,6 +2028,16 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "companions" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "district" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "latitude" : {
             "format" : "double",
             "type" : "number"
@@ -2020,8 +2051,27 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "perCapitaCost" : {
+            "minimum" : 0.0,
+            "type" : "number"
+          },
           "placeName" : {
             "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "province" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "stayDays" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "transportMode" : {
+            "maxLength" : 20,
             "minLength" : 0,
             "type" : "string"
           },
@@ -2041,7 +2091,14 @@
           "cityName" : {
             "type" : "string"
           },
+          "companions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "createdAt" : {
+            "type" : "string"
+          },
+          "district" : {
             "type" : "string"
           },
           "id" : {
@@ -2063,6 +2120,9 @@
           "note" : {
             "type" : "string"
           },
+          "perCapitaCost" : {
+            "type" : "number"
+          },
           "photoCount" : {
             "format" : "int64",
             "type" : "integer"
@@ -2070,7 +2130,17 @@
           "placeName" : {
             "type" : "string"
           },
+          "province" : {
+            "type" : "string"
+          },
           "source" : {
+            "type" : "string"
+          },
+          "stayDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "transportMode" : {
             "type" : "string"
           },
           "tripId" : {
@@ -2079,6 +2149,19 @@
           },
           "visitedAt" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FootprintYearCount" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -5042,6 +5125,13 @@
           }
         }, {
           "in" : "query",
+          "name" : "province",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "keyword",
           "required" : false,
           "schema" : {
@@ -5125,6 +5215,24 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseFootprintResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "footprint-controller" ]
+      }
+    },
+    "/api/footprints/years" : {
+      "get" : {
+        "operationId" : "years",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListFootprintYearCount"
                 }
               }
             },

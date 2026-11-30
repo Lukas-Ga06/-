@@ -3,6 +3,19 @@
 /** 足迹来源：manual = 手工记录；itinerary = 完成行程项自动生成 */
 export type FootprintSource = 'manual' | 'itinerary';
 
+/** 交通方式；取值与后端 Footprint.TRANSPORT_MODES 一致（落库用这组英文 key） */
+export type TransportMode = 'flight' | 'train' | 'drive' | 'bus' | 'ship' | 'walk' | 'other';
+
+export const TRANSPORT_MODES: { value: TransportMode; label: string }[] = [
+  { value: 'flight', label: '飞机' },
+  { value: 'train', label: '火车' },
+  { value: 'drive', label: '自驾' },
+  { value: 'bus', label: '大巴' },
+  { value: 'ship', label: '轮船' },
+  { value: 'walk', label: '步行' },
+  { value: 'other', label: '其他' },
+];
+
 export interface Footprint {
   id: number;
   tripId?: number | null;
@@ -17,6 +30,16 @@ export interface Footprint {
   source?: FootprintSource | string | null;
   createdAt?: string | null;
   photoCount?: number;
+  /** 省级全称，口径与 pages/Footprint/provinces.ts 一致（后端按同一名单校验） */
+  province?: string | null;
+  district?: string | null;
+  /** 停留天数（≥1）；行程同步来源没有这份信息，可能为 null */
+  stayDays?: number | null;
+  /** 同行人数，不含本人；花费合计 = perCapitaCost × (companions + 1) */
+  companions?: number | null;
+  transportMode?: TransportMode | string | null;
+  /** 人均花费；合计 = perCapitaCost × (companions + 1) */
+  perCapitaCost?: number | null;
 }
 
 export interface FootprintPayload {
@@ -27,6 +50,20 @@ export interface FootprintPayload {
   longitude?: number | null;
   visitedAt: string;
   note?: string | null;
+  province?: string | null;
+  district?: string | null;
+  stayDays?: number | null;
+  /** 同行人数，不含本人 */
+  companions?: number | null;
+  transportMode?: TransportMode | null;
+  /** 人均花费；合计 = perCapitaCost × (companions + 1) */
+  perCapitaCost?: number | null;
+}
+
+/** 年度足迹数量（GET /api/footprints/years） */
+export interface FootprintYearCount {
+  year: number;
+  count: number;
 }
 
 /** 足迹照片；url 已带 /raw，读取时还需短期 media-read 票据 */

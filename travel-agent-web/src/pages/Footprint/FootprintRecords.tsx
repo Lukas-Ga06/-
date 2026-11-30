@@ -11,6 +11,7 @@ import {
   List,
   Modal,
   Popconfirm,
+  Select,
   Tag,
 } from 'antd';
 import { CameraOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
@@ -22,8 +23,24 @@ import {
   listFootprintPhotos,
   uploadFootprintPhoto,
 } from '../../api/footprint';
-import type { Footprint, FootprintPhoto } from '../../types/footprint';
+import { TRANSPORT_MODES } from '../../types/footprint';
+import type { Footprint, FootprintPhoto, TransportMode } from '../../types/footprint';
 import PhotoWall from './PhotoWall';
+import { PROVINCES } from './provinces';
+
+const PROVINCE_OPTIONS = PROVINCES.map((name) => ({ value: name, label: name }));
+
+/** 交通方式枚举 → 中文标签；后端出现名单外的值时原样展示，不隐藏数据 */
+function transportLabel(mode: Footprint['transportMode']): string | null {
+  if (!mode) return null;
+  return TRANSPORT_MODES.find((item) => item.value === mode)?.label ?? mode;
+}
+
+/** 人均花费展示；没记录时明确写「未记花费」，不按 0 冒充 */
+function perCapitaLabel(value: number | null | undefined): string {
+  if (value == null) return '未记花费';
+  return `¥${Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}/人`;
+}
 
 interface Props {
   footprints: Footprint[];
@@ -39,6 +56,12 @@ interface FootprintFormValues {
   note?: string;
   latitude?: number | null;
   longitude?: number | null;
+  province?: string;
+  district?: string;
+  stayDays?: number | null;
+  companions?: number | null;
+  transportMode?: TransportMode;
+  perCapitaCost?: number | null;
 }
 
 /** 足迹记录：手工新增/删除 + 每个足迹的照片墙；自动足迹标注来源，删除后可在行程页重新打卡恢复 */
@@ -53,7 +76,19 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
   const [uploading, setUploading] = useState(false);
 
   const openAdd = () => {
-    form.setFieldsValue({ visitedAt: dayjs(), placeName: '', cityName: '', note: '' });
+    form.resetFields();
+    form.setFieldsValue({
+      visitedAt: dayjs(),
+      placeName: '',
+      cityName: '',
+      note: '',
+      province: undefined,
+      district: undefined,
+      stayDays: null,
+      companions: null,
+      transportMode: undefined,
+      perCapitaCost: null,
+    });
     setAddOpen(true);
   };
 
@@ -68,6 +103,12 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
         note: values.note?.trim() || null,
         latitude: values.latitude ?? null,
         longitude: values.longitude ?? null,
+        province: values.province?.trim() || null,
+        district: values.district?.trim() || null,
+        stayDays: values.stayDays ?? null,
+        companions: values.companions ?? null,
+        transportMode: values.transportMode ?? null,
+        perCapitaCost: values.perCapitaCost ?? null,
       });
       setAddOpen(false);
       message.success('已添加足迹');
@@ -146,52 +187,77 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
           size="small"
           loading={loading}
           dataSource={footprints}
-          renderItem={(item) => (
-            <List.Item
-              actions={[
-                <Button
-                  key="photos"
-                  type="text"
-                  size="small"
-                  icon={<CameraOutlined />}
-                  aria-label={`查看 ${item.placeName} 的照片`}
-                  onClick={() => void openPhotos(item)}
-                />,
-                <Popconfirm
-                  key="delete"
-                  title="删除这条足迹？"
-                  description={
-                    item.source === 'itinerary'
-                      ? '自动足迹删除后，重新把行程项标为完成会再次生成。'
-                      : '手工足迹删除后无法恢复。'
-                  }
-                  okText="删除"
-                  cancelText="取消"
-                  onConfirm={() => void remove(item.id)}
-                >
+          renderItem={(item) => {
+            const province = item.province?.trim() || null;
+            const region = [province, item.district?.trim()]
+              .filter((part): part is string => Boolean(part))
+              .join(' · ');
+            const transport = transportLabel(item.transportMode);
+            return (
+              <List.Item
+                actions={[
                   <Button
+                    key="photos"
                     type="text"
-                    danger
                     size="small"
-                    icon={<DeleteOutlined />}
-                    aria-label={`删除 ${item.placeName}`}
-                  />
-                </Popconfirm>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <span className="fp-record-title">
-                    {item.placeName}
-                    <Tag color={item.source === 'itinerary' ? 'blue' : 'green'}>
-                      {item.source === 'itinerary' ? '自动' : '手工'}
-                    </Tag>
-                  </span>
-                }
-                description={`${item.cityName ? `${item.cityName} · ` : ''}${dayjs(item.visitedAt).format('YYYY-MM-DD HH:mm')}${item.note ? ` · ${item.note}` : ''}`}
-              />
-            </List.Item>
-          )}
+                    icon={<CameraOutlined />}
+                    aria-label={`查看 ${item.placeName} 的照片`}
+                    onClick={() => void openPhotos(item)}
+                  />,
+                  <Popconfirm
+                    key="delete"
+                    title="删除这条足迹？"
+                    description={
+                      item.source === 'itinerary'
+                        ? '自动足迹删除后，重新把行程项标为完成会再次生成。'
+                        : '手工足迹删除后无法恢复。'
+                    }
+                    okText="删除"
+                    cancelText="取消"
+                    onConfirm={() => void remove(item.id)}
+                  >
+                    <Button
+                      type="text"
+                      danger
+                      size="small"
+                      icon={<DeleteOutlined />}
+                      aria-label={`删除 ${item.placeName}`}
+                    />
+                  </Popconfirm>,
+                ]}
+              >
+                <List.Item.Meta
+                  title={
+                    <span className="fp-record-title">
+                      {item.placeName}
+                      <Tag color={item.source === 'itinerary' ? 'blue' : 'green'}>
+                        {item.source === 'itinerary' ? '自动' : '手工'}
+                      </Tag>
+                      {!province && <Tag color="orange">待补省份</Tag>}
+                    </span>
+                  }
+                  description={
+                    <div className="fp-record-desc">
+                      <div className="fp-record-when">
+                        {`${item.cityName ? `${item.cityName} · ` : ''}${dayjs(item.visitedAt).format('YYYY-MM-DD HH:mm')}${item.note ? ` · ${item.note}` : ''}`}
+                      </div>
+                      <div className="fp-record-meta">
+                        {region ? <span className="fp-record-region">{region}</span> : null}
+                        {item.stayDays != null ? <span>停留 {item.stayDays} 天</span> : null}
+                        {item.companions != null ? (
+                          <span>
+                            {item.companions === 0 ? '独自' : `同行 ${item.companions} 人`}
+                          </span>
+                        ) : null}
+                        {transport ? <Tag className="fp-record-transport">{transport}</Tag> : null}
+                        <span className="fp-record-cost">{perCapitaLabel(item.perCapitaCost)}</span>
+                      </div>
+                    </div>
+                  }
+                />
+              </List.Item>
+            );
+          }}
         />
       )}
 
@@ -224,6 +290,36 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
               rules={[{ required: true }]}
             >
               <DatePicker showTime style={{ width: '100%' }} allowClear={false} />
+            </Form.Item>
+          </div>
+          <div className="fp-form-row">
+            <Form.Item name="province" label="省份">
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                options={PROVINCE_OPTIONS}
+                placeholder="未选可后补"
+              />
+            </Form.Item>
+            <Form.Item name="district" label="区县">
+              <Input placeholder="例如 西湖区" maxLength={100} />
+            </Form.Item>
+          </div>
+          <div className="fp-form-row">
+            <Form.Item name="stayDays" label="停留天数">
+              <InputNumber min={1} precision={0} placeholder="例如 3" />
+            </Form.Item>
+            <Form.Item name="companions" label="同行人数">
+              <InputNumber min={0} precision={0} placeholder="0=独自" />
+            </Form.Item>
+            <Form.Item name="transportMode" label="交通方式">
+              <Select allowClear options={TRANSPORT_MODES} placeholder="未选可后补" />
+            </Form.Item>
+          </div>
+          <div className="fp-form-row">
+            <Form.Item name="perCapitaCost" label="人均花费（元）">
+              <InputNumber min={0} precision={2} step={10} placeholder="例如 800" />
             </Form.Item>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>

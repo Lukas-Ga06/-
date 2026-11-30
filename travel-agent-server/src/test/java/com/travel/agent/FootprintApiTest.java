@@ -1,9 +1,11 @@
 package com.travel.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.travel.agent.entity.Footprint;
 import com.travel.agent.entity.FootprintPhoto;
 import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.repository.FootprintPhotoRepository;
+import com.travel.agent.repository.FootprintRepository;
 import com.travel.agent.service.ItineraryService;
 import com.travel.agent.service.PhotoStore;
 import com.travel.agent.support.IntegrationTestSupport;
@@ -27,11 +29,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,7 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 足迹 API（P1-1）：手工 CRUD、归属隔离、完成行程项自动同步、重置撤销自动足迹、
- * from-itinerary 幂等与照片通道。
+ * from-itinerary 幂等与照片通道；批次二的 V38 扩展字段（province / district / stayDays /
+ * companions / transportMode / perCapitaCost）、按省筛选与 {@code /api/footprints/years} 年度聚合。
  *
  * <p>产品口径（断言钉死的是它，不是实现）：
  * <ul>
@@ -52,7 +57,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *       计划里的地点不算到访；</li>
  *   <li>重置回未开始只删自动足迹，用户手工记的足迹必须保留；</li>
  *   <li>同一行程项重复同步仍然只有一条（唯一键 + upsert）；</li>
- *   <li>所有读写按登录用户隔离，别人的足迹/照片一律 404。</li>
+ *   <li>所有读写按登录用户隔离，别人的足迹/照片一律 404；</li>
+ *   <li>六个扩展字段全部可空：NULL = 未填，0 是合法值（独自出行的 {@code companions=0}）；
+ *       行程同步只写 {@code companions}（partySize - 1，不含本人），其余五项等用户补记；</li>
+ *   <li>province / transportMode 的成员资格在服务层校验：非法取值 400 且不落库；
+ *       存量行（六个新字段全 NULL）照常可读，但不被任何省份筛选命中。</li>
  * </ul>
  */
 @TestPropertySource(properties = "travel.photos.max-bytes-per-user=20971520")
@@ -63,6 +72,9 @@ class FootprintApiTest extends IntegrationTestSupport {
 
     @Autowired
     private FootprintPhotoRepository footprintPhotoRepository;
+
+    @Autowired
+    private FootprintRepository footprintRepository;
 
     @Autowired
     private PhotoStore photoStore;
@@ -146,9 +158,14 @@ class FootprintApiTest extends IntegrationTestSupport {
     }
 
     private long createTrip(Account account, String destination, LocalDate start, int days) throws Exception {
+        return createTrip(account, destination, start, days, 1);
+    }
+
+    private long createTrip(Account account, String destination, LocalDate start, int days, int partySize)
+            throws Exception {
         String body = """
-                {"name":"足迹测试行程","destination":"%s","startDate":"%s","endDate":"%s","budget":3000,"partySize":1}
-                """.formatted(destination, start, start.plusDays(days - 1L));
+                {"name":"足迹测试行程","destination":"%s","startDate":"%s","endDate":"%s","budget":3000,"partySize":%d}
+                """.formatted(destination, start, start.plusDays(days - 1L), partySize);
         return body(mockMvc.perform(post("/api/trips")
                         .header("Authorization", account.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -181,6 +198,30 @@ class FootprintApiTest extends IntegrationTestSupport {
                         .content(body))
                 .andExpect(status().isOk())
                 .andReturn()).path("data");
+    }
+
+    /** 直接用请求体建足迹（V38 扩展字段的用例需要任意组合，不走只带四个字段的 createManual） */
+    private JsonNode createFull(Account account, String json) throws Exception {
+        return body(mockMvc.perform(post("/api/footprints")
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andReturn()).path("data");
+    }
+
+    /** 从列表里按地点名找一条足迹（自动同步的 id 不在响应里，只能按地点名定位） */
+    private JsonNode footprintByPlace(Account account, String placeName) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/footprints")
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        for (JsonNode node : body(result).path("data")) {
+            if (placeName.equals(node.path("placeName").asText())) {
+                return node;
+            }
+        }
+        throw new AssertionError("列表里找不到足迹: " + placeName);
     }
 
     private void setStatus(Account account, long itemId, String status) throws Exception {
@@ -318,6 +359,272 @@ class FootprintApiTest extends IntegrationTestSupport {
         mockMvc.perform(get("/api/footprints").param("keyword", "   ")
                         .header("Authorization", account.bearer()))
                 .andExpect(jsonPath("$.pagination.total").value(3));
+    }
+
+    @Test
+    @DisplayName("V38 扩展字段：六项创建后逐字段回读；PUT 只覆盖传入项（companions=0 写入 0、空白字符串清空）")
+    void extendedFieldsCreateAndPartialUpdate() throws Exception {
+        Account account = registerNew();
+        MvcResult created = mockMvc.perform(post("/api/footprints")
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"placeName":"西湖","cityName":"杭州","visitedAt":"2026-04-05T09:00:00",
+                                 "province":"浙江省","district":"西湖区","stayDays":2,
+                                 "companions":3,"transportMode":"train","perCapitaCost":123.45}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.province").value("浙江省"))
+                .andExpect(jsonPath("$.data.district").value("西湖区"))
+                .andExpect(jsonPath("$.data.stayDays").value(2))
+                .andExpect(jsonPath("$.data.companions").value(3))
+                .andExpect(jsonPath("$.data.transportMode").value("train"))
+                .andExpect(jsonPath("$.data.perCapitaCost").value(123.45))
+                .andReturn();
+        long footprintId = body(created).path("data").path("id").asLong();
+
+        // 详情与创建响应逐字段一致（perCapitaCost 是数字，不是字符串）
+        mockMvc.perform(get("/api/footprints/" + footprintId).header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.province").value("浙江省"))
+                .andExpect(jsonPath("$.data.district").value("西湖区"))
+                .andExpect(jsonPath("$.data.stayDays").value(2))
+                .andExpect(jsonPath("$.data.companions").value(3))
+                .andExpect(jsonPath("$.data.transportMode").value("train"))
+                .andExpect(jsonPath("$.data.perCapitaCost").value(123.45));
+
+        // 只传 companions=0：其余五项保持原值，companions 必须真的写进 0（0 是「独自出行」，不是未填）
+        mockMvc.perform(put("/api/footprints/" + footprintId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"companions\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.companions").value(0))
+                .andExpect(jsonPath("$.data.province").value("浙江省"))
+                .andExpect(jsonPath("$.data.district").value("西湖区"))
+                .andExpect(jsonPath("$.data.stayDays").value(2))
+                .andExpect(jsonPath("$.data.transportMode").value("train"))
+                .andExpect(jsonPath("$.data.perCapitaCost").value(123.45));
+
+        // 字符串字段传空串 / 空白 = 清空（置 null），其它字段不受影响
+        mockMvc.perform(put("/api/footprints/" + footprintId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"province\":\"\",\"transportMode\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.province").value(nullValue()))
+                .andExpect(jsonPath("$.data.transportMode").value(nullValue()))
+                .andExpect(jsonPath("$.data.district").value("西湖区"))
+                .andExpect(jsonPath("$.data.companions").value(0))
+                .andExpect(jsonPath("$.data.stayDays").value(2));
+        mockMvc.perform(get("/api/footprints/" + footprintId).header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.data.province").value(nullValue()))
+                .andExpect(jsonPath("$.data.transportMode").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("扩展字段非法值一律 400 且不落库：province/transportMode 成员、stayDays<1、companions<0、perCapitaCost<0")
+    void invalidExtendedFieldsAreRejected() throws Exception {
+        Account account = registerNew();
+        long footprintId = createFull(account, """
+                {"placeName":"外滩","visitedAt":"2026-05-02","province":"上海市","transportMode":"walk"}
+                """).path("id").asLong();
+
+        List<String> badBodies = List.of(
+                // province 只收 34 个全称：「浙江」「上海」这类简称都是 400（不是悄悄存进去）
+                "{\"placeName\":\"甲\",\"province\":\"浙江\"}",
+                "{\"placeName\":\"乙\",\"province\":\"上海\"}",
+                "{\"placeName\":\"丙\",\"transportMode\":\"plane\"}",
+                "{\"placeName\":\"丁\",\"stayDays\":0}",
+                "{\"placeName\":\"戊\",\"companions\":-1}",
+                "{\"placeName\":\"己\",\"perCapitaCost\":-0.01}");
+        for (String bad : badBodies) {
+            mockMvc.perform(post("/api/footprints")
+                            .header("Authorization", account.bearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(bad))
+                    .andExpect(status().isBadRequest());
+        }
+        // 六次非法请求一条都没落库
+        mockMvc.perform(get("/api/footprints").header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1));
+
+        // PUT 同样拦：非法值不写库，原值不变
+        mockMvc.perform(put("/api/footprints/" + footprintId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"province\":\"浙江\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/footprints/" + footprintId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"transportMode\":\"plane\"}"))
+                .andExpect(status().isBadRequest());
+        for (String bad : List.of("{\"stayDays\":0}", "{\"companions\":-1}", "{\"perCapitaCost\":-0.01}")) {
+            mockMvc.perform(put("/api/footprints/" + footprintId)
+                            .header("Authorization", account.bearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(bad))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get("/api/footprints/" + footprintId).header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.data.province").value("上海市"))
+                .andExpect(jsonPath("$.data.transportMode").value("walk"))
+                .andExpect(jsonPath("$.data.stayDays").value(nullValue()))
+                .andExpect(jsonPath("$.data.companions").value(nullValue()))
+                .andExpect(jsonPath("$.data.perCapitaCost").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("province 筛选：等值命中、空白等同不过滤、可与 year/keyword 组合；无省份的存量行不命中")
+    void provinceFilterAndCombinations() throws Exception {
+        Account account = registerNew();
+        long hangzhou = createFull(account, """
+                {"placeName":"西湖","cityName":"杭州","visitedAt":"2025-03-02T09:00:00",
+                 "province":"浙江省","note":"West Lake 断桥残雪"}
+                """).path("id").asLong();
+        long ningbo = createFull(account, """
+                {"placeName":"东钱湖","cityName":"宁波","visitedAt":"2026-04-01T09:00:00","province":"浙江省"}
+                """).path("id").asLong();
+        long xiamen = createFull(account, """
+                {"placeName":"鼓浪屿","cityName":"厦门","visitedAt":"2025-10-02T09:00:00","province":"福建省"}
+                """).path("id").asLong();
+        // 没有 province 的存量式记录：任何省份筛选都不该命中它
+        createManual(account, null, "老地方", "杭州", "2025-05-01T09:00:00");
+
+        // 省份等值命中：浙江两条，按到访时间倒序
+        mockMvc.perform(get("/api/footprints").param("province", "浙江省")
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(2))
+                .andExpect(jsonPath("$.data[0].id").value(ningbo))
+                .andExpect(jsonPath("$.data[1].id").value(hangzhou));
+        mockMvc.perform(get("/api/footprints").param("province", "福建省")
+                        .header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(xiamen));
+
+        // province × year
+        mockMvc.perform(get("/api/footprints").param("province", "浙江省").param("year", "2025")
+                        .header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(hangzhou));
+        // province × keyword（大小写不敏感）
+        mockMvc.perform(get("/api/footprints").param("province", "浙江省").param("keyword", "west")
+                        .header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(hangzhou));
+        // 三者组合
+        mockMvc.perform(get("/api/footprints").param("province", "浙江省").param("year", "2025")
+                        .param("keyword", "西湖").header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(hangzhou));
+        mockMvc.perform(get("/api/footprints").param("province", "福建省").param("year", "2025")
+                        .param("keyword", "西湖").header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(0));
+
+        // 空白省份等同不过滤（前端清空筛选框）；非全称字面量按无命中处理，不打成 5xx
+        mockMvc.perform(get("/api/footprints").param("province", "   ")
+                        .header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(4));
+        mockMvc.perform(get("/api/footprints").param("province", "浙江")
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(0));
+    }
+
+    @Test
+    @DisplayName("行程同步只写 companions（partySize-1，不含本人）：其余五项为 null；独自出行写 0")
+    void itinerarySyncWritesCompanionsOnly() throws Exception {
+        Account account = registerNew();
+        long tripId = createTrip(account, "成都", LocalDate.now(), 2, 3);
+        long itemId = addItem(account, tripId, "宽窄巷子");
+        setStatus(account, itemId, "COMPLETED");
+
+        JsonNode group = footprintByPlace(account, "宽窄巷子");
+        assertThat(group.path("source").asText()).isEqualTo("itinerary");
+        assertThat(group.path("companions").asInt()).isEqualTo(2);
+        assertThat(group.path("province").isNull()).isTrue();
+        assertThat(group.path("district").isNull()).isTrue();
+        assertThat(group.path("stayDays").isNull()).isTrue();
+        assertThat(group.path("transportMode").isNull()).isTrue();
+        assertThat(group.path("perCapitaCost").isNull()).isTrue();
+
+        // 独自出行：partySize=1 → companions=0（0 是合法值，不能被当成「未填」跳过）
+        Account solo = registerNew();
+        long soloTrip = createTrip(solo, "苏州", LocalDate.now(), 1, 1);
+        long soloItem = addItem(solo, soloTrip, "平江路");
+        setStatus(solo, soloItem, "COMPLETED");
+        JsonNode alone = footprintByPlace(solo, "平江路");
+        assertThat(alone.path("companions").isNull()).isFalse();
+        assertThat(alone.path("companions").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("存量兼容：只带 user_id/place_name/visited_at 的行可读，六个新字段为 null 且不被省份筛选命中")
+    void legacyFootprintWithoutExtendedFieldsIsReadable() throws Exception {
+        Account account = registerNew();
+        // 直接落库模拟 V35 存量行（不经过接口，六个新字段没有任何取值）
+        Footprint legacy = footprintRepository.save(Footprint.builder()
+                .userId(account.id())
+                .placeName("老地方")
+                .visitedAt(LocalDateTime.of(2024, 5, 1, 9, 0))
+                .source(Footprint.SOURCE_MANUAL)
+                .build());
+
+        mockMvc.perform(get("/api/footprints/" + legacy.getId()).header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.placeName").value("老地方"))
+                .andExpect(jsonPath("$.data.province").value(nullValue()))
+                .andExpect(jsonPath("$.data.district").value(nullValue()))
+                .andExpect(jsonPath("$.data.stayDays").value(nullValue()))
+                .andExpect(jsonPath("$.data.companions").value(nullValue()))
+                .andExpect(jsonPath("$.data.transportMode").value(nullValue()))
+                .andExpect(jsonPath("$.data.perCapitaCost").value(nullValue()));
+
+        mockMvc.perform(get("/api/footprints").param("province", "浙江省")
+                        .header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(0));
+        mockMvc.perform(get("/api/footprints").header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1));
+    }
+
+    @Test
+    @DisplayName("/api/footprints/years：按年计数年份倒序、空用户 []、别的用户不串号、未登录 401")
+    void footprintYearsAggregation() throws Exception {
+        Account account = registerNew();
+        createFull(account, "{\"placeName\":\"甲\",\"visitedAt\":\"2023-05-01\"}");
+        createFull(account, "{\"placeName\":\"乙\",\"visitedAt\":\"2025-03-02\"}");
+        createFull(account, "{\"placeName\":\"丙\",\"visitedAt\":\"2025-10-02\"}");
+        createFull(account, "{\"placeName\":\"丁\",\"visitedAt\":\"2026-01-02\"}");
+
+        // 只含有数据的年份，年份倒序；同一年的事件聚合在一条里
+        mockMvc.perform(get("/api/footprints/years").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data[0].year").value(2026))
+                .andExpect(jsonPath("$.data[0].count").value(1))
+                .andExpect(jsonPath("$.data[1].year").value(2025))
+                .andExpect(jsonPath("$.data[1].count").value(2))
+                .andExpect(jsonPath("$.data[2].year").value(2023))
+                .andExpect(jsonPath("$.data[2].count").value(1));
+
+        // 另一个用户的数据不串号
+        Account other = registerNew();
+        createFull(other, "{\"placeName\":\"戊\",\"visitedAt\":\"2024-07-01\"}");
+        mockMvc.perform(get("/api/footprints/years").header("Authorization", other.bearer()))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].year").value(2024));
+        mockMvc.perform(get("/api/footprints/years").header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.data.length()").value(3));
+
+        // 空用户 → []（不是 null，也不报错）
+        Account empty = registerNew();
+        mockMvc.perform(get("/api/footprints/years").header("Authorization", empty.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+
+        mockMvc.perform(get("/api/footprints/years")).andExpect(status().isUnauthorized());
     }
 
     @Test
