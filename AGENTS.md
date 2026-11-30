@@ -69,7 +69,7 @@ node scripts/docs-check.mjs   # 改任何 docs/ 之后
 
 ## 5. 提交与分支
 
-- 当前基分支 `feat/p0-reliability`；不直接 push `main`，**合并与发布只由用户明确指令触发**。
+- 当前基分支 `main`：功能分支从 `main` 切出、经 PR 合入；不直接 push `main`，**合并与发布只由用户明确指令触发**。
 - 提交信息风格：`type(scope): 中文描述`（见 `git log`，如 `feat(obs): 运行详情渲染花费 …`）。独立变更拆开提交，修复提交先于其传播。
 - 不跳过 hooks（`--no-verify`）、不用 `--force`（改写历史只许 `--force-with-lease`）。提交前先修好再暂存。
 
