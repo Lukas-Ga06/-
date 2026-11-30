@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -25,15 +25,16 @@
 | antd / @ant-design/icons | ^5.21.4 / ^5.5.1 | 组件库（`ConfigProvider` + `zh_CN`）与图标 |
 | axios | ^1.7.7 | REST 请求，`baseURL: '/api'` |
 | echarts | ^6.1.0 | 预算图、记账分类图、回顾统计 |
-| 高德 JS API / maplibre-gl | 2.0 / **6.15.0**（精确锁定，无 `^`） | 行程页 2D/3D 地图（高德）/ 足迹球体投影（MapLibre + 高德栅格底图） |
+| 高德 JS API / maplibre-gl | 2.0 / **6.19.0**（精确锁定，无 `^`） | 行程页 2D/3D 地图（高德）/ 足迹球体投影（MapLibre + 高德栅格底图） |
 | zustand | ^4.5.5 | 全局状态（5 个 store，见第 5 节） |
 | dayjs | ^1.11.13 | 日期格式化与 Day 映射 |
 | vitest / happy-dom | ^4.1.12 / ^21.0.4 | 单元测试；组件类用例的 DOM 环境 |
 | @testing-library/react | ^16.3.3 | 组件测试（现有用例偏逻辑，见第 9 节） |
 | @playwright/test | ^1.64.1 | e2e 冒烟 |
 
-**依赖安全结论（第九批更正）**：`maplibre-gl` 固定为精确 `6.15.0`（去掉 `^`，`npm install` 不会漂移）。`npm audit --omit=dev` 为 **0 条**；
-相关 CVE 的影响区间是 `<= 6.4.0`，当前 `6.15.0` **不受影响**。旧文档写的「官方暂无修复、通过不用 HTML 字符串接口规避」**已过期且理由不准确**
+**依赖安全结论（第九批更正）**：`maplibre-gl` 固定为精确 `6.19.0`（去掉 `^`，`npm install` 不会漂移）。
+`npm audit --omit=dev` 为 **0 条**（2026-11-30 复跑，0 info/low/moderate/high/critical）；
+相关 CVE 的影响区间是 `<= 6.4.0`，当前 `6.19.0` **不受影响**。旧文档写的「官方暂无修复、通过不用 HTML 字符串接口规避」**已过期且理由不准确**
 （该公告的 sink 在 attribution 控件，不是 `Popup.setHTML`）。代码侧仍保持「用 `setDOMContent` / `textContent`、不用 HTML 字符串」的写法。
 
 运行时硬约束：**Node ≥ 20**（`.github/workflows/ci.yml` 固定 20）。
@@ -738,6 +739,30 @@ return undefined;
   **`/api` 不做导航回退、SSE 不进任何缓存**；运行时缓存只有一条 `NetworkFirst` 规则、显式 `method: 'GET'`，
   覆盖 **3 个只读端点**（行程列表 / 行程安排 / 预算执行）；写操作一律不缓存，详见 **11.3**。
 
+#### 包体预算与余量策略（2026-11-30 复核）
+
+`npm run build:check` = `vite build` + `node scripts/check-bundle-budget.mjs`，读 `dist/` 卡下面几项（阈值在脚本 `BUDGET` 里）：
+
+| 项 | 阈值 | 2026-11-30 实测 | 余量 |
+| --- | --- | --- | --- |
+| 首屏 JS（index.html 直接加载 + modulepreload） | 600,000 B | 599,639 B | **361 B** |
+| 单文件 assets JS | 800,000 B | 599,505 B（index） | 200,495 B |
+| 首屏 CSS | 65,536 B | 56,307 B | 9,229 B |
+| echarts / echarts-map chunk | 600,000 B | 579,755 B / 61,494 B | 20,245 B / 538,506 B |
+| maplibre 主模块 gzip9 | 300,000 B | 299,604 B | **396 B** |
+| maplibre worker gzip9 | 160,000 B | 158,020 B | 1,980 B |
+| PWA precache | 2.30 MiB | 2.29 MiB（100 项） | 约 10 KB |
+
+**余量策略**：首屏 JS 与 maplibre 主模块只剩几百字节，属于「任何新增依赖或新增首屏 import 都可能打红」的区间。
+
+- 改前端依赖或首屏 import 前，先跑 `npm run build:check` 拿基线，不靠「大概没超」。
+- 新增依赖先做预算评估：进首屏会不会顶破 600,000 B、进 precache 会不会顶破 2.30 MiB。
+  进不了就先 lazy / 移出 precache / 走运行时缓存，**不先改阈值**。
+- **阈值只许单项调整并记录理由**：改 `BUDGET` 的一项必须同时写清实测体积、为什么拆包/懒加载解决不了、
+  替代方案为什么不可行；不许改全局阈值或跳过检查。maplibre 升级若顶破 300,000 B，先在本节记录新版本
+  gzip 实测，再单独提交调整，不混在功能提交里。
+- precache 的排除项（见 11.3）与首屏预算是一体的：把页面加回 precache 会直接吃掉这 10 KB 余量。
+
 ### 9.3 单元测试（vitest）
 
 `vitest.config.ts`：`environment: 'node'`、`include: ['src/**/*.test.{ts,tsx}']`、
@@ -761,7 +786,7 @@ return undefined;
 `playwright.config.ts`：`testDir: './e2e'`、`baseURL: 'http://localhost:4173'`、`trace: 'retain-on-failure'`、`locale: 'zh-CN'`、单 chromium project、`timeout: 30_000`；`webServer.command = 'npm run preview'` 自动起 preview（CI 下 `reuseExistingServer: false`）。
 跑法：终端 1 `cd travel-agent-server && mvn spring-boot:run`；终端 2 `cd travel-agent-web && npm run build && npm run e2e`。
 
-默认套件（`playwright.config.ts` 的 `DEFAULT_SPECS` 白名单）当前 **7 个 spec、20 个用例**：
+默认套件（`playwright.config.ts` 的 `DEFAULT_SPECS` 白名单）当前 **9 个 spec、23 个用例**：
 
 - `e2e/smoke.spec.ts` **3 例**：① **未登录访问首页 → 跳登录页**（`browser.newContext()` 显式空 `storageState`，才是真正的匿名访客）；
   ② **登录 → 建行程 → 行程页与路书可达** —— 登录态来自 `globalSetup` 写入的 `storageState`，用 `page.request.post` 建行程（数据准备不走 UI 表单），
@@ -770,12 +795,21 @@ return undefined;
 - `e2e/planner-form.spec.ts` **2 例**：**攻略整合模式**（空提交校验 → 填表 → POST 流式 → 确认 → 新行程）与
   **从零规划模式**（填目的地与天数 → 生成 → 确认 → 新行程），都走规则路径、不依赖 LLM 与外部服务。
 - `e2e/a11y.spec.ts` **5 例**：`@axe-core/playwright` 扫登录/首页/助手/旅行/回顾，WCAG 2.0/2.1 A+AA，critical/serious 必须为 0。
+  白名单不含 `/footprint/stats`（地图是 canvas 可视化，键盘等价入口在记录页筛选栏，见 capability-boundaries §1.6）。
 - `e2e/maplibre-vendor.spec.ts` **3 例**：地图引擎 vendor 文件可发布、浏览器可 import、worker 与样式相对路径可解析。
+- `e2e/footprint-flow.spec.ts` **1 例**：记录足迹 → 上传照片（缩略图）→ 记录墙按 URL 筛选 → 照片抽屉 → 时间线，收尾删除数据。
+- `e2e/province-map-retry.spec.ts` **2 例**：① `page.route` 让 `/geo/china-provinces.json` 首次返回 500 →
+  断言错误卡 → 点「重试」→ 第二次请求放行、echarts 画布出现（守住 `ensureMapRegistered` 失败不缓存的分支）；
+  ② canvas 不进入 Tab 顺序、连按 Tab 焦点不会被地图吞掉（M4 定位见 capability-boundaries §1.6）。
 - `e2e/isolation.spec.ts` **1 例**：`/api/system/status` 证明本轮跑在隔离后端上（LLM/Embedding/MCP/AMAP 全关、限流关闭）。
 - `e2e/run-state.spec.ts` **4 例**：模块级失败可重试、地图失败但时间轴可用、预算降级与冲突/重派各自成阶段。
 - `e2e/timeline-map-linkage.spec.ts` **2 例**：点时间线 → 地图选中并平移（断言不动缩放、两侧来源标签都在）；
   点地图标记 → 时间线选中并滚动到 `#ti-<id>`（跨 Day 会先切 Day）。隔离环境没有高德 Key，标记由
   `e2e/support-amap.ts` 的替身 SDK 在第三方边界上提供，点击链路仍是应用真实代码。
+
+另有 **network 套件**（`npm run test:e2e:network`，Chromium + CDP）：`network-conditions.spec.ts` **3 例**
+（Slow-3G 首屏、硬离线横幅与恢复、屏蔽 SW 时懒加载路由的已知边界）与 `offline-precache-scope.spec.ts` **1 例**
+（SW 开启的离线范围：`/` 可渲染，`/footprint/stats`、`/knowledge` 落错误边界，见 11.3）。
 
 另有**独立的视觉回归套件**（不在此列，因为不需要后端与登录）：`npm run test:visual`，
 `playwright.visual.config.ts` + `e2e/visual/`，9 张关键页面截图基线（规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
@@ -876,6 +910,27 @@ const ITINERARY_API_PATTERN =
 | `cleanupOutdatedCaches` | `true` | 版本升级后自动清掉上一版 precache / runtime 容器（只清 workbox 自己建的），用户不用手清站点数据 |
 
 **写操作不缓存**：`dist/sw.js` 里搜不到 `POST` / `PUT` / `DELETE`（发布前可自查），SSE 的 `/api/agent` 更不进任何缓存。
+
+#### precache 范围（2026-11-30 复核）
+
+`workbox.globIgnores` 把以下资源移出 precache（配置见 `vite.config.ts`）：
+
+| 排除项 | 原因 |
+| --- | --- |
+| `**/vendor/maplibre/**` | 约 1.6 MB 的按需地图引擎，预缓存等于让所有用户白下载 |
+| `RecordsPage` / `ProfilePage` / `StatsPage` / `WishlistPage` / `KnowledgePage` 的 js+css | 按需路由；离线本来就没有这些页的 API 缓存（runtimeCaching 只有 3 条行程 GET），precache 只省一个外壳 |
+| `echarts-map-*.js` | 统计页地图专用图表块，只在打开地图时下载 |
+| `bundle-stats.html` | analyze 模式的产物，不属于 app shell |
+
+因此**离线保证只有两条**：① app shell 与已访问页面的静态资源（由 precache 提供，主路由直接可用）；
+② 已打开过的行程的列表 / 安排 / 预算（runtimeCaching `NetworkFirst`，5 分钟、最多 50 条）。
+
+被排除的页面离线打开时的**实际表现**是懒加载 chunk 加载失败 → `ErrorBoundary`「页面出错了」+「刷新页面」，
+副标题为 `Unable to preload CSS/JS for /assets/…`，不是优雅降级，且离线时「刷新页面」无效。2026-11-30 用
+Playwright + CDP 硬离线实测：`/footprint/stats`、`/knowledge` 均落到该错误边界，`/` 正常渲染
+（用例 `e2e/offline-precache-scope.spec.ts`，随 `npm run test:e2e:network` 跑；三张截图证据在
+`.evidence/offline-scope-20261130/`，该目录已 gitignore）。若浏览器本地没有缓存用户（从未成功登录过），
+离线冷启动会先停在「登录状态校验失败」页而不是地图/图表页；两条路都没有优雅离线降级。
 
 **离线提示**：`components/OfflineBanner`（挂在 App 顶部）+ `hooks/useOnlineStatus`（`navigator.onLine` 初值 + 原生
 `online`/`offline` 事件，挂载时再校准一次真实状态），断网时显示 **「离线：显示缓存数据」**，恢复在线自动消失并重置手动关闭状态。
