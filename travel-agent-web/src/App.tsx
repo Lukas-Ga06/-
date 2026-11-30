@@ -50,6 +50,7 @@ const Memos = lazy(() => import('./pages/Memos'));
 const Footprint = lazy(() => import('./pages/Footprint'));
 const FootprintRecordsPage = lazy(() => import('./pages/Footprint/RecordsPage'));
 const WishlistPage = lazy(() => import('./pages/Wishlist'));
+const StatsPage = lazy(() => import('./pages/Stats/StatsPage'));
 const Travel = lazy(() => import('./pages/Travel'));
 const Knowledge = lazy(() => import('./pages/Knowledge'));
 const TripReview = lazy(() => import('./pages/TripReview'));
@@ -257,6 +258,15 @@ function AnimatedRoutes() {
               element={
                 <Protected>
                   <WishlistPage />
+                </Protected>
+              }
+            />
+            {/* 足迹统计：指标卡 + 四张图，数据来自 GET /api/footprints/stats（M3） */}
+            <Route
+              path="/footprint/stats"
+              element={
+                <Protected>
+                  <StatsPage />
                 </Protected>
               }
             />

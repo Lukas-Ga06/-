@@ -3,6 +3,7 @@ import type {
   Footprint,
   FootprintPayload,
   FootprintPhoto,
+  FootprintStatsData,
   FootprintYearCount,
   TagSuggestion,
   TravelDiary,
@@ -140,4 +141,9 @@ export function footprintPhotoSrc(photo: { url: string }, ticket: string | null)
   if (!ticket) return photo.url;
   const separator = photo.url.includes('?') ? '&' : '?';
   return `${photo.url}${separator}ticket=${encodeURIComponent(ticket)}`;
+}
+
+/** 足迹统计聚合（M3）：指标卡 + 省份/年度/交通 + 里程；命名避开本地纯函数 footprintStats */
+export function getFootprintStats(): Promise<FootprintStatsData> {
+  return request<FootprintStatsData>({ url: '/footprints/stats' });
 }

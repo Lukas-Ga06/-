@@ -348,6 +348,32 @@ const FOOTPRINT_YEARS = [
   { year: 2024, count: 2 },
 ];
 
+/** 足迹统计（M3）：与 12-footprint 的演示足迹同量级，图表四张都有数据 */
+const FOOTPRINT_STATS = {
+  footprintCount: 8,
+  cityCount: 5,
+  provinceCount: 3,
+  excludedCount: 1,
+  totalMileageKm: 2764.3,
+  totalCost: 6200,
+  missingCostCount: 2,
+  byProvince: [
+    { province: '浙江省', footprintCount: 3, cityCount: 2 },
+    { province: '四川省', footprintCount: 3, cityCount: 2 },
+    { province: '北京市', footprintCount: 2, cityCount: 1 },
+  ],
+  byYear: [
+    { year: 2026, footprintCount: 3, cost: 2600, missingCostCount: 1 },
+    { year: 2025, footprintCount: 3, cost: 2400, missingCostCount: 0 },
+    { year: 2024, footprintCount: 2, cost: 1200, missingCostCount: 1 },
+  ],
+  byTransport: [
+    { transportMode: 'train', count: 4 },
+    { transportMode: 'flight', count: 3 },
+    { transportMode: 'unset', count: 1 },
+  ],
+};
+
 /** 心愿单（V40）：三种状态各给数据，默认「待实现」页签只显示前两条 */
 const WISHLISTS = [
   {
@@ -561,6 +587,9 @@ export async function installApiMocks(page: Page, options: ApiMockOptions = {}):
       return route.fulfill(
         ok({ ticket: 'visual-ticket', expiresInSeconds: 300, purpose: 'media-read' }),
       );
+    }
+    if (method === 'GET' && path === '/footprints/stats') {
+      return route.fulfill(ok(FOOTPRINT_STATS));
     }
     if (method === 'GET' && path === '/footprints/years') {
       return route.fulfill(ok(FOOTPRINT_YEARS));

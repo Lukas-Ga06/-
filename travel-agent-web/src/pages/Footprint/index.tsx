@@ -3,6 +3,7 @@ import { App, Button, Empty, Segmented, Spin, Tooltip } from 'antd';
 import {
   AppstoreOutlined,
   ArrowLeftOutlined,
+  BarChartOutlined,
   CameraOutlined,
   EnvironmentOutlined,
   GiftOutlined,
@@ -199,6 +200,13 @@ export default function FootprintPage() {
               data-testid="footprint-wishlist-entry"
             >
               心愿单
+            </Button>
+            <Button
+              icon={<BarChartOutlined />}
+              onClick={() => navigate('/footprint/stats')}
+              data-testid="footprint-stats-entry"
+            >
+              统计
             </Button>
             <Button icon={<ReloadOutlined />} onClick={load} disabled={points === null && !error}>
               刷新

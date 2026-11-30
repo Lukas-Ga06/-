@@ -121,3 +121,39 @@ export interface TravelDiaryPhoto {
   createdAt?: string | null;
   url: string;
 }
+
+/** 省份分布（GET /api/footprints/stats） */
+export interface FootprintProvinceStat {
+  province: string;
+  footprintCount: number;
+  cityCount: number;
+}
+
+/** 年度聚合：cost 为估算合计，missingCostCount 为未填人均的条数 */
+export interface FootprintYearStat {
+  year: number;
+  footprintCount: number;
+  cost: number;
+  missingCostCount: number;
+}
+
+/** 交通方式占比：transportMode 为 unset 表示未填（不静默丢样本） */
+export interface FootprintTransportStat {
+  transportMode: string;
+  count: number;
+}
+
+/** 足迹统计聚合：里程与花费均为估算，口径见 capability-boundaries §1.6 */
+export interface FootprintStatsData {
+  footprintCount: number;
+  cityCount: number;
+  provinceCount: number;
+  /** 无坐标、未计入里程的足迹条数 */
+  excludedCount: number;
+  totalMileageKm: number;
+  totalCost: number;
+  missingCostCount: number;
+  byProvince: FootprintProvinceStat[];
+  byYear: FootprintYearStat[];
+  byTransport: FootprintTransportStat[];
+}
