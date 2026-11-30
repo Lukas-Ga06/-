@@ -157,3 +157,23 @@ export interface FootprintStatsData {
   byYear: FootprintYearStat[];
   byTransport: FootprintTransportStat[];
 }
+
+/** 导入方式：dryrun 只预览不写库；skip 跳过重复、逐行容错；overwrite 覆盖重复、失败整体回滚 */
+export type ImportMode = 'dryrun' | 'skip' | 'overwrite';
+
+/** 导入报告的逐行错误：row 对 JSON 是数组下标 + 1，对 xlsx 是表头算第 1 行 */
+export interface ImportError {
+  row: number;
+  message: string;
+}
+
+/** POST /api/footprints/import 的返回：total 为文件内总条数，其余为本次处理计数 */
+export interface ImportReport {
+  mode: ImportMode;
+  dryRun: boolean;
+  total: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: ImportError[];
+}

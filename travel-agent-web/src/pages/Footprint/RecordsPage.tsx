@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { App, Button, Segmented, Tooltip } from 'antd';
-import { ArrowLeftOutlined, ClearOutlined, ShareAltOutlined } from '@ant-design/icons';
+import { App, Button, Dropdown, Segmented, Tooltip } from 'antd';
+import {
+  ArrowLeftOutlined,
+  ClearOutlined,
+  DownloadOutlined,
+  ShareAltOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppShell from '../../components/AppShell';
 import RunStatus from '../../components/RunStatus';
 import type { PaginationMeta } from '../../api/client';
-import { listFootprints, listFootprintYears } from '../../api/footprint';
-import type { Footprint, FootprintYearCount } from '../../types/footprint';
+import { footprintExportUrl, listFootprints, listFootprintYears } from '../../api/footprint';
+import type { FootprintExportFormat } from '../../api/footprint';
+import type { Footprint, FootprintYearCount, ImportReport } from '../../types/footprint';
 import FootprintFilters from './FootprintFilters';
 import type { FootprintFilterValues } from './FootprintFilters';
 import FootprintTimeline from './FootprintTimeline';
 import FootprintWaterfall from './FootprintWaterfall';
+import ImportDialog from './ImportDialog';
 import './gallery.css';
 
 type RecordsView = 'waterfall' | 'timeline';
@@ -84,6 +92,16 @@ function removeYear(
   const next = { ...totals };
   delete next[year];
   return next;
+}
+
+/** 导出走浏览器直链（下载时自动带 httpOnly Cookie）；不用 axios 拉 blob */
+function downloadFootprintExport(format: FootprintExportFormat) {
+  const link = document.createElement('a');
+  link.href = footprintExportUrl(format);
+  link.download = '';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 interface WaterfallState {
@@ -174,8 +192,13 @@ export default function RecordsPage() {
 
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
   const filterKey = useMemo(() => serializeFilters(filters), [filters]);
+  // 导入成功要连时间线缓存一起作废：筛选没变时 FootprintTimeline 不会重新上报年份，
+  // 只 bump 列表 / 年份 token 会让时间线继续显示导入前的数据。
+  const [dataReloadToken, setDataReloadToken] = useState(0);
+  const timelineKey = `${filterKey}#${dataReloadToken}`;
   const view: RecordsView = searchParams.get('view') === 'timeline' ? 'timeline' : 'waterfall';
   const hasFilters = FILTER_KEYS.some((key) => filters[key] !== undefined);
+  const [importOpen, setImportOpen] = useState(false);
 
   const applyParams = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -266,6 +289,14 @@ export default function RecordsPage() {
 
   const retryList = () => setListReloadToken((token) => token + 1);
 
+  const handleImported = useCallback((report: ImportReport) => {
+    if (report.dryRun) return;
+    // 列表、年份统计、时间线按年缓存是三条独立数据链路，必须一起失效才会显示导入后的数据
+    setListReloadToken((token) => token + 1);
+    setYearsReloadToken((token) => token + 1);
+    setDataReloadToken((token) => token + 1);
+  }, []);
+
   const loadMore = () => {
     if (listState.loading || listState.loadingMore || !listState.pagination?.hasMore) return;
     const requestId = listRequestId.current;
@@ -283,17 +314,17 @@ export default function RecordsPage() {
   };
 
   const [timelineState, setTimelineState] = useState<TimelineCache>(() =>
-    emptyTimelineCache(filterKey),
+    emptyTimelineCache(timelineKey),
   );
-  // 筛选变化后旧缓存整体作废：渲染口径直接换成新 key 的空缓存，新请求落地时再写入。
+  // 筛选或数据版本变化后旧缓存整体作废：渲染口径直接换成新 key 的空缓存，新请求落地时再写入。
   // 不放进 effect 清理，是因为子组件 FootprintTimeline 的 effect 先于父组件执行，
   // 它在挂载时会立刻上报年份，父组件的清理会把刚发出的请求忘掉。
   const timelineCache =
-    timelineState.key === filterKey ? timelineState : emptyTimelineCache(filterKey);
+    timelineState.key === timelineKey ? timelineState : emptyTimelineCache(timelineKey);
 
   const patchTimeline = useCallback(
     (key: string, mutate: (prev: TimelineCache) => TimelineCache) => {
-      // key 对不上说明筛选已经变了：旧筛选的响应直接丢弃，不能覆盖新筛选的数据
+      // key 对不上说明筛选或数据版本已经变了：旧响应直接丢弃，不能覆盖新口径的数据
       setTimelineState((prev) => (prev.key === key ? mutate(prev) : prev));
     },
     [],
@@ -302,7 +333,7 @@ export default function RecordsPage() {
   const requestYear = useCallback(
     (year: number, force = false) => {
       if (!force && timelineCache.requested.includes(year)) return;
-      const requestKey = filterKey;
+      const requestKey = timelineKey;
       setTimelineState((prev) => {
         const base = prev.key === requestKey ? prev : emptyTimelineCache(requestKey);
         return {
@@ -337,7 +368,7 @@ export default function RecordsPage() {
           }));
         });
     },
-    [filters, filterKey, patchTimeline, timelineCache.requested],
+    [filters, timelineKey, patchTimeline, timelineCache.requested],
   );
 
   const retryFailedYears = () => {
@@ -396,7 +427,7 @@ export default function RecordsPage() {
           />
         ) : null}
         <FootprintTimeline
-          key={filterKey}
+          key={timelineKey}
           years={timelineYears}
           itemsByYear={timelineCache.itemsByYear}
           totalsByYear={timelineCache.totalsByYear}
@@ -466,6 +497,29 @@ export default function RecordsPage() {
               onChange={(value) => changeView(value as RecordsView)}
               data-testid="records-view-switch"
             />
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  { key: 'json', label: '导出 JSON' },
+                  { key: 'xlsx', label: '导出 xlsx' },
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'json' || key === 'xlsx') downloadFootprintExport(key);
+                },
+              }}
+            >
+              <Button icon={<DownloadOutlined />} data-testid="records-export">
+                导出
+              </Button>
+            </Dropdown>
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => setImportOpen(true)}
+              data-testid="records-import"
+            >
+              导入
+            </Button>
             <Button icon={<ShareAltOutlined />} onClick={share} data-testid="records-share">
               分享
             </Button>
@@ -483,6 +537,12 @@ export default function RecordsPage() {
         <FootprintFilters values={filters} years={years ?? []} onChange={applyFilters} />
 
         {body}
+
+        <ImportDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onImported={handleImported}
+        />
       </div>
     </AppShell>
   );
