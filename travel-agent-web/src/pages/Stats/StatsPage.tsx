@@ -3,6 +3,7 @@ import { App, Button, Empty, Spin } from 'antd';
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../../components/AppShell';
+import ProvinceMap from '../../components/ProvinceMap';
 import { getFootprintStats } from '../../api/footprint';
 import { chartPalette } from '../../lib/chartTheme';
 import { echarts, type EChartsType } from '../../lib/echarts';
@@ -229,6 +230,14 @@ export default function StatsPage() {
     await requestStats();
   };
 
+  const openProvince = useCallback(
+    (province: string) => {
+      // 复用记录页的 province 筛选链路（E1/E3）；返回时筛选仍可分享
+      navigate(`/footprint/records?province=${encodeURIComponent(province)}`);
+    },
+    [navigate],
+  );
+
   useEffect(() => {
     void requestStats();
   }, [requestStats]);
@@ -279,6 +288,8 @@ export default function StatsPage() {
                 <div className="stats-card-label">里程（km，估算）</div>
               </div>
             </div>
+
+            <ProvinceMap byProvince={data.byProvince} onSelectProvince={openProvince} />
 
             <StatsCharts data={data} />
 

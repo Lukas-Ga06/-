@@ -49,10 +49,10 @@ const Expenses = lazy(() => import('./pages/Expenses'));
 const Memos = lazy(() => import('./pages/Memos'));
 const Footprint = lazy(() => import('./pages/Footprint'));
 const FootprintRecordsPage = lazy(() => import('./pages/Footprint/RecordsPage'));
-const WishlistPage = lazy(() => import('./pages/Wishlist'));
+const WishlistPage = lazy(() => import('./pages/Wishlist/WishlistPage'));
 const StatsPage = lazy(() => import('./pages/Stats/StatsPage'));
 const Travel = lazy(() => import('./pages/Travel'));
-const Knowledge = lazy(() => import('./pages/Knowledge'));
+const Knowledge = lazy(() => import('./pages/Knowledge/KnowledgePage'));
 const TripReview = lazy(() => import('./pages/TripReview'));
 const Workbench = lazy(() => import('./pages/Workbench'));
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
-import WishlistPage from './index';
+import WishlistPage from './WishlistPage';
 import type { Wishlist } from '../../types/wishlist';
 
 const api = vi.hoisted(() => ({
