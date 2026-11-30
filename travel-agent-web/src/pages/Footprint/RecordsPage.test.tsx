@@ -4,23 +4,31 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { App } from 'antd';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import RecordsPage from './RecordsPage';
-import type { Footprint, FootprintYearCount } from '../../types/footprint';
+import { MAX_IMPORT_BYTES } from './ImportDialog';
+import { footprintExportUrl } from '../../api/footprint';
+import type { Footprint, FootprintYearCount, ImportReport } from '../../types/footprint';
 
 const api = vi.hoisted(() => ({
   listFootprints: vi.fn(),
   listFootprintYears: vi.fn(),
   listFootprintPhotos: vi.fn(),
   listTags: vi.fn(),
+  importFootprints: vi.fn(),
 }));
 
-vi.mock('../../api/footprint', () => ({
-  listFootprints: api.listFootprints,
-  listFootprintYears: api.listFootprintYears,
-  listFootprintPhotos: api.listFootprintPhotos,
-  listTags: api.listTags,
-  footprintPhotoSrc: (photo: { url: string }, ticket: string | null) =>
-    ticket ? `${photo.url}?ticket=${ticket}` : photo.url,
-}));
+vi.mock('../../api/footprint', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/footprint')>();
+  return {
+    ...actual,
+    listFootprints: api.listFootprints,
+    listFootprintYears: api.listFootprintYears,
+    listFootprintPhotos: api.listFootprintPhotos,
+    listTags: api.listTags,
+    importFootprints: api.importFootprints,
+    footprintPhotoSrc: (photo: { url: string }, ticket: string | null) =>
+      ticket ? `${photo.url}?ticket=${ticket}` : photo.url,
+  };
+});
 
 vi.mock('../../api/ticket', () => ({ useAccessTicket: () => 'media-ticket' }));
 
@@ -51,6 +59,36 @@ function footprint(patch: Partial<Footprint> = {}): Footprint {
 
 function page(items: Footprint[], hasMore = false, total = items.length) {
   return { items, pagination: { total, limit: 20, offset: 0, hasMore } };
+}
+
+function importReport(patch: Partial<ImportReport> = {}): ImportReport {
+  return {
+    mode: 'dryrun',
+    dryRun: true,
+    total: 2,
+    created: 1,
+    updated: 0,
+    skipped: 1,
+    errors: [],
+    ...patch,
+  };
+}
+
+function importFileInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('.ant-modal input[type="file"]');
+  if (!input) throw new Error('导入弹窗里没有文件输入框');
+  return input;
+}
+
+async function openImportDialog(): Promise<HTMLElement> {
+  fireEvent.click(screen.getByTestId('records-import'));
+  return await screen.findByRole('dialog');
+}
+
+function pickImportFile(name = 'footprints.json', content = '{"formatVersion":1}'): File {
+  const file = new File([content], name, { type: 'application/json' });
+  fireEvent.change(importFileInput(), { target: { files: [file] } });
+  return file;
 }
 
 /** 记录当前路由：筛选是否写回 URL、路径有没有被改动都看这里 */
@@ -445,5 +483,203 @@ describe('RecordsPage · 时间线视图', () => {
 
     expect(await screen.findByText('年份接口炸了')).toBeTruthy();
     expect(screen.queryByTestId('timeline-year-2025')).toBeNull();
+  });
+});
+
+describe('RecordsPage · 导入导出', () => {
+  it('工具栏一层可达：导出 JSON / 导出 xlsx / 导入，导出是同源直链下载', async () => {
+    renderPage();
+    await screen.findByTestId('records-card');
+
+    expect(footprintExportUrl('json')).toBe('/api/footprints/export?format=json');
+    expect(footprintExportUrl('xlsx')).toBe('/api/footprints/export?format=xlsx');
+
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      fireEvent.click(screen.getByTestId('records-export'));
+      expect(await screen.findByText('导出 JSON')).toBeTruthy();
+      expect(screen.getByText('导出 xlsx')).toBeTruthy();
+
+      fireEvent.click(screen.getByText('导出 JSON'));
+      expect(anchorClick).toHaveBeenCalledTimes(1);
+      const anchor = anchorClick.mock.instances[0] as HTMLAnchorElement;
+      expect(anchor.getAttribute('href')).toBe('/api/footprints/export?format=json');
+      expect(anchor.hasAttribute('download')).toBe(true);
+    } finally {
+      anchorClick.mockRestore();
+    }
+
+    expect(screen.getByTestId('records-import')).toBeTruthy();
+  });
+
+  it('默认 dryrun 提交：FormData 带 file、mode=dryrun，展示计数、逐行错误与「预览，未写入」', async () => {
+    api.importFootprints.mockResolvedValue(
+      importReport({
+        dryRun: true,
+        total: 3,
+        created: 1,
+        updated: 0,
+        skipped: 1,
+        errors: [
+          { row: 2, message: '到访时间不能为空' },
+          { row: 4, message: '行程不属于当前账号' },
+        ],
+      }),
+    );
+
+    renderPage();
+    await screen.findByTestId('records-card');
+    await openImportDialog();
+
+    expect(screen.getByText('仅预览（不写库）')).toBeTruthy();
+    expect(screen.getByText('跳过重复')).toBeTruthy();
+    expect(screen.getByText('覆盖重复（整体成功或整体回滚）')).toBeTruthy();
+
+    const file = pickImportFile();
+    const submit = screen.getByRole('button', { name: '开始预览' });
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(api.importFootprints).toHaveBeenCalledWith(file, 'dryrun'));
+    expect(await screen.findByTestId('import-report')).toBeTruthy();
+    expect(screen.getByTestId('import-report-total').textContent).toBe('3');
+    expect(screen.getByTestId('import-report-created').textContent).toBe('1');
+    expect(screen.getByTestId('import-report-updated').textContent).toBe('0');
+    expect(screen.getByTestId('import-report-skipped').textContent).toBe('1');
+    expect(screen.getByTestId('import-dryrun-notice').textContent).toContain('预览，未写入');
+    expect(screen.getByText('第 2 行')).toBeTruthy();
+    expect(screen.getByText('到访时间不能为空')).toBeTruthy();
+    expect(screen.getByText('第 4 行')).toBeTruthy();
+
+    // dryrun 没有写库：列表与年份统计都不重拉
+    expect(api.listFootprints).toHaveBeenCalledTimes(1);
+    expect(api.listFootprintYears).toHaveBeenCalledTimes(1);
+  });
+
+  it('overwrite 成功：展示 updated 计数，并保留筛选刷新列表与年份统计', async () => {
+    api.importFootprints.mockResolvedValue(
+      importReport({
+        mode: 'overwrite',
+        dryRun: false,
+        total: 2,
+        created: 0,
+        updated: 2,
+        skipped: 0,
+      }),
+    );
+
+    renderPage('/footprint/records?keyword=%E8%A5%BF%E6%B9%96');
+    await waitFor(() =>
+      expect(api.listFootprints).toHaveBeenCalledWith(
+        expect.objectContaining({ keyword: '西湖', limit: 20, offset: 0 }),
+      ),
+    );
+    await openImportDialog();
+
+    const file = pickImportFile();
+    fireEvent.click(screen.getByRole('radio', { name: /覆盖重复/ }));
+    fireEvent.click(screen.getByRole('button', { name: '开始导入' }));
+
+    await waitFor(() => expect(api.importFootprints).toHaveBeenCalledWith(file, 'overwrite'));
+    expect((await screen.findByTestId('import-report-updated')).textContent).toBe('2');
+    expect(screen.queryByTestId('import-dryrun-notice')).toBeNull();
+
+    await waitFor(() => expect(api.listFootprints).toHaveBeenCalledTimes(2));
+    expect(api.listFootprints).toHaveBeenLastCalledWith(
+      expect.objectContaining({ keyword: '西湖', limit: 20, offset: 0 }),
+    );
+    expect(api.listFootprintYears).toHaveBeenCalledTimes(2);
+    expect(decodedSearch()).toContain('keyword=西湖');
+  });
+
+  it('时间线视图下非 dryrun 导入成功后重新请求该年数据（按年缓存失效）', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    api.listFootprints.mockImplementation((query: { year?: number }) =>
+      Promise.resolve(page([footprint({ placeName: `year-${query.year}` })])),
+    );
+    api.importFootprints.mockResolvedValue(
+      importReport({ mode: 'skip', dryRun: false, total: 2, created: 0, updated: 0, skipped: 2 }),
+    );
+
+    renderPage('/footprint/records?view=timeline&year=2025');
+    expect(await screen.findByTestId('timeline-year-2025')).toBeTruthy();
+    await waitFor(() =>
+      expect(api.listFootprints).toHaveBeenCalledWith(
+        expect.objectContaining({ year: 2025, limit: 200 }),
+      ),
+    );
+    const yearCalls = () =>
+      api.listFootprints.mock.calls.filter(([query]) => query.year === 2025).length;
+    expect(yearCalls()).toBe(1);
+
+    await openImportDialog();
+    pickImportFile();
+    fireEvent.click(screen.getByRole('radio', { name: '跳过重复' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始导入' }));
+
+    await waitFor(() => expect(api.listFootprintYears).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(yearCalls()).toBe(2));
+  });
+
+  it('400 展示后端 message（含行号与 overwrite 整体回滚说明），且不触发刷新', async () => {
+    api.importFootprints.mockRejectedValue(
+      Object.assign(new Error('第 3 行：到访时间不能为空；overwrite 已整体回滚，未写入任何数据'), {
+        status: 400,
+      }),
+    );
+
+    renderPage();
+    await screen.findByTestId('records-card');
+    await openImportDialog();
+    pickImportFile();
+    fireEvent.click(screen.getByRole('radio', { name: /覆盖重复/ }));
+    fireEvent.click(screen.getByRole('button', { name: '开始导入' }));
+
+    expect(await screen.findByTestId('import-error')).toBeTruthy();
+    expect(
+      screen.getByText('第 3 行：到访时间不能为空；overwrite 已整体回滚，未写入任何数据'),
+    ).toBeTruthy();
+    expect(api.listFootprints).toHaveBeenCalledTimes(1);
+    expect(api.listFootprintYears).toHaveBeenCalledTimes(1);
+  });
+
+  it('403 展示账号不符文案，不静默吞错', async () => {
+    api.importFootprints.mockRejectedValue(
+      Object.assign(new Error('导出文件属于其他账号，不能导入当前账号'), { status: 403 }),
+    );
+
+    renderPage();
+    await screen.findByTestId('records-card');
+    await openImportDialog();
+    pickImportFile();
+    fireEvent.click(screen.getByRole('button', { name: '开始预览' }));
+
+    expect(await screen.findByText('文件属于其他账号，不能导入当前账号。')).toBeTruthy();
+  });
+
+  it('文件类型与大小在 UI 侧先拦：非法文件不发起导入', async () => {
+    renderPage();
+    await screen.findByTestId('records-card');
+    await openImportDialog();
+
+    fireEvent.change(importFileInput(), {
+      target: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] },
+    });
+    expect(await screen.findByText('仅支持 .json 或 .xlsx 文件')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '开始预览' }).hasAttribute('disabled')).toBe(true);
+
+    pickImportFile('ok.json');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '开始预览' }).hasAttribute('disabled')).toBe(false),
+    );
+
+    fireEvent.change(importFileInput(), {
+      target: {
+        files: [new File([new Uint8Array(MAX_IMPORT_BYTES + 1)], 'huge.json')],
+      },
+    });
+    expect(await screen.findByText('文件不能超过 10MB')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '开始预览' }).hasAttribute('disabled')).toBe(true);
+    expect(api.importFootprints).not.toHaveBeenCalled();
   });
 });
