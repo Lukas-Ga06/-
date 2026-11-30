@@ -371,7 +371,7 @@
   height: 34px;
   border-radius: 11px;
   background: var(--grad-primary);
-  color: #fff;
+  color: var(--surface);
   display: grid;
   place-items: center;
   font-size: 17px;

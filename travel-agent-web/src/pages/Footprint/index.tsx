@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { App, Button, Empty, Segmented, Spin, Tooltip } from 'antd';
+import { App, Segmented, Spin, Tooltip } from 'antd';
 import {
   AppstoreOutlined,
   ArrowLeftOutlined,
   BarChartOutlined,
   CameraOutlined,
   EnvironmentOutlined,
+  ExclamationCircleFilled,
   GiftOutlined,
   GlobalOutlined,
   PlayCircleOutlined,
@@ -17,6 +18,8 @@ import CityDrawer from '../../components/CityDrawer';
 import EmptyState from '../../components/EmptyState';
 import FootprintMap from '../../components/FootprintMap';
 import { useUIStore } from '../../store/uiStore';
+import { useThemeStore } from '../../store/themeStore';
+import { cityColor } from '../../lib/cityColor';
 import {
   footprintStats,
   orderedFootprints,
@@ -49,12 +52,55 @@ const VIEW_OPTIONS: { value: ViewMode; label: string }[] = [
   { value: 'city', label: '按城市' },
 ];
 
+const ASIDE_TITLES: Record<AsideView, string> = {
+  trip: '时间线',
+  footprint: '到访记录',
+  diary: '旅行日记',
+};
+
 /** 城市名口径与 FootprintMap 的城市聚合、CityDrawer 的过滤保持一致 */
 function cityOf(point: TripMapPoint): string {
   return (point.destination ?? point.name ?? '未命名').trim() || '未命名';
 }
 
-/** 我的足迹：全屏 3D 球体地图 + 行程列表 + 按时间回放 */
+/** 时间线日期行：同年只写右端月日（2026.11.29 – 12.01）；解析不了时退回原有的范围文案 */
+function rangeLabel(point: TripMapPoint): string {
+  const pattern = /^(\d{4})-(\d{2})-(\d{2})/;
+  const startRaw = point.startDate ?? '';
+  const endRaw = point.endDate ?? startRaw;
+  const start = pattern.exec(startRaw);
+  const end = pattern.exec(endRaw);
+  if (!start || !end) {
+    return tripRangeLabel(point);
+  }
+  const left = `${start[1]}.${start[2]}.${start[3]}`;
+  if (startRaw === endRaw) {
+    return left;
+  }
+  const right = end[1] === start[1] ? `${end[2]}.${end[3]}` : `${end[1]}.${end[2]}.${end[3]}`;
+  return `${left} – ${right}`;
+}
+
+/** 进行中的行程写「第 N 天」（按出发日期推算并夹在 1..总天数），其余写总天数 */
+function dayLabel(point: TripMapPoint): string {
+  const total = tripDays(point);
+  if (point.phase !== 'ONGOING') {
+    return `${total} 天`;
+  }
+  const start = Date.parse(point.startDate ?? '');
+  if (Number.isNaN(start)) {
+    return `${total} 天`;
+  }
+  const day = Math.floor((Date.now() - start) / 86400000) + 1;
+  return `第 ${Math.min(Math.max(day, 1), total)} 天`;
+}
+
+/** 金额带千分位；没填预算时不写成 ¥0 */
+function moneyLabel(value: number | null | undefined): string {
+  return value == null ? '未设预算' : `¥${Math.round(value).toLocaleString('zh-CN')}`;
+}
+
+/** 我的足迹：3D 球体地图 + 时间线 + 按时间回放 */
 export default function FootprintPage() {
   const navigate = useNavigate();
   const { message } = App.useApp();
@@ -73,6 +119,8 @@ export default function FootprintPage() {
   const ticket = useAccessTicket('media-read');
   const openAssistant = useUIStore((s) => s.openAssistant);
   const askAssistant = useUIStore((s) => s.askAssistant);
+  // 地图自带深色底图：不传主题时深色页面里会嵌一张刺眼的白底图
+  const themeMode = useThemeStore((s) => s.mode);
 
   /** 只做请求与结果落盘：挂载路径调用它，因此 effect 体内不会发生同步 setState */
   const fetchPoints = () =>
@@ -131,6 +179,13 @@ export default function FootprintPage() {
   const unlocatedCount = stats.trips - stats.located;
   const hasPlannedOnly = (points?.length ?? 0) > 0 && stats.trips === 0;
 
+  const subtitle =
+    stats.trips === 0
+      ? hasPlannedOnly
+        ? '已有行程计划，完成行程项后这里会留下真实足迹'
+        : '每次旅行都会在这里留下一个光点'
+      : `去过 ${stats.cities} 个城市 · ${stats.trips} 次旅行 · ${stats.days} 天`;
+
   /** tripId -> 实际记账金额，供 CityDrawer 展示「计划 vs 实际」 */
   const spendByTrip: Record<number, number> = {};
   (overview?.byTrip ?? []).forEach((t) => {
@@ -158,107 +213,87 @@ export default function FootprintPage() {
   return (
     <AppShell active="footprint">
       <div className="fp-page">
-        <div className="fp-head">
+        <header className="fp-head">
           <Tooltip title="回到首页">
-            <Button
-              type="text"
-              icon={<ArrowLeftOutlined />}
+            <button
+              type="button"
+              className="k-icon-btn"
               onClick={() => navigate('/')}
               aria-label="回到首页"
-            />
+            >
+              <ArrowLeftOutlined aria-hidden="true" />
+            </button>
           </Tooltip>
           <div className="fp-title">
-            <b>
-              <GlobalOutlined aria-hidden="true" /> 旅行足迹
-            </b>
-            <span>
-              {stats.trips === 0
-                ? hasPlannedOnly
-                  ? '已有行程计划，完成行程项后这里会留下真实足迹'
-                  : '每次旅行都会在这里留下一个光点'
-                : `去过 ${stats.cities} 个城市 · ${stats.trips} 次旅行 · ${stats.days} 天`}
-            </span>
+            <h1 className="k-page-title">旅行足迹</h1>
+            <p className="fp-subtitle">{subtitle}</p>
           </div>
-          <div className="fp-head-actions">
-            <Segmented
-              aria-label="足迹查看方式"
-              value={viewMode}
-              onChange={(value) => setViewMode(value as ViewMode)}
-              options={VIEW_OPTIONS}
-              data-testid="footprint-view-switch"
-            />
-            <Button
-              icon={<AppstoreOutlined />}
+          <nav className="k-seg fp-nav" aria-label="足迹模块导航">
+            <span className="k-seg-item is-active fp-nav-current" aria-current="page">
+              <GlobalOutlined aria-hidden="true" /> 足迹
+            </span>
+            <button
+              type="button"
+              className="k-seg-item"
               onClick={() => navigate('/footprint/records')}
               data-testid="footprint-records-entry"
             >
-              记录墙
-            </Button>
-            <Button
-              icon={<GiftOutlined />}
+              <AppstoreOutlined aria-hidden="true" /> 记录墙
+            </button>
+            <button
+              type="button"
+              className="k-seg-item"
               onClick={() => navigate('/footprint/wishlist')}
               data-testid="footprint-wishlist-entry"
             >
-              心愿单
-            </Button>
-            <Button
-              icon={<BarChartOutlined />}
+              <GiftOutlined aria-hidden="true" /> 心愿单
+            </button>
+            <button
+              type="button"
+              className="k-seg-item"
               onClick={() => navigate('/footprint/stats')}
               data-testid="footprint-stats-entry"
             >
-              统计
-            </Button>
-            <Button icon={<ReloadOutlined />} onClick={load} disabled={points === null && !error}>
-              刷新
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlayCircleOutlined />}
-              onClick={replay}
-              disabled={touring || stats.located === 0}
-            >
-              {touring ? '回放中…' : '回放足迹'}
-            </Button>
-          </div>
-        </div>
+              <BarChartOutlined aria-hidden="true" /> 统计
+            </button>
+          </nav>
+        </header>
 
-        <div className="fp-stats">
+        <section className="k-card fp-stats" aria-label="足迹统计">
           <div className="fp-stat">
-            <span className="fs-num">{stats.trips}</span>
-            <span className="fs-label">行程</span>
+            <span className="k-stat-num">{stats.trips}</span>
+            <span className="k-stat-label">行程</span>
           </div>
+          <span className="k-divider-v" aria-hidden="true" />
           <div className="fp-stat">
-            <span className="fs-num">{stats.cities}</span>
-            <span className="fs-label">城市</span>
+            <span className="k-stat-num">{stats.cities}</span>
+            <span className="k-stat-label">城市</span>
           </div>
+          <span className="k-divider-v" aria-hidden="true" />
           <div className="fp-stat">
-            <span className="fs-num">{stats.days}</span>
-            <span className="fs-label">旅行天数</span>
+            <span className="k-stat-num">{stats.days}</span>
+            <span className="k-stat-label">旅行天数</span>
           </div>
+          <span className="k-divider-v" aria-hidden="true" />
           <div className="fp-stat">
-            <span className="fs-num">¥{stats.budget.toFixed(0)}</span>
-            <span className="fs-label">预算合计</span>
+            <span className="k-stat-num">{moneyLabel(stats.budget)}</span>
+            <span className="k-stat-label">预算合计</span>
           </div>
           {unlocatedCount > 0 && (
-            <div className="fp-stat warn">
-              <span className="fs-num">{unlocatedCount}</span>
-              <span className="fs-label">未定位</span>
-            </div>
+            <span className="fp-stat-note">另有 {unlocatedCount} 次未定位</span>
           )}
-        </div>
+        </section>
 
         <div className="fp-body">
-          <aside className="fp-aside">
+          <aside className="k-card fp-aside" aria-label="行程时间线">
             <div className="fp-aside-head">
-              {asideView === 'trip'
-                ? '时间线 · 由近及远'
-                : asideView === 'footprint'
-                  ? '到访记录 · 由近及远'
-                  : '旅行日记 · 由近及远'}
+              <h2 className="k-title-2">{ASIDE_TITLES[asideView]}</h2>
+              <span className="k-sub">由近及远</span>
             </div>
             <Segmented
               block
               size="small"
+              className="fp-aside-switch"
               options={ASIDE_OPTIONS}
               value={asideView}
               onChange={(value) => setAsideView(value as AsideView)}
@@ -307,104 +342,156 @@ export default function FootprintPage() {
                     />
                   </div>
                 ) : (
-                  recentFirst.map((point, index) => {
-                    const city = cityOf(point);
-                    return (
-                      <div
-                        key={point.tripId}
-                        className="fp-trip"
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => flyTo(point.tripId)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            flyTo(point.tripId);
-                          }
-                        }}
-                        title="在地图上定位"
-                      >
-                        <span className="ft-index">{recentFirst.length - index}</span>
-                        <span className="ft-main">
-                          <b>{point.destination || point.name || '未命名行程'}</b>
-                          <span>
-                            {tripRangeLabel(point)} · {tripDays(point)} 天
+                  <div className="fp-tl-list">
+                    {recentFirst.map((point) => {
+                      const city = cityOf(point);
+                      return (
+                        <div
+                          key={point.tripId}
+                          className="fp-tl"
+                          onClick={() => flyTo(point.tripId)}
+                        >
+                          <span className="fp-tl-rail" aria-hidden="true">
+                            <span
+                              className="fp-tl-dot"
+                              style={{ borderColor: cityColor(city, point.tripId) }}
+                            />
+                            <span className="fp-tl-line" />
                           </span>
-                        </span>
-                        <span className="ft-right">
-                          <span className="ft-budget">¥{(point.budget ?? 0).toFixed(0)}</span>
-                          <span className="ft-actions">
-                            <button
-                              type="button"
-                              className="ft-photo"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedCity(city);
-                              }}
-                              title={`查看${city}的照片`}
-                              aria-label={`查看${city}的照片`}
-                            >
-                              <CameraOutlined aria-hidden="true" /> 照片
-                            </button>
-                            <button
-                              type="button"
-                              className="ft-enter"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/trip/${point.tripId}`);
-                              }}
-                              title="进入行程"
-                            >
-                              <EnvironmentOutlined aria-hidden="true" /> 进入
-                            </button>
-                          </span>
-                        </span>
-                      </div>
-                    );
-                  })
+                          <div className="fp-tl-body">
+                            <div className="fp-tl-top">
+                              <button
+                                type="button"
+                                className="fp-tl-city"
+                                title="在地图上定位"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  flyTo(point.tripId);
+                                }}
+                              >
+                                {city}
+                              </button>
+                              {point.phase === 'ONGOING' && (
+                                <span className="k-badge k-badge--green">进行中</span>
+                              )}
+                              <span
+                                className={`fp-tl-budget${point.budget == null ? ' is-muted' : ''}`}
+                              >
+                                {moneyLabel(point.budget)}
+                              </span>
+                            </div>
+                            <div className="fp-tl-meta">
+                              {rangeLabel(point)} · {dayLabel(point)}
+                            </div>
+                            <div className="fp-tl-actions">
+                              <button
+                                type="button"
+                                className="k-btn-outline fp-tl-photo"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedCity(city);
+                                }}
+                                aria-label={`查看${city}的照片`}
+                              >
+                                <CameraOutlined aria-hidden="true" /> 照片
+                              </button>
+                              <button
+                                type="button"
+                                className="fp-tl-enter"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/trip/${point.tripId}`);
+                                }}
+                                title="进入行程"
+                              >
+                                <EnvironmentOutlined aria-hidden="true" /> 进入
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </>
             )}
           </aside>
 
-          <div className="fp-main">
-            {error ? (
-              <div className="fp-state">
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={error} />
-                <Button onClick={load}>重试</Button>
-              </div>
-            ) : points === null ? (
-              <div className="fp-state">
-                <Spin size="large" />
-                <span className="fp-state-text">正在定位你的足迹…</span>
-              </div>
-            ) : stats.located === 0 ? (
-              <div className="fp-state">
-                <EmptyState
-                  testId="footprint-map-empty"
-                  icon={<EnvironmentOutlined aria-hidden="true" />}
-                  title={hasPlannedOnly ? '还没有实际打卡的足迹' : '行程目的地还没定位到坐标'}
-                  hint={
-                    hasPlannedOnly
-                      ? '完成行程项后这里才会亮起光点；计划中的地点不算“去过”。'
-                      : '创建带目的地的行程后，这里会按坐标亮起光点。'
-                  }
-                  action={{ label: '去规划旅行', onClick: () => navigate('/travel') }}
-                />
-              </div>
-            ) : (
-              <FootprintMap
-                points={visited}
-                mode={viewMode}
-                onSelect={viewMode === 'trip' ? (tripId) => navigate(`/trip/${tripId}`) : undefined}
-                onCityClick={viewMode === 'city' ? setSelectedCity : undefined}
-                focusTripId={focusTripId}
-                playSignal={playSignal}
-                autoSpin
-                onTourStateChange={setTouring}
+          <section className="k-card fp-main" aria-label="足迹地图">
+            <div className="fp-main-head">
+              <Segmented
+                className="fp-view-switch"
+                aria-label="足迹查看方式"
+                value={viewMode}
+                onChange={(value) => setViewMode(value as ViewMode)}
+                options={VIEW_OPTIONS}
+                data-testid="footprint-view-switch"
               />
-            )}
-          </div>
+              <div className="fp-map-actions">
+                <button
+                  type="button"
+                  className="k-btn-outline"
+                  onClick={load}
+                  disabled={points === null && !error}
+                >
+                  <ReloadOutlined aria-hidden="true" /> 刷新
+                </button>
+                <button
+                  type="button"
+                  className="k-btn-dark"
+                  onClick={replay}
+                  disabled={touring || stats.located === 0}
+                >
+                  <PlayCircleOutlined aria-hidden="true" /> {touring ? '回放中…' : '回放足迹'}
+                </button>
+              </div>
+            </div>
+            <div className="fp-map-body">
+              {error ? (
+                <div className="fp-state" role="alert">
+                  <ExclamationCircleFilled className="fp-state-icon" aria-hidden="true" />
+                  <p className="fp-state-title">足迹加载失败</p>
+                  <p className="fp-state-detail">{error}</p>
+                  <button type="button" className="k-btn-outline" onClick={load}>
+                    重试
+                  </button>
+                </div>
+              ) : points === null ? (
+                <div className="fp-state">
+                  <Spin size="large" />
+                  <span className="fp-state-detail">正在定位你的足迹…</span>
+                </div>
+              ) : stats.located === 0 ? (
+                <div className="fp-state">
+                  <EmptyState
+                    testId="footprint-map-empty"
+                    icon={<EnvironmentOutlined aria-hidden="true" />}
+                    title={hasPlannedOnly ? '还没有实际打卡的足迹' : '行程目的地还没定位到坐标'}
+                    hint={
+                      hasPlannedOnly
+                        ? '完成行程项后这里才会亮起光点；计划中的地点不算“去过”。'
+                        : '创建带目的地的行程后，这里会按坐标亮起光点。'
+                    }
+                    action={{ label: '去规划旅行', onClick: () => navigate('/travel') }}
+                  />
+                </div>
+              ) : (
+                <FootprintMap
+                  points={visited}
+                  mode={viewMode}
+                  theme={themeMode}
+                  onSelect={
+                    viewMode === 'trip' ? (tripId) => navigate(`/trip/${tripId}`) : undefined
+                  }
+                  onCityClick={viewMode === 'city' ? setSelectedCity : undefined}
+                  focusTripId={focusTripId}
+                  playSignal={playSignal}
+                  autoSpin
+                  onTourStateChange={setTouring}
+                />
+              )}
+            </div>
+          </section>
         </div>
       </div>
 

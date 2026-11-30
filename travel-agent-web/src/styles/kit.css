@@ -1,0 +1,395 @@
+/* ============================================================
+   设计系统基础件（跨页复用）
+   ------------------------------------------------------------
+   只放「页面之间真正共用」的零件：卡片、标题、徽标、胶囊按钮、
+   分段控件、进度条、图标按钮。页面私有布局仍写在各页 <page>.css。
+   加载顺序在 shared.css 之后、components.css 之前（见 global.css）。
+   ============================================================ */
+
+/* ---------- 卡片与区块 ---------- */
+
+.k-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+
+.k-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.k-page-title {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.k-title-2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.k-title-3 {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.k-sub {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.k-meta {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.k-strong {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.k-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.k-divider-v {
+  width: 1px;
+  height: 14px;
+  background: var(--hairline);
+  flex: none;
+}
+
+/* ---------- 标题行右侧的纯文字动作 ---------- */
+
+.k-link {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.k-link:hover {
+  color: var(--ok-text);
+}
+
+.k-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---------- 状态徽标 ---------- */
+
+.k-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.k-badge .anticon {
+  font-size: 12px;
+}
+
+.k-badge--green {
+  background: var(--ok-weak);
+  color: var(--ok-text);
+}
+
+.k-badge--blue {
+  background: var(--info-weak);
+  color: var(--info-text);
+}
+
+.k-badge--red {
+  background: var(--danger-weak);
+  color: var(--danger);
+}
+
+.k-badge--orange {
+  background: var(--warn-weak);
+  color: var(--warn-text);
+}
+
+.k-badge--solid {
+  background: var(--text);
+  color: var(--surface);
+}
+
+/* 实心绿用深一档的文字绿：白字在 #1e9e62 上只有 3.3:1，不达 AA */
+.k-badge--solid-green {
+  background: var(--ok-solid);
+  color: #fff;
+}
+
+.k-badge--solid-blue {
+  background: var(--info-solid);
+  color: #fff;
+}
+
+/* ---------- 胶囊按钮（自定义按钮，不自带 antd 样式） ---------- */
+
+.k-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.k-chip:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.k-chip .anticon {
+  font-size: 14px;
+}
+
+.k-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 18px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.k-icon-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.k-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.k-btn-dark:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.k-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.k-btn-outline:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+/* 主内容区里的 antd 主按钮：统一近黑、40 高 */
+.k-btn-primary.ant-btn {
+  height: 40px;
+  padding-inline: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- 分段控件（筛选、视图切换） ---------- */
+
+.k-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+
+.k-seg-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.k-seg-item:hover {
+  color: var(--text);
+}
+
+.k-seg-item.is-active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+
+.k-seg-item .anticon {
+  font-size: 14px;
+}
+
+/* ---------- 进度条 ---------- */
+
+.k-progress {
+  display: block;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.k-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+}
+
+.k-progress--thin {
+  height: 4px;
+}
+
+/* ---------- 数据条（数字 + 标签） ---------- */
+
+.k-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.k-stat-num {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.k-stat-label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ---------- 城市色块 ---------- */
+
+.k-tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---------- 空状态 / 失败态在页面内的容器 ---------- */
+
+.k-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .k-page-title {
+    font-size: 24px;
+  }
+}

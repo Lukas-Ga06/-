@@ -36,7 +36,7 @@
   height: 62px;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--surface);
   display: grid;
   place-items: center;
   font-size: 26px;

@@ -159,7 +159,7 @@
   border-radius: 50%;
   font-size: 11px;
   font-weight: 700;
-  color: #fff;
+  color: var(--surface);
   background: var(--grad-primary);
 }
 
@@ -915,4 +915,472 @@
   .fp-form-row > .ant-form-item {
     flex-basis: 100%;
   }
+}
+
+/* ============================================================
+   足迹页视觉重构（对照设计图）
+   ------------------------------------------------------------
+   本节追加在文件末尾，只覆盖本页骨架、时间线与地图卡的外观；
+   上方 fr-* / dl-* / fp-records* / fpw-* 等记录墙与日记依赖的规则
+   保持原样。选择器统一带 .fp-page 前缀，避免与旧规则同权重时依赖顺序。
+   ============================================================ */
+
+.fp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 100vh;
+  padding: 32px 40px;
+  background: var(--bg);
+}
+
+/* ---------- 页头：返回 / 标题 / 模块分段导航 ---------- */
+
+.fp-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.fp-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.fp-nav {
+  flex: none;
+}
+
+/* 当前页不是可点目标：保留选中样式，去掉按钮手感 */
+.fp-nav-current {
+  cursor: default;
+}
+
+/* ---------- 统计条：一张卡四组 ---------- */
+
+.fp-page .fp-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 20px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.fp-page .fp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 32px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.fp-page .fp-stat:first-child {
+  padding-left: 0;
+}
+
+.fp-page .fp-stats .k-divider-v {
+  height: 24px;
+  background: var(--border);
+}
+
+/* 数字列等宽，刷新数据时个位不会左右跳 */
+.fp-page .fp-stats .k-stat-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 未定位行程只做一句注记，不占一组统计的位置 */
+.fp-stat-note {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ---------- 主体两栏 ---------- */
+
+.fp-body {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 24px;
+  /* 两栏按内容取高（设计图里卡片结束于最后一行，页面余白留在底色上），不跟着视口拉伸 */
+  flex: 0 0 auto;
+}
+
+/* ---------- 左：时间线卡 ---------- */
+
+.fp-page .fp-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: auto;
+  min-width: 0;
+  /* 行程很多时在卡片内部滚动，地图卡不被撑长；下限取地图卡的最小高度，
+     保证矮视口下两张卡仍然是同一个底边 */
+  max-height: max(588px, calc(100vh - 264px));
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+
+.fp-page .fp-aside-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+}
+
+.fp-page .fp-aside .ant-segmented {
+  margin-bottom: 0;
+}
+
+/* 分段控件只换轨道色与字重，不动 antd 的量算（改内边距会让滑块错位） */
+.fp-page .fp-aside-switch.ant-segmented,
+.fp-page .fp-view-switch.ant-segmented {
+  background: var(--surface-3);
+  border-radius: 10px;
+}
+
+.fp-page .fp-aside-switch .ant-segmented-item-label,
+.fp-page .fp-view-switch .ant-segmented-item-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 地图卡头部与「刷新 / 回放足迹」同高（40px），一行里不出现两种控件高度 */
+.fp-page .fp-view-switch .ant-segmented-item-label {
+  min-height: 36px;
+  line-height: 36px;
+}
+
+.fp-page .fp-aside-switch .ant-segmented-item-selected .ant-segmented-item-label,
+.fp-page .fp-view-switch .ant-segmented-item-selected .ant-segmented-item-label {
+  font-weight: 700;
+}
+
+.fp-page .fp-aside-empty,
+.fp-page .fp-aside-loading {
+  flex: 1;
+  justify-content: center;
+}
+
+/* ---------- 时间线行 ---------- */
+
+.fp-tl-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fp-tl {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 12px;
+  margin: 0 -10px;
+  padding: 12px 10px 16px 20px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.fp-tl:hover {
+  background: var(--surface-2);
+}
+
+.fp-tl-rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+/* 24px 圆环 + 5px 城市色描边：内洞靠卡片底色透出 */
+.fp-tl-dot {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  margin-top: 1px;
+  border: 5px solid var(--city-green);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+/* 竖线连到下一行圆环：起点在圆环下 1px，终点是下一行圆环上沿（行 padding + 圆环上边距） */
+.fp-tl-line {
+  position: absolute;
+  top: 26px;
+  bottom: -27px;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--line-soft);
+}
+
+.fp-tl:last-child .fp-tl-line {
+  display: none;
+}
+
+.fp-tl-body {
+  min-width: 0;
+}
+
+.fp-tl-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fp-tl-city {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fp-tl-city:hover {
+  color: var(--ok-text);
+}
+
+.fp-tl-budget {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-tl-budget.is-muted {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.fp-tl-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-tl-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.fp-tl-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fp-tl-enter:hover {
+  background: var(--surface-3);
+}
+
+/* ---------- 右：地图卡 ---------- */
+
+.fp-page .fp-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 520px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+
+.fp-main-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fp-map-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 头部两个按钮与分段控件同高，避免一行里出现 36/40 两种高度 */
+.fp-map-actions .k-btn-outline {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.fp-map-actions .k-btn-outline:disabled,
+.fp-map-actions .k-btn-dark:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fp-map-actions .k-btn-outline:disabled:hover {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.fp-map-actions .k-btn-dark:disabled:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.fp-map-body {
+  position: relative;
+  flex: 1;
+  min-height: 520px;
+  overflow: hidden;
+  background: var(--surface-3);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+/* 画布底衬交给卡片统一控色，深浅色都走令牌 */
+.fp-page .fp-map-body .fp-canvas {
+  background: transparent;
+}
+
+/* 全局 AI 悬浮按钮固定在视口右下角，地图控制条上移避让，否则两者叠在一起 */
+.fp-page .fp-controls {
+  right: 16px;
+  bottom: 80px;
+}
+
+/* 地图自带的「回放足迹」在共享样式里还是旧的 Apple 蓝，与页面近黑主操作冲突；
+   只在本页收敛成主操作色，回放中的红色状态保留 */
+.fp-page .fp-controls .fp-ctl.tour:not(.active) {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+}
+
+.fp-page .fp-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  min-height: 420px;
+  padding: 32px 24px;
+  background: transparent;
+  text-align: center;
+}
+
+.fp-state-icon {
+  font-size: 24px;
+  color: var(--text-4);
+}
+
+.fp-state-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.fp-state-detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+
+/* ---------- 窄屏：先并成一栏，再收起统计条分隔线 ---------- */
+
+@media (max-width: 1180px) {
+  .fp-page {
+    padding: 24px 20px 28px;
+  }
+
+  .fp-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fp-page .fp-aside {
+    /* 单栏时列表跟着页面滚动，不在卡片里再套一层滚动条 */
+    max-height: none;
+    padding: 16px;
+  }
+
+  .fp-page .fp-main,
+  .fp-map-body {
+    min-height: 460px;
+  }
+
+  .fp-head {
+    flex-wrap: wrap;
+  }
+
+  .fp-nav {
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .fp-page .fp-stats {
+    padding: 16px;
+  }
+
+  .fp-page .fp-stat {
+    flex: 1 1 40%;
+    padding: 0 16px;
+  }
+
+  .fp-page .fp-stats .k-divider-v {
+    display: none;
+  }
+
+  .fp-stat-note {
+    margin-left: 0;
+    padding-left: 0;
+  }
+}
+
+/* 地图卡的空态落在 --surface-3 上：--text-3 (#6b7280) 只有 4.23:1，改用 --text-2 */
+.fp-page .fp-state .es-hint,
+.fp-page .fp-state .fp-state-detail {
+  color: var(--text-2);
 }

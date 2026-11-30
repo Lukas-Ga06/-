@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from 'antd';
 import Home from './index';
@@ -8,6 +8,8 @@ import type { TripMapPoint } from '../../types/trip';
 
 const api = vi.hoisted(() => ({
   getTripsMap: vi.fn(),
+  getItinerary: vi.fn(),
+  getRouteLegs: vi.fn(),
   getExpenseOverview: vi.fn(),
   getMemos: vi.fn(),
   toggleMemo: vi.fn(),
@@ -15,7 +17,11 @@ const api = vi.hoisted(() => ({
   getReminders: vi.fn(),
 }));
 
-vi.mock('../../api/trip', () => ({ getTripsMap: api.getTripsMap }));
+vi.mock('../../api/trip', () => ({
+  getTripsMap: api.getTripsMap,
+  getItinerary: api.getItinerary,
+  getRouteLegs: api.getRouteLegs,
+}));
 vi.mock('../../api/expense', () => ({ getExpenseOverview: api.getExpenseOverview }));
 vi.mock('../../api/memo', () => ({ getMemos: api.getMemos, toggleMemo: api.toggleMemo }));
 vi.mock('../../api/assistant', () => ({ listSchedule: api.listSchedule }));
@@ -57,6 +63,8 @@ function renderPage() {
 
 beforeEach(() => {
   api.getTripsMap.mockResolvedValue([]);
+  api.getItinerary.mockResolvedValue([]);
+  api.getRouteLegs.mockResolvedValue([]);
   api.getExpenseOverview.mockResolvedValue({ monthSpent: 0, byTrip: [] });
   api.getMemos.mockResolvedValue([]);
   api.listSchedule.mockResolvedValue([]);
@@ -96,13 +104,16 @@ describe('Home · 首屏收敛（阶段 B）', () => {
     expect(screen.queryByTestId('fp-map')).toBeNull();
   });
 
-  it('有已打卡足迹时才渲染地图', async () => {
+  it('有已打卡足迹时显示城市足迹摘要条，不再占用首屏地图', async () => {
     api.getTripsMap.mockResolvedValue([point({ visited: true })]);
 
     renderPage();
 
-    expect(await screen.findByTestId('fp-map')).toBeTruthy();
+    expect(await screen.findByTestId('home-footprint')).toBeTruthy();
+    expect(within(await screen.findByTestId('home-footprint')).getByText('上海')).toBeTruthy();
     expect(screen.queryByTestId('home-footprint-empty')).toBeNull();
+    // 地图回放已收敛到独立足迹页；首页只保留摘要与入口
+    expect(screen.queryByTestId('fp-map')).toBeNull();
   });
 
   it('四次常用入口直接表达任务，不只是一句示例', async () => {

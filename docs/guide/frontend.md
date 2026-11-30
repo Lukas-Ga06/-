@@ -82,13 +82,14 @@ travel-agent-web/
 
 | 层 | 文件 | 内容 |
 | --- | --- | --- |
-| 基础 | `tokens.css` | `:root` 令牌、暗色覆盖、antd 令牌对齐 |
-| 外壳 | `shell.css` | 侧栏（含 ≤1080px 图标栏）/ 页面框架 |
-| 原子 | `buttons.css`、`cards.css`、`status.css` | 按钮、卡片、状态徽标 |
+| 基础 | `tokens.css` | `:root` 令牌（近黑主操作 / 12px 卡片 / 行程身份色）、暗色覆盖 |
+| 外壳 | `shell.css` | 232px 侧栏（品牌 / 新建旅行 / 四项导航 / 底部工具，≤1080px 图标栏）/ 内容区 |
+| 原子 | `buttons.css`、`cards.css`、`status.css` | 按钮、卡片、状态徽标（存量页面） |
 | 共享布局 | `shared.css` | 跨页页头、390px 防溢出契约、antd 覆盖 |
+| 共享基础件 | `kit.css` | 页面刷新后的跨页零件：`.k-card` / `.k-badge` / `.k-seg` / `.k-progress` / `.k-stat` / `.k-btn-*` |
 | 跨页组件 | `components.css` | ChatPanel / PlanDiff / AgentActivityPanel / FootprintMap / Skeleton / Toast / Citation / SwipeRow / ReminderBell / memo |
 | 动效 | `animations.css` | PageTransition、通用入场、`prefers-reduced-motion` |
-| 无独立 CSS 的页面 | `pages-travel.css`、`pages-expenses.css` | Travel / Expenses 私有规则 |
+| 无独立 CSS 的页面 | `pages-expenses.css` | Expenses 私有规则（Travel 已改为页面内 `travel.css`） |
 
 页面级规则放在 `src/pages/<Page>/<page>.css`，由页面组件自己 import（随路由 chunk 懒加载）：
 Home / Planner / Trip / Footprint / Reviews / Knowledge / Login / Profile / Workbench / Assistant。
@@ -160,12 +161,14 @@ API：`loginApi`、`registerApi`。组件：antd `Tabs/Form/Input/Button/Typogra
 
 ### 4.2 Home（`/`，`AppShell active="home"`）
 
-一屏总览 —— 问候语与日期、今日日程、未完成备忘（可勾选）、支出概览、足迹卡片、最近 Agent 运行。
+一屏总览 —— 问候语与日期、一句话命令、今日行程时间线（当天没有行程项时退回日程）、
+进行中的行程与预算执行、待处理（待确认方案 / 提醒）、三项指标与足迹摘要条。
 顶部输入框与快捷任务打开全局 AI 抽屉并直接发送，不再跳独立助手页。
 API：`getTripsMap`、`getExpenseOverview`、`getMemos`/`toggleMemo`、`listSchedule`、`getReminders`。
 **P0 起不再请求**健康摘要、日报、会议纪要、学习产物。
-组件：`AppShell`、`CityDrawer`、`VoiceButton`、`CountUp`、`Skeleton`；足迹地图用
-`lazy(() => import('../../components/FootprintMap'))` 二次懒加载，统计纯函数来自 `FootprintMap/footprintData.ts`。
+组件：`AppShell`、`CityDrawer`、`VoiceButton`、`Skeleton`；今日时间线经 `getItinerary` / `getRouteLegs`
+取数与降级（路线段失败只让转场行消失），足迹摘要只渲染城市、出行次数与回放入口，
+不再在首屏加载地图；统计纯函数来自 `FootprintMap/footprintData.ts`。
 **足迹口径（P1）**：`visitedPoints()` 只保留后端 `visited === true`（依据是 `visitedAt` 实际打卡）的行程；
 未来/计划行程不算「去过」，缺失 `visited` 字段一律按未到访处理。
 
@@ -248,7 +251,8 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 
 ### 4.8 Footprint（`/footprint`）
 
-全屏足迹地图 + 行程时间线 + 按时间回放；侧栏有「行程 / 足迹 / 日记」三段切换。
+统计条 + 左侧行程时间线 + 右侧地图卡（按行程/按城市、刷新、回放）；
+页头分段导航直达「足迹 / 记录墙 / 心愿单 / 统计」，侧栏仍保留「行程 / 足迹 / 日记」三段切换。
 地图仍按行程聚合真实打卡（`getTripsMap`，只认 `visited === true`，计划地点与计划日期都不算「去过」）；
 「足迹」段来自 `GET /api/footprints`，支持手工新增/删除、按城市/到访时间展示、每个足迹的照片墙；
 「日记」段来自 `GET /api/diaries`，按日期新增/编辑/删除，并可上传日记照片。
@@ -269,8 +273,10 @@ AI 助手不再占一级导航，也不再是独立页面：`components/Assistan
 
 ### 4.10 Travel（`/travel`）
 
-旅行计划列表（不再有 Tab）；行程卡片支持状态流转（进行中/已完成/取消）与删除（`Popconfirm`）。
-API：`listTrips`/`deleteTrip`/`updateTripStatus`。组件：`VoiceButton`、`AppShell`。
+一句话规划 + 状态筛选/搜索 + 「我的行程」列表；每行给出日程进度与已花/预算，
+行内支持确认 / 取消 / 恢复与删除（`Popconfirm`）。已花来自 `getExpenseOverview().byTrip`，
+加载失败只降级为「已花未知」，不把整张列表打成错误。
+API：`listTrips`/`deleteTrip`/`updateTripStatus`/`getExpenseOverview`。组件：`VoiceButton`、`AppShell`、`PaginationBar`。
 
 ### 4.11 Knowledge（`/knowledge`）
 
@@ -812,7 +818,7 @@ return undefined;
 （SW 开启的离线范围：`/` 可渲染，`/footprint/stats`、`/knowledge` 落错误边界，见 11.3）。
 
 另有**独立的视觉回归套件**（不在此列，因为不需要后端与登录）：`npm run test:visual`，
-`playwright.visual.config.ts` + `e2e/visual/`，9 张关键页面截图基线（规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
+`playwright.visual.config.ts` + `e2e/visual/`，**13 张关键页面截图基线**（每张分 `-win32` / `-linux` 两份；基线受字体渲染影响，改视觉后需在对应平台分别重生成，规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
 
 ---
 
@@ -828,14 +834,14 @@ return undefined;
 | **URL 凭证** | 只能用 `api/ticket.ts` 的票据，**禁止把登录 JWT 拼进 URL** |
 | **懒加载** | 新页面一律 `React.lazy` + `Suspense`；页面内重型组件（echarts/地图）再 `lazy` 一层，别回到单包 3MB |
 | **样式令牌** | `styles/tokens.css` 的 `:root` 是唯一来源。主用名 `--bg/--surface/--border/--text/--text-2/--text-3/--accent/--ok/--warn/--danger/--r-*/--sp-*`，旧名（`--ink/--line/--blue/--lg-*`）是别名 |
-| **色板与暗色** | `main.tsx` 的 `PALETTE` 与 `tokens.css` 是同一套值（主色 `#1f6feb`、圆角 8、边框 `#e4e6eb`），**改色板两处一起改**；`[data-theme='dark']` 只覆盖令牌层，`index.html` 首帧前预设属性避免闪白；canvas 图表（echarts）读不到 CSS 变量，**必须按主题给两套色值**。完整机制（含 `localStorage` 键、三处入口）见 **11.1** |
+| **色板与暗色** | `Root.tsx` 的 `PALETTE` 与 `tokens.css` 是同一套值（主色 `#15171a`、圆角 8、边框 `#e3e6ea`），**改色板两处一起改**；`[data-theme='dark']` 只覆盖令牌层，`index.html` 首帧前预设属性避免闪白；canvas 图表（echarts）读不到 CSS 变量，**必须按主题给两套色值**。完整机制（含 `localStorage` 键、三处入口）见 **11.1** |
 | **响应式** | ≥1080px 侧栏 232px；≤1080px 收成 76px 图标栏。**没有移动端布局分支**（行程页/规划页/外壳都不再按视口切结构），手机浏览器只落在这套桌面布局上。**新增窄屏防溢出规则写在 `shared.css` 的 390px 段**，否则会被旧的 `@media (max-width: 900px)` 抢先覆盖；溢出修复清单见 **11.2** |
 | **外壳复用** | 子页面（`Schedule`/`Footprint`）自带 `AppShell`，被嵌套复用时靠 `InsideShell` context 退化为纯内容，不必删壳 |
 | **纯逻辑抽离** | 复杂计算抽成同目录 `.ts`（`planForm.ts`、`footprintData.ts`、`reminderNotify.ts`、`markerElement.ts`），组件只做渲染 —— 这些也是单测的主要目标 |
 
-**设计预览**：`docs/design/preview/index.html` + `preview.css` 是「方向 B：内容优先」改版的**静态视觉稿**
-（纯 HTML/CSS，不含 React），用于动代码前对齐版式与信息密度；`styles/tokens.css` 的令牌层是它的落地实现。
-它不参与构建，只在改界面时作为参照。
+**设计预览**：`docs/design/preview/index.html` + `preview.css` 是「方向 B：内容优先」改版的**历史静态视觉稿**
+（纯 HTML/CSS，不含 React），已不再对应当前视觉；当前令牌与跨页零件以 `styles/tokens.css`、`styles/kit.css` 为准，
+预览稿只在追溯设计演进时参考，不参与构建。
 
 ---
 
@@ -848,7 +854,7 @@ return undefined;
 | 项 | 实现 | 位置 |
 | --- | --- | --- |
 | 颜色令牌 | 浅色在 `:root` 定义，暗色由 `[data-theme='dark']` **只覆盖令牌层**（组件样式一律引用变量） | `src/styles/tokens.css` |
-| antd 组件 | `ConfigProvider` 在 `darkAlgorithm` / `defaultAlgorithm` 间切换，同时切一套 `PALETTE` token | `src/main.tsx` |
+| antd 组件 | `ConfigProvider` 在 `darkAlgorithm` / `defaultAlgorithm` 间切换，同时切一套 `PALETTE` token | `src/Root.tsx` |
 | 持久化 | zustand `persist`，key **`localStorage['travel-agent-theme']`**，值形如 `{"state":{"mode":"dark"}}` | `src/store/themeStore.ts` |
 | 无存值 | 跟随系统 `prefers-color-scheme`（没有 `matchMedia` 时按浅色） | `themeStore.systemPrefersDark` |
 | 存了但非法/损坏 | **回落 light**（绝不把非法值写进 `data-theme`） | `themeStore.readStoredTheme` |
@@ -960,7 +966,7 @@ Playwright + CDP 硬离线实测：`/footprint/stats`、`/knowledge` 均落到�
 | 改列表分页 | `api/client.ts` 的 `getPage` / `DEFAULT_PAGE_SIZE` + `components/PaginationBar` |
 | 换行程地图服务商 | `components/MapView/` 下的 `MapProvider`；当前高德实现见 `AMapProvider` 与 `amapLoader` |
 | 改登录态逻辑 | `App.tsx` 的 `Protected` + `api/auth.ts` + `api/client.ts` 的 401 分流 |
-| 改配色 | `styles/tokens.css` 的 `:root` + `main.tsx` 的 `PALETTE`（两处一起） |
+| 改配色 | `styles/tokens.css` 的 `:root` + `Root.tsx` 的 `PALETTE`（两处一起） |
 
 **组件统计**：`src/components/` 共 **29 个目录**（含组件测试），含地图、足迹、预算、聊天与基础组件；
 核心组件见 7.1，辅助文件见 7.2。
