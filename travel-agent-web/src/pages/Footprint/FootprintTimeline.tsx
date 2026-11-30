@@ -11,6 +11,8 @@ import './timeline.css';
 export interface FootprintTimelineProps {
   years: FootprintYearCount[];
   itemsByYear: Partial<Record<number, Footprint[]>>;
+  /** 每年符合当前筛选条件的总条数（分页 total）；大于已加载条数时提示截断 */
+  totalsByYear?: Partial<Record<number, number>>;
   loadingYears?: readonly number[];
   onYearVisible: (year: number) => void;
 }
@@ -56,10 +58,7 @@ function YearSummary({ group }: { group: FootprintYearGroup }) {
         </div>
         <div className="fpt-summary-item">
           <dt>停留合计</dt>
-          <dd>
-            {group.stayDays} 天
-            {group.missingStayDaysCount > 0 ? `（含 ${group.missingStayDaysCount} 条未填）` : ''}
-          </dd>
+          <dd>{group.stayDays} 天</dd>
         </div>
         <div className="fpt-summary-item">
           <dt>花费合计</dt>
@@ -69,8 +68,16 @@ function YearSummary({ group }: { group: FootprintYearGroup }) {
           </dd>
         </div>
       </dl>
+      {/* 两个合计都只累加已填写值：缺失条数各自单列一行，读者不必反推合计是否完整 */}
+      {group.missingStayDaysCount > 0 ? (
+        <p className="fpt-summary-note" data-testid={`timeline-missing-stay-${group.year}`}>
+          含 {group.missingStayDaysCount} 条未填停留天数
+        </p>
+      ) : null}
       {group.missingCostCount > 0 ? (
-        <p className="fpt-summary-note">含 {group.missingCostCount} 条无花费数据</p>
+        <p className="fpt-summary-note" data-testid={`timeline-missing-cost-${group.year}`}>
+          含 {group.missingCostCount} 条无花费数据
+        </p>
       ) : null}
     </div>
   );
@@ -110,6 +117,7 @@ function TimelineRecord({ item }: { item: Footprint }) {
 export default function FootprintTimeline({
   years,
   itemsByYear,
+  totalsByYear = {},
   loadingYears = [],
   onYearVisible,
 }: FootprintTimelineProps) {
@@ -199,6 +207,10 @@ export default function FootprintTimeline({
           const items = itemsByYear[year];
           const loading = loadingYears.includes(year);
           const group = groupsByYear.get(year);
+          // 单年请求有 200 条上限：total 来自分页元数据（已按当前筛选口径计算），
+          // 缺元数据时（旧后端）不猜，宁可不出提示也不给出错误的条数
+          const total = totalsByYear[year];
+          const truncated = items !== undefined && total !== undefined && total > items.length;
 
           return (
             <section
@@ -241,6 +253,12 @@ export default function FootprintTimeline({
                   滚动到此处加载
                 </p>
               )}
+
+              {truncated ? (
+                <p className="fpt-truncated" data-testid={`timeline-truncated-${year}`}>
+                  该年共 {total} 条，仅显示最近 {items.length} 条
+                </p>
+              ) : null}
             </section>
           );
         })}

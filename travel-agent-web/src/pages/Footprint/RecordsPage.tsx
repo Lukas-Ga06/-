@@ -74,6 +74,15 @@ function removeValue(list: number[], value: number): number[] {
   return list.filter((item) => item !== value);
 }
 
+function removeYear(
+  totals: Partial<Record<number, number>>,
+  year: number,
+): Partial<Record<number, number>> {
+  const next = { ...totals };
+  delete next[year];
+  return next;
+}
+
 interface WaterfallState {
   items: Footprint[];
   pagination: PaginationMeta | null;
@@ -135,10 +144,20 @@ interface TimelineCache {
   failed: number[];
   failure: string | null;
   itemsByYear: Partial<Record<number, Footprint[]>>;
+  /** 每年符合当前筛选条件的总条数：只用来判断「200 条上限是否截断」，不参与渲染数据 */
+  totalsByYear: Partial<Record<number, number>>;
 }
 
 function emptyTimelineCache(key: string): TimelineCache {
-  return { key, requested: [], loadingYears: [], failed: [], failure: null, itemsByYear: {} };
+  return {
+    key,
+    requested: [],
+    loadingYears: [],
+    failed: [],
+    failure: null,
+    itemsByYear: {},
+    totalsByYear: {},
+  };
 }
 
 /**
@@ -296,6 +315,11 @@ export default function RecordsPage() {
             ...prev,
             loadingYears: removeValue(prev.loadingYears, year),
             itemsByYear: { ...prev.itemsByYear, [year]: result.items },
+            // 分页 total 已按同一筛选口径计算，比未筛选的 /years 计数更适合判断截断
+            totalsByYear:
+              result.pagination === null
+                ? removeYear(prev.totalsByYear, year)
+                : { ...prev.totalsByYear, [year]: result.pagination.total },
             failed: removeValue(prev.failed, year),
           }));
         })
@@ -372,6 +396,7 @@ export default function RecordsPage() {
           key={filterKey}
           years={timelineYears}
           itemsByYear={timelineCache.itemsByYear}
+          totalsByYear={timelineCache.totalsByYear}
           loadingYears={timelineCache.loadingYears}
           onYearVisible={requestYear}
         />

@@ -120,9 +120,10 @@ describe('FootprintTimeline · 年度分节', () => {
     expect(summaryValue(summary, '城市')).toBe('2 个');
     expect(summaryValue(summary, '省份')).toBe('2 个');
     expect(summaryValue(summary, '停留合计')).toContain('3 天');
-    expect(summaryValue(summary, '停留合计')).toContain('含 1 条未填');
     expect(summaryValue(summary, '花费合计')).toContain('¥100');
     expect(summaryValue(summary, '花费合计')).toContain('估算');
+    // 缺失数据各自单列一行：合计只累加已填写值，缺失条数不能被静默跳过
+    expect(summary.textContent).toContain('含 1 条未填停留天数');
     expect(summary.textContent).toContain('含 1 条无花费数据');
     expect(summary.textContent).not.toContain('实际花费');
 
@@ -200,6 +201,27 @@ describe('FootprintTimeline · 年度分节', () => {
     expect(scrollSpy).toHaveBeenCalledTimes(1);
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
     expect(section.id).toBe('year-2025');
+  });
+});
+
+describe('FootprintTimeline · 单年上限截断提示', () => {
+  it('分页总数大于已加载条数时提示只显示了最近一页', () => {
+    renderTimeline({ totalsByYear: { 2025: 240 } });
+
+    const hint = screen.getByTestId('timeline-truncated-2025');
+    expect(hint.textContent).toBe('该年共 240 条，仅显示最近 2 条');
+    // 未加载的年份没有条目也没有总数：既不出提示，也不出错误的条数
+    expect(screen.queryByTestId('timeline-truncated-2024')).toBeNull();
+    expect(screen.queryByTestId('timeline-truncated-2026')).toBeNull();
+  });
+
+  it('总数等于已加载条数、或后端没给分页元数据时不提示', () => {
+    renderTimeline({ totalsByYear: { 2025: 2 } });
+    expect(screen.queryByTestId('timeline-truncated-2025')).toBeNull();
+
+    cleanup();
+    renderTimeline();
+    expect(screen.queryByTestId('timeline-truncated-2025')).toBeNull();
   });
 });
 

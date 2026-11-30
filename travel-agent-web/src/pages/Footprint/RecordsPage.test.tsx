@@ -390,6 +390,23 @@ describe('RecordsPage · 时间线视图', () => {
     );
   });
 
+  it('单年超出 200 条时按分页 total 提示截断，总数等于条数时不提示', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const many = Array.from({ length: 200 }, (_, index) =>
+      footprint({ id: 1000 + index, visitedAt: '2025-05-01T09:00:00' }),
+    );
+    api.listFootprints.mockImplementation((query: { year?: number }) =>
+      Promise.resolve(query.year === 2025 ? page(many, true, 240) : page([])),
+    );
+
+    renderPage('/footprint/records?view=timeline');
+
+    const hint = await screen.findByTestId('timeline-truncated-2025');
+    expect(hint.textContent).toBe('该年共 240 条，仅显示最近 200 条');
+    // 2024 年 total = 0（空数组）：不提示，也不把空年份说成被截断
+    expect(screen.queryByTestId('timeline-truncated-2024')).toBeNull();
+  });
+
   it('年份加载失败时不渲染时间线分节，只给失败态', async () => {
     api.listFootprintYears.mockRejectedValue(new Error('年份接口炸了'));
 

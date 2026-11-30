@@ -211,6 +211,13 @@
   text-align: center;
 }
 
+/* 单年超过 200 条时只加载最近一页：把「少了几条」说清楚，不留静默截断 */
+.fpt-truncated {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
 /* ---------- 窄屏 ---------- */
 
 @media (max-width: 640px) {
