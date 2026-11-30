@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { App, Button, Empty, Segmented, Spin, Tooltip } from 'antd';
 import {
+  AppstoreOutlined,
   ArrowLeftOutlined,
   CameraOutlined,
   EnvironmentOutlined,
@@ -184,6 +185,13 @@ export default function FootprintPage() {
               options={VIEW_OPTIONS}
               data-testid="footprint-view-switch"
             />
+            <Button
+              icon={<AppstoreOutlined />}
+              onClick={() => navigate('/footprint/records')}
+              data-testid="footprint-records-entry"
+            >
+              记录墙
+            </Button>
             <Button icon={<ReloadOutlined />} onClick={load} disabled={points === null && !error}>
               刷新
             </Button>
