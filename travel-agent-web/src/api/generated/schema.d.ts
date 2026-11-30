@@ -580,6 +580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/footprints/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/footprints/years": {
         parameters: {
             query?: never;
@@ -1550,6 +1566,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseFootprintStatsResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintStatsResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseItineraryItemDTO: {
             /** Format: int32 */
             code?: number;
@@ -2178,6 +2201,24 @@ export interface components {
             tripId?: number;
             visitedAt?: string;
         };
+        FootprintStatsResponse: {
+            byProvince?: components["schemas"]["ProvinceStat"][];
+            byTransport?: components["schemas"]["TransportStat"][];
+            byYear?: components["schemas"]["YearStat"][];
+            /** Format: int64 */
+            cityCount?: number;
+            /** Format: int64 */
+            excludedCount?: number;
+            /** Format: int64 */
+            footprintCount?: number;
+            /** Format: int64 */
+            missingCostCount?: number;
+            /** Format: int64 */
+            provinceCount?: number;
+            totalCost?: number;
+            /** Format: double */
+            totalMileageKm?: number;
+        };
         FootprintYearCount: {
             /** Format: int64 */
             count?: number;
@@ -2366,6 +2407,13 @@ export interface components {
         ProfileUpdateRequest: {
             bio?: string;
             nickname?: string;
+        };
+        ProvinceStat: {
+            /** Format: int64 */
+            cityCount?: number;
+            /** Format: int64 */
+            footprintCount?: number;
+            province?: string;
         };
         RegisterRequest: {
             nickname?: string;
@@ -2560,6 +2608,11 @@ export interface components {
             success?: boolean;
             taskId?: string;
             toolName?: string;
+        };
+        TransportStat: {
+            /** Format: int64 */
+            count?: number;
+            transportMode?: string;
         };
         TravelDiaryRequest: {
             content?: string;
@@ -2835,6 +2888,15 @@ export interface components {
             /** Format: int32 */
             targetYear?: number;
             title?: string;
+        };
+        YearStat: {
+            cost?: number;
+            /** Format: int64 */
+            footprintCount?: number;
+            /** Format: int64 */
+            missingCostCount?: number;
+            /** Format: int32 */
+            year?: number;
         };
     };
     responses: never;
@@ -3953,6 +4015,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintStatsResponse"];
                 };
             };
         };

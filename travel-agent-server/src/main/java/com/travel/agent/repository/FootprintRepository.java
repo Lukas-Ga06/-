@@ -23,6 +23,9 @@ public interface FootprintRepository extends JpaRepository<Footprint, Long>,
     /** 自动同步的幂等入口：同一用户同一行程项至多一条 */
     Optional<Footprint> findFirstByUserIdAndItineraryItemId(Long userId, Long itineraryItemId);
 
+    /** 统计用：按到访时间正序（相同时间按 id）取该用户全部足迹，里程按相邻有效坐标累加 */
+    List<Footprint> findByUserIdOrderByVisitedAtAscIdAsc(Long userId);
+
     List<Footprint> findByUserIdAndItineraryItemId(Long userId, Long itineraryItemId);
 
     /** 只删自动足迹；手工足迹（source=manual）即使带了 itinerary_item_id 也不动 */

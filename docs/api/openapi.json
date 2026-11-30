@@ -512,6 +512,24 @@
         },
         "type" : "object"
       },
+      "ApiResponseFootprintStatsResponse" : {
+        "properties" : {
+          "code" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/FootprintStatsResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseItineraryItemDTO" : {
         "properties" : {
           "code" : {
@@ -2256,6 +2274,56 @@
         },
         "type" : "object"
       },
+      "FootprintStatsResponse" : {
+        "properties" : {
+          "byProvince" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProvinceStat"
+            },
+            "type" : "array"
+          },
+          "byTransport" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransportStat"
+            },
+            "type" : "array"
+          },
+          "byYear" : {
+            "items" : {
+              "$ref" : "#/components/schemas/YearStat"
+            },
+            "type" : "array"
+          },
+          "cityCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "excludedCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "footprintCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "missingCostCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "provinceCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalCost" : {
+            "type" : "number"
+          },
+          "totalMileageKm" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "FootprintYearCount" : {
         "properties" : {
           "count" : {
@@ -2773,6 +2841,22 @@
         },
         "type" : "object"
       },
+      "ProvinceStat" : {
+        "properties" : {
+          "cityCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "footprintCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "province" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RegisterRequest" : {
         "properties" : {
           "nickname" : {
@@ -3253,6 +3337,18 @@
             "type" : "string"
           },
           "toolName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TransportStat" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transportMode" : {
             "type" : "string"
           }
         },
@@ -4018,6 +4114,26 @@
           },
           "title" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "YearStat" : {
+        "properties" : {
+          "cost" : {
+            "type" : "number"
+          },
+          "footprintCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "missingCostCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -5514,6 +5630,24 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseFootprintResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "footprint-controller" ]
+      }
+    },
+    "/api/footprints/stats" : {
+      "get" : {
+        "operationId" : "stats",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseFootprintStatsResponse"
                 }
               }
             },

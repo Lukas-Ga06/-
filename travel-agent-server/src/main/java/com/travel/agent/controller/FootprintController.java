@@ -5,6 +5,7 @@ import com.travel.agent.dto.FootprintDtos;
 import com.travel.agent.entity.User;
 import com.travel.agent.service.AuthService;
 import com.travel.agent.service.FootprintService;
+import com.travel.agent.service.FootprintStatsService;
 import com.travel.agent.util.Paging;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ import java.util.List;
 public class FootprintController {
 
     private final FootprintService footprintService;
+    private final FootprintStatsService footprintStatsService;
     private final AuthService authService;
 
     /**
@@ -68,6 +70,16 @@ public class FootprintController {
     public ApiResponse<List<FootprintDtos.FootprintYearCount>> years(Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
         return ApiResponse.ok(footprintService.years(user.getId()));
+    }
+
+    /**
+     * 足迹统计（M3）：一次返回指标卡、省份/年度/交通三个维度与里程。
+     * 里程按到访顺序的相邻坐标直线距离估算，无坐标足迹只计数（excludedCount）不参与里程。
+     */
+    @GetMapping("/api/footprints/stats")
+    public ApiResponse<FootprintDtos.FootprintStatsResponse> stats(Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        return ApiResponse.ok(footprintStatsService.stats(user.getId()));
     }
 
     /** 标签联想：只返回本人词表，按使用频次降序，最多 10 条（供表单与筛选栏补全） */

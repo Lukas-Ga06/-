@@ -180,4 +180,67 @@ public class FootprintDtos {
                     .build();
         }
     }
+
+    /**
+     * 足迹统计（GET /api/footprints/stats）：一次聚合给全，地图与统计页共用省份维度。
+     *
+     * <p>口径：花费是按 `per_capita_cost × (companions + 1)` 的**估算**（companions 缺失按独自计），
+     * 里程是按到访顺序的相邻城市坐标直线距离**估算**；无坐标足迹不计里程但计入总数，
+     * 条数单独放在 {@code excludedCount}，不静默丢数据。
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FootprintStatsResponse {
+        private long footprintCount;
+        /** 去重后的城市数（cityName 非空） */
+        private long cityCount;
+        /** 去重后的省份数（province 非空） */
+        private long provinceCount;
+        /** 无坐标、未计入里程的足迹条数 */
+        private long excludedCount;
+        /** 相邻有效坐标的球面直线距离合计（km，估算，保留 1 位小数） */
+        private double totalMileageKm;
+        /** 花费合计（估算） */
+        private BigDecimal totalCost;
+        /** 未填人均花费的条数 */
+        private long missingCostCount;
+        private List<ProvinceStat> byProvince;
+        private List<YearStat> byYear;
+        private List<TransportStat> byTransport;
+    }
+
+    /** 省份分布：footprintCount = 该省足迹数，cityCount = 该省去重城市数 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProvinceStat {
+        private String province;
+        private long footprintCount;
+        private long cityCount;
+    }
+
+    /** 年度聚合：cost 为估算合计，missingCostCount 为未填人均花费的条数 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class YearStat {
+        private int year;
+        private long footprintCount;
+        private BigDecimal cost;
+        private long missingCostCount;
+    }
+
+    /** 交通方式占比：transportMode 为 null 时归入 unset（不静默丢样本） */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TransportStat {
+        private String transportMode;
+        private long count;
+    }
 }
