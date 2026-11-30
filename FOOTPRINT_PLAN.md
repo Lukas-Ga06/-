@@ -25,11 +25,11 @@
 
 - **D1 地图与现有 MapLibre 足迹地图的关系**【M4 前置】
   现状：`components/FootprintMap/`（index.tsx / basemap.ts / maplibreLoader.ts / footprintData.ts）是行程视角——城市连线与回放，数据源是行程 visited 点，不是 footprint 表。
-  **推荐：并存**。echarts 版 = 统计视角（省份分档热力，数据源是 footprint 表聚合），信息不同不构成替代。替换可省 basemap 的 GCJ-02 纠偏维护，但丢回放交互。
+  **已定（2026-11-30）：并存**。echarts 版 = 统计视角（省份分档热力，数据源是 footprint 表聚合），信息不同不构成替代。替换可省 basemap 的 GCJ-02 纠偏维护，但丢回放交互。
 - **D2 缩略图存量补偿**【E7】
-  **推荐：懒生成**（读取 thumb 缺失时现场生成并回写）。一次性补偿脚本要扫全量存储，收益低。
+  **已定（2026-11-30）：懒生成**（读取 thumb 缺失时现场生成并回写）。一次性补偿脚本要扫全量存储，收益低。
 - **D3 Excel 依赖**【M5】
-  **推荐：EasyExcel**（流式、API 简洁）；裸 POI 内存占用与样板代码都更高。
+  **已定（2026-11-30）：EasyExcel**（流式、API 简洁）；裸 POI 内存占用与样板代码都更高。接入后跑 `mvn dependency:tree` 核对 POI 系传递依赖体积（M5 顺手项）。
 
 ## 2. 速赢任务（每项 ≤1 天，可并行）
 
@@ -121,7 +121,7 @@
 - **门禁**：verify（含 400/401/409 错误语义）+ OpenApiSnapshotTest；上传文件大小上限校验。
 
 ### M6 头像与资料维护
-- **后端**：users 加 avatar_key（迁移 V40）+ bio 列（**nickname 列已存在，无需重复加**）；`PUT /api/me`；`POST /api/me/avatar`（复用 PhotoStore 存，**不计照片配额**，口径注明）；`GET /api/users/{id}/avatar/raw`（ticket 兜底链路同 MediaRawResponse）。
+- **后端**：users 加 avatar_key（迁移 **V41**）+ bio 列（**nickname 列已存在，无需重复加**）；`PUT /api/me`；`POST /api/me/avatar`（复用 PhotoStore 存，**不计照片配额**，口径注明）；`GET /api/users/{id}/avatar/raw`（ticket 兜底链路同 MediaRawResponse）。
 - **前端**：react-easy-crop 裁剪 → blob 上传；Header/导航显示头像。
 - **门禁**：verify + OpenApiSnapshotTest + api:check。
 
