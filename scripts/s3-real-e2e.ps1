@@ -15,7 +15,10 @@
       3) 上传 68 B PNG（POST /api/trips/{id}/photos）
       4) 读回原图（GET /api/photos/{id}/raw），sha256 必须与上传一致
       5) 删除照片（DELETE /api/photos/{id}），raw 必须 404
-      6) 删除行程（DELETE /api/trips/{id}）
+      3b) 创建足迹并上传 800x600 PNG（POST /api/footprints/{id}/photos）
+      4b) 读回缩略图（GET /api/footprint-photos/{id}/raw?variant=thumb），必须是 JPEG 且非空
+      5b) 删除足迹照片（DELETE /api/footprint-photos/{id}），缩略图必须 404
+      6) 删除足迹 / 行程
 
     端点守卫：localhost / 127.0.0.1 默认**拒绝**（桩不算真实端点验收），要跑桩自测必须显式加
     -AllowLocalStub；此时 summary 标 STUB-ONLY，退出码 0 也不代表真端点通过。
@@ -132,6 +135,25 @@ function Test-StubHost([string]$hostName) {
 function New-ProbePng([string]$path) {
     $b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
     [System.IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($b64))
+    return $path
+}
+
+# 800x600 大图：触发服务端缩略图生成（1x1 探针不会生成 thumb）
+function New-ProbeLargePng([string]$path) {
+    Add-Type -AssemblyName System.Drawing
+    $bmp = New-Object System.Drawing.Bitmap 800, 600
+    try {
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        try {
+            $g.Clear([System.Drawing.Color]::FromArgb(31, 111, 235))
+            $font = New-Object System.Drawing.Font 'Arial', 42
+            try {
+                $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+                try { $g.DrawString('S3 thumbnail probe', $font, $brush, 40, 260) } finally { $brush.Dispose() }
+            } finally { $font.Dispose() }
+        } finally { $g.Dispose() }
+        $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $bmp.Dispose() }
     return $path
 }
 
@@ -408,8 +430,82 @@ function Invoke-TripAndPhoto {
     return $true
 }
 
+function Invoke-FootprintThumbFlow {
+    Write-Step '3b) 创建足迹并上传大图（POST /api/footprints/{id}/photos）'
+    $fpBody = Write-JsonBody 'request-footprint.json' '{"placeName":"S3 缩略图探针","cityName":"杭州","province":"浙江省","visitedAt":"2026-12-02T10:00:00"}'
+    $fp = Invoke-Curl -Method 'POST' -Url ($script:BaseUrl + '/api/footprints') -ExtraArgs @('-H', 'Content-Type: application/json; charset=utf-8', '--data-binary', ('@' + $fpBody))
+    if ($fp.http -ne 200) {
+        Add-Check '3b' '创建足迹' 'FAIL' ('HTTP ' + $fp.http + ' ' + $fp.text.Substring(0, [Math]::Min(160, $fp.text.Length)))
+        return $false
+    }
+    $fpJson = $null
+    try { $fpJson = $fp.text | ConvertFrom-Json } catch { }
+    $footprintId = Get-JsonField $fpJson 'data.id'
+    if (-not $footprintId) {
+        Add-Check '3b' '创建足迹' 'FAIL' 'HTTP 200 但响应里没有 data.id'
+        return $false
+    }
+    $script:FootprintId = $footprintId
+    Write-Utf8NoBom (Join-Path $script:OutDir '03b-footprint.json') $fp.text
+    Add-Check '3b' '创建足迹' 'PASS' ('footprintId=' + $footprintId)
+
+    $upload = Invoke-Curl -Method 'POST' -Url ($script:BaseUrl + '/api/footprints/' + $footprintId + '/photos') `
+        -ExtraArgs @('-F', ('file=@' + $script:ProbePhotoPng + ';type=image/png')) -MaxTime 120
+    if ($upload.http -ne 200) {
+        Add-Check '3b' '上传足迹照片' 'FAIL' ('HTTP ' + $upload.http + ' ' + $upload.text.Substring(0, [Math]::Min(200, $upload.text.Length)))
+        return $false
+    }
+    $uploadJson = $null
+    try { $uploadJson = $upload.text | ConvertFrom-Json } catch { }
+    $photoId = Get-JsonField $uploadJson 'data.id'
+    $thumbUrl = Get-JsonField $uploadJson 'data.thumbUrl'
+    if (-not $photoId -or -not $thumbUrl) {
+        Add-Check '3b' '上传足迹照片' 'FAIL' 'HTTP 200 但响应里缺少 data.id / data.thumbUrl'
+        return $false
+    }
+    $script:FootprintPhotoId = $photoId
+    Write-Utf8NoBom (Join-Path $script:OutDir '03b-upload.json') $upload.text
+    Add-Check '3b' '上传足迹照片' 'PASS' ('photoId=' + $photoId + '  thumbUrl=' + $thumbUrl)
+
+    Write-Step '4b) 读回缩略图（必须是 JPEG）'
+    $thumb = Invoke-Curl -Url ($script:BaseUrl + $thumbUrl) -MaxTime 120
+    if ($thumb.http -ne 200) {
+        Add-Check '4b' '读回缩略图' 'FAIL' ('HTTP ' + $thumb.http)
+        return $false
+    }
+    if (-not $thumb.bytes -or $thumb.bytes.Length -lt 4 -or $thumb.bytes[0] -ne 0xFF -or $thumb.bytes[1] -ne 0xD8) {
+        Add-Check '4b' '读回缩略图' 'FAIL' ('不是 JPEG（bytes=' + $(if ($thumb.bytes) { $thumb.bytes.Length } else { 0 }) + '，可能退回了原图）')
+        return $false
+    }
+    [System.IO.File]::WriteAllBytes((Join-Path $script:OutDir '04b-thumb.jpg'), $thumb.bytes)
+    $shaThumb = (Get-FileHash -LiteralPath (Join-Path $script:OutDir '04b-thumb.jpg') -Algorithm SHA256).Hash.ToLowerInvariant()
+    Add-Check '4b' '读回缩略图' 'PASS' ('JPEG ' + $thumb.bytes.Length + 'B sha256=' + $shaThumb)
+
+    Write-Step '5b) 删除足迹照片并确认缩略图 404'
+    $del = Invoke-Curl -Method 'DELETE' -Url ($script:BaseUrl + '/api/footprint-photos/' + $photoId)
+    if ($del.http -ne 200) {
+        Add-Check '5b' '删除足迹照片' 'FAIL' ('HTTP ' + $del.http + ' ' + $del.text.Substring(0, [Math]::Min(160, $del.text.Length)))
+        return $false
+    }
+    $after = Invoke-Curl -Url ($script:BaseUrl + $thumbUrl)
+    if ($after.http -ne 404) {
+        Add-Check '5b' '删除足迹照片' 'FAIL' ('删除后 thumb 仍返回 HTTP ' + $after.http + '（期望 404）')
+        return $false
+    }
+    Add-Check '5b' '删除足迹照片' 'PASS' ('DELETE 200，thumb 再读 404')
+    return $true
+}
+
 function Invoke-Teardown {
-    Write-Step '6) 删除行程'
+    Write-Step '6) 删除足迹 / 行程'
+    if ($script:FootprintId) {
+        $fpDel = Invoke-Curl -Method 'DELETE' -Url ($script:BaseUrl + '/api/footprints/' + $script:FootprintId)
+        if ($fpDel.http -eq 200) {
+            Add-Check '6' '删除足迹' 'PASS' ('footprintId=' + $script:FootprintId + ' 已删除')
+        } else {
+            Add-Check '6' '删除足迹' 'FAIL' ('HTTP ' + $fpDel.http)
+        }
+    }
     if (-not $script:TripId) {
         Add-Check '6' '删除行程' 'SKIP' '没有 tripId'
         return
@@ -473,6 +569,7 @@ if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path 
 $script:OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 $script:CookieJar = Join-Path $script:OutDir 'cookies.txt'
 $script:ProbePng = New-ProbePng (Join-Path $script:OutDir 'probe.png')
+$script:ProbePhotoPng = New-ProbeLargePng (Join-Path $script:OutDir 'probe-large.png')
 
 try {
     $jar = Resolve-ServerJar
@@ -502,6 +599,7 @@ try {
 
         $ok = Invoke-Flow
         if ($ok) { $ok = Invoke-TripAndPhoto }
+        if ($ok) { $ok = Invoke-FootprintThumbFlow }
         if ($ok) { Invoke-Teardown }
 
         $failed = @($script:Checks | Where-Object { $_.status -eq 'FAIL' })

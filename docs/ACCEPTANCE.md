@@ -1,15 +1,15 @@
 # 真实外部验收（ACCEPTANCE）
 
-> 状态：当前事实 | 最后验证：2026-11-29 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
+> 状态：当前事实 | 最后验证：2026-11-30 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
 
 本文是「真实外部服务验收」的唯一入口。历史快照见 git 历史（`docs/review/2026-11-28-real-provider-acceptance.md` 等，已随文档精简删除）。
 **口径铁律**：降级路径跑出的绿色不算真实通过；未拿到真实读数就写 BLOCKED，不许写「看起来可用」。
 
-## 0. 当前状态（2026-11-29 快照）
+## 0. 当前状态（2026-11-30 快照）
 
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
-| 真实 S3 兼容存储 | **PASS**（2026-11-29） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true，上传 → 读回 sha256 一致 → 删除 |
+| 真实 S3 兼容存储 | **PASS**（2026-11-30） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true；行程照片原图 sha256 写读一致、删除 404；**足迹照片缩略图**写读（JPEG 7277B）与删除 404 同链路通过 |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
 | 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
 
@@ -26,7 +26,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\s3-real-e2e.ps1 -End
 通过标准：退出码 0，完成签名上传 → HTTPS 读回 → 删除，产出 `.evidence/s3-real-*`。
 备注：`S3_ENDPOINT` 为 localhost 时脚本视为本机桩，须显式 `-AllowLocalStub` 且结论只能标 `STUB-ONLY`。
 
-**2026-11-29 结果：PASS**。阿里 OSS（`https://s3.oss-cn-beijing.aliyuncs.com`，bucket `travel-agent-photos`，`pathStyle=false`，`checksum=true`），1–6 全部通过，证据 `.evidence/s3-real-20261129-211502`；AK/SK 只存 `.env.local`，不写证据。
+**2026-11-30 结果：PASS**。阿里 OSS（`https://s3.oss-cn-beijing.aliyuncs.com`，bucket `travel-agent-photos`，`pathStyle=false`，`checksum=true`），
+原图（sha256 写读一致、删除后 404）与足迹照片缩略图（JPEG 7277B、读回成功、删除后 404）均通过，证据 `.evidence/s3-real-20261130-172541`；AK/SK 只存 `.env.local`，不写证据。
+注意：OSS 必须 virtual-hosted（`pathStyle=false`）；若本机 `.env.local` 的脚本变量 `S3_PATH_STYLE=true`（MinIO 口径），不要给脚本加 `-PathStyle`。
 
 ## 2. 告警真实渠道送达
 
