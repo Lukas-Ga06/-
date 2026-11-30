@@ -15,7 +15,10 @@ import org.springframework.stereotype.Service;
  * <p>口径只在这里算一次：三个上传入口（行程照片 / 足迹照片 / 日记照片）都走
  * {@link #assertCanUpload(Long, long)}，避免某个入口单独统计自己的表而出现「单看不超、加起来超」。
  * 单行程张数上限（{@code travel.photos.max-per-trip}）仍由 {@link PhotoService} 自己判断——
- * 那是行程维度而不是用户维度。
+ * 那是行程维度而不是用户维度；足迹的 9 张上限同理在 {@code FootprintService}。
+ *
+ * <p>缩略图（{@code thumb_} 前缀对象）不单独计入：{@code size_bytes} 记的是落盘原图字节数，
+ * 压缩后的原图按实际大小计，缩略图是派生物、可在缺失时重新生成。
  */
 @Service
 public class PhotoQuotaService {

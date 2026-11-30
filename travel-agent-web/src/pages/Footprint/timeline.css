@@ -1,0 +1,245 @@
+/* ============================================================
+   足迹时间线（.fpt-）：年份导航 + 年度小结 + 年度记录列表
+   只使用 src/styles/tokens.css 的令牌；窄屏规则放文件末尾。
+   ============================================================ */
+
+.fpt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+/* ---------- 年份导航 ---------- */
+
+.fpt-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  background: var(--bg);
+}
+
+.fpt-nav-btn {
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 4px 14px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.fpt-nav-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.fpt-nav-btn[aria-current='true'] {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent-text);
+}
+
+/* ---------- 年度分节 ---------- */
+
+.fpt-years {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.fpt-year {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  scroll-margin-top: var(--sp-8);
+}
+
+.fpt-year-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 年度小结卡 ---------- */
+
+.fpt-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-1);
+}
+
+.fpt-summary-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  margin: 0;
+}
+
+.fpt-summary-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.fpt-summary-item dt {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.fpt-summary-item dd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fpt-estimate {
+  margin: 0;
+}
+
+.fpt-summary-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+/* ---------- 记录列表 ---------- */
+
+.fpt-records {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.fpt-record {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.fpt-record + .fpt-record {
+  border-top: 1px solid var(--border);
+}
+
+.fpt-record-date {
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fpt-record-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.fpt-record-place {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fpt-record-city {
+  color: var(--text-3);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fpt-record-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.fpt-record-transport {
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+}
+
+.fpt-record-cost.is-missing {
+  color: var(--text-3);
+}
+
+.fpt-placeholder {
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 单年超过 200 条时只加载最近一页：把「少了几条」说清楚，不留静默截断 */
+.fpt-truncated {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 640px) {
+  .fpt-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .fpt-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fpt-record {
+    grid-template-columns: 48px minmax(0, 1fr);
+    row-gap: var(--sp-1);
+  }
+
+  .fpt-record-meta {
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    white-space: normal;
+  }
+}

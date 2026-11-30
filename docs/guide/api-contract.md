@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -34,7 +34,7 @@ Controller + dto/  ──springdoc──▶  GET /v3/api-docs  ──OpenApiSnap
 | `travel-agent-web/src/types/api-contract.ts` | 手写（类型级断言，无运行时代码） | 是 | `npm run typecheck` |
 | `/swagger-ui/index.html` | springdoc 自动提供 | 否（运行时） | 人工阅读，仅本地/受控环境使用 |
 
-当前快照规模（以实际生成为准，不必手改）：`paths` 76 条、`components.schemas` 147 个、约 180 KB；生成的前端类型约 130 KB。
+当前快照规模（以实际生成为准，不必手改）：`paths` 77 条、`components.schemas` 149 个、约 178 KB；生成的前端类型约 134 KB。
 
 ## 3. 生成 / 更新
 
@@ -154,6 +154,17 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 原 `api-reference.md`（逐接口的业务规则、错误码、权限、示例）已在 2026-11-28 文档精简中删除，历史版本见 git。
 当前口径：**机器契约以 `docs/api/openapi.json` 为准；业务语义直接读 Controller / DTO 源码**，
 其中错误语义（400/401/403/404/409/500）是测试契约，权威在 `src/test` 的断言里。
+
+足迹接口的当前契约（V38 起，取值与校验口径见 [能力边界](capability-boundaries.md) §1.3）：
+
+- `GET /api/footprints` 新增可选 `province`：省级行政区全称的**等值筛选**，可与 `tripId` / `city` / `year` / `keyword` 组合，分页参数不变；
+- 新增 `GET /api/footprints/years`：按当前登录用户聚合，返回 `data: [{ year, count }]`，年份倒序、只含有数据的年份；
+- `FootprintRequest` / `FootprintResponse` 各新增 6 个可空字段：`province` / `district` / `stayDays` / `companions` / `transportMode` / `perCapitaCost`（PUT 语义仍是「null 保持原值、空串清空」）。
+
+这三处只改在 Java 代码里，所以**快照与前端类型必须重新生成**：按第 3 节两条命令重建
+（`mvn -B -Dtest=OpenApiSnapshotTest -Dopenapi.update=true test` → `npm run api:generate`），
+随后跑第 4 节的 `npm run api:check`；手写 `src/types/api-contract.ts` 若声明了这些字段，一并同步。
+第 2 节的快照规模数字（`paths` / `components.schemas`）以实际生成为准，不手改。
 
 ## 8. 并发编辑与冲突处理
 

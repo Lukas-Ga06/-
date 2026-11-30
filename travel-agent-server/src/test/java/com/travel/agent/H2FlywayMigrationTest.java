@@ -10,15 +10,16 @@ import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 默认 profile（H2）的迁移链真实执行：V1..V36 在全新库上跑完，
+ * 默认 profile（H2）的迁移链真实执行：V1..V38 在全新库上跑完，
  * 且 V22 / V23 的唯一约束、V30 的记账解绑结构、V31 的日程域历史结构、V32 的照片用途列、
- * V33 的行程城市/地点表、V34 的分类预算表、V35 的足迹/V36 的旅行日记真的建出来；
- * 另用「先迁到 V34、造数、再迁到最新」验证 V35 的存量回填只认 visited_at。
+ * V33 的行程城市/地点表、V34 的分类预算表、V35 的足迹/V36 的旅行日记、V38 的足迹扩展字段
+ * 真的建出来；另用「先迁到 V34、造数、再迁到最新」验证 V35 的存量回填只认 visited_at。
  *
  * <p>为什么需要：其它测试用 {@code ddl-auto=create-drop} 且关闭 Flyway，覆盖不到迁移脚本；
  * 而默认 profile 是「不装数据库也能跑」的主路径，迁移脚本里的一句方言错误
@@ -48,9 +49,10 @@ class H2FlywayMigrationTest {
     private static final String V36_DIARY_FOOTPRINT_INDEX = "idx_travel_diary_footprint";
     private static final String V36_PHOTO_DIARY_INDEX = "idx_travel_diary_photo_diary";
     private static final String V36_PHOTO_USER_INDEX = "idx_travel_diary_photo_user";
+    private static final String V38_FOOTPRINT_PROVINCE_INDEX = "idx_footprint_user_province";
 
     @Test
-    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30–V36 结构")
+    @DisplayName("全新 H2 库跑完默认 profile 的全部迁移，并创建 V22 / V23 唯一约束与 V30–V38 结构")
     void migrationsApplyOnFreshH2Database() throws Exception {
         // 与 application.yml 的默认 datasource 保持同一模式（MODE=MySQL），内存库避免落盘
         String url = "jdbc:h2:mem:flyway-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
@@ -192,6 +194,18 @@ class H2FlywayMigrationTest {
                     .as("V36 必须创建 %s / %s（按日记取照片、按用户统计容量）",
                             V36_PHOTO_DIARY_INDEX, V36_PHOTO_USER_INDEX)
                     .contains(V36_PHOTO_DIARY_INDEX, V36_PHOTO_USER_INDEX);
+
+            // V38：足迹扩展字段——六列全部可空（行程同步与存量行都只填一部分），按省筛选索引必须在
+            for (String column : List.of("PROVINCE", "DISTRICT", "STAY_DAYS", "COMPANIONS",
+                    "TRANSPORT_MODE", "PER_CAPITA_COST")) {
+                assertThat(nullableOf(connection, "FOOTPRINT", column))
+                        .as("V38 必须新增可空的 footprint.%s（NULL = 未填，不能给默认值）", column)
+                        .isEqualTo(DatabaseMetaData.columnNullable);
+            }
+            assertThat(indexNames(connection, "FOOTPRINT"))
+                    .as("V38 必须创建 %s，否则按省筛选与按省聚合退化为全表扫描",
+                            V38_FOOTPRINT_PROVINCE_INDEX)
+                    .contains(V38_FOOTPRINT_PROVINCE_INDEX);
         }
     }
 

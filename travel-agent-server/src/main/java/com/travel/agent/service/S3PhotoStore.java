@@ -120,6 +120,21 @@ public class S3PhotoStore implements PhotoStore {
     }
 
     @Override
+    public void store(byte[] content, String storedName, String contentType) {
+        try {
+            client.putObject(PutObjectRequest.builder()
+                    .bucket(props.getBucket())
+                    .key(storedName)
+                    .contentType(contentType == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : contentType)
+                    .build(), RequestBody.fromBytes(content));
+        } catch (RuntimeException e) {
+            degraded(e);
+            log.error("照片上传对象存储失败: {}", storedName, e);
+            throw new BusinessException(500, "照片保存失败，请重试");
+        }
+    }
+
+    @Override
     public boolean exists(String storedName) {
         try {
             client.headObject(HeadObjectRequest.builder().bucket(props.getBucket()).key(storedName).build());

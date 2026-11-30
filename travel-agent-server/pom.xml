@@ -158,6 +158,13 @@
             <version>2.25.70</version>
         </dependency>
 
+        <!-- 足迹照片压缩与缩略图：长边超限的原图重编码 + 列表用小图（纯 Java，无本地依赖） -->
+        <dependency>
+            <groupId>net.coobird</groupId>
+            <artifactId>thumbnailator</artifactId>
+            <version>0.4.20</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

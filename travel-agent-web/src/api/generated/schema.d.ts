@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/footprints/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["years"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/footprints/{id}": {
         parameters: {
             query?: never;
@@ -1462,6 +1478,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListFootprintYearCount: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintYearCount"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListItineraryItemDTO: {
             /** Format: int32 */
             code?: number;
@@ -1943,23 +1966,35 @@ export interface components {
             sizeBytes?: number;
             /** Format: int32 */
             sortOrder?: number;
+            thumbUrl?: string;
             url?: string;
         };
         FootprintRequest: {
             cityName?: string;
+            /** Format: int32 */
+            companions?: number;
+            district?: string;
             /** Format: double */
             latitude?: number;
             /** Format: double */
             longitude?: number;
             note?: string;
+            perCapitaCost?: number;
             placeName?: string;
+            province?: string;
+            /** Format: int32 */
+            stayDays?: number;
+            transportMode?: string;
             /** Format: int64 */
             tripId?: number;
             visitedAt?: string;
         };
         FootprintResponse: {
             cityName?: string;
+            /** Format: int32 */
+            companions?: number;
             createdAt?: string;
+            district?: string;
             /** Format: int64 */
             id?: number;
             /** Format: int64 */
@@ -1969,13 +2004,24 @@ export interface components {
             /** Format: double */
             longitude?: number;
             note?: string;
+            perCapitaCost?: number;
             /** Format: int64 */
             photoCount?: number;
             placeName?: string;
+            province?: string;
             source?: string;
+            /** Format: int32 */
+            stayDays?: number;
+            transportMode?: string;
             /** Format: int64 */
             tripId?: number;
             visitedAt?: string;
+        };
+        FootprintYearCount: {
+            /** Format: int64 */
+            count?: number;
+            /** Format: int32 */
+            year?: number;
         };
         HistoryView: {
             at?: string;
@@ -3542,7 +3588,9 @@ export interface operations {
     };
     rawPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                variant?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -3567,6 +3615,9 @@ export interface operations {
             query?: {
                 tripId?: number;
                 city?: string;
+                year?: number;
+                province?: string;
+                keyword?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -3629,6 +3680,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    years: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListFootprintYearCount"];
                 };
             };
         };

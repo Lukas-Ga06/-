@@ -48,6 +48,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const Expenses = lazy(() => import('./pages/Expenses'));
 const Memos = lazy(() => import('./pages/Memos'));
 const Footprint = lazy(() => import('./pages/Footprint'));
+const FootprintRecordsPage = lazy(() => import('./pages/Footprint/RecordsPage'));
 const Travel = lazy(() => import('./pages/Travel'));
 const Knowledge = lazy(() => import('./pages/Knowledge'));
 const TripReview = lazy(() => import('./pages/TripReview'));
@@ -237,6 +238,15 @@ function AnimatedRoutes() {
               element={
                 <Protected>
                   <Footprint />
+                </Protected>
+              }
+            />
+            {/* 记录墙：筛选条件全在 URL 里，链接可直接分享（9.4 / 9.5） */}
+            <Route
+              path="/footprint/records"
+              element={
+                <Protected>
+                  <FootprintRecordsPage />
                 </Protected>
               }
             />

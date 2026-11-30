@@ -2,7 +2,7 @@
 
 
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
 
 
 
@@ -171,7 +171,7 @@ erDiagram
 
 | `trip_budget`（`TripBudget`） | 预算（V34） | `id` |
 
-| `footprint`（`Footprint`） | 足迹（P1-1 / V35） | `id` |
+| `footprint`（`Footprint`） | 足迹（P1-1 / V35；V38 扩列） | `id` |
 
 | `footprint_photo`（`FootprintPhoto`） | 足迹照片（P1-1 / V35） | `id` |
 
@@ -522,10 +522,17 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 | `created_at` | `TIMESTAMP` | 是 | 创建时间 |
 | `updated_at` | `TIMESTAMP` | 是 | 更新时间 |
 
-### 2.5.4 `footprint` — 旅行足迹（V35，唯一键 `uk_footprint_user_item (user_id, itinerary_item_id)`、索引 `idx_footprint_user_visited (user_id, visited_at)`、`idx_footprint_trip (trip_id)`）
+### 2.5.4 `footprint` — 旅行足迹（V35，V38 扩列；唯一键 `uk_footprint_user_item (user_id, itinerary_item_id)`、索引 `idx_footprint_user_visited (user_id, visited_at)`、`idx_footprint_trip (trip_id)`、`idx_footprint_user_province (user_id, province)`）
 
 足迹是独立于行程的「真的到过」事实：`trip_id` / `itinerary_item_id` 都是可空逻辑外键，
 删行程只解绑 `trip_id`，不删足迹；手工足迹的 `itinerary_item_id` 为空（唯一键允许多个 NULL）。
+
+V38 追加 6 个补充列（`province` / `district` / `stay_days` / `companions` / `transport_mode` /
+`per_capita_cost`）：**六列全部可空**，因为 V35 存量行与行程同步产生的足迹只有地点和到访时间，
+省份、停留天数、同行人数、交通方式、人均花费都不是能从行程推出来的事实。空值统一表示「未补录」，
+前端只对有值的行做省份筛选与年度小结；`companions` 的 `0` 是明确取值（独自出行），与 NULL（未填）不同。
+`idx_footprint_user_province` 在 V38 脚本与实体 `@Index` 里都声明了（索引名与列一致）；Hibernate `ddl-auto=validate`
+不校验索引，建索引的事实来源是脚本，注解让实体契约与之一致。
 
 | 字段 | DB 类型 | 可空 | 说明 |
 | --- | --- | --- | --- |
@@ -538,6 +545,12 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 | `latitude` / `longitude` | `DOUBLE` | 是 | WGS-84 坐标 |
 | `visited_at` | `DATETIME` | 否 | **只认真实到访时间**；计划时间不算到访 |
 | `note` | `VARCHAR(500)` | 是 | 备注 |
+| `province` | `VARCHAR(50)` | 是 | V38：省级行政区**全称**（`北京市` / `内蒙古自治区` / `香港特别行政区` …，共 34 个），与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的 `properties.name` 逐字一致；空 = 未补录（历史行与行程同步行都是空）。索引 `idx_footprint_user_province` 服务「按省份筛足迹」的等值查询 |
+| `district` | `VARCHAR(100)` | 是 | V38：区 / 县全称，自由文本（不校验行政区划目录） |
+| `stay_days` | `INT` | 是 | V38：本次停留天数，非空时 ≥ 1 |
+| `companions` | `INT` | 是 | V38：同行人数，**不含本人**（合计人数 = `companions + 1`）；非空时 ≥ 0，`0` = 独自出行 |
+| `transport_mode` | `VARCHAR(20)` | 是 | V38：交通方式，取 `flight` / `train` / `drive` / `bus` / `ship` / `walk` / `other` |
+| `per_capita_cost` | `DECIMAL(12,2)` | 是 | V38：**人均**花费（预估，不是实际记账），非空时 ≥ 0；年度小结合计 = `Σ per_capita_cost × (companions + 1)`，NULL 跳过 |
 | `source` | `VARCHAR(20)` | 否 | `manual`（手工）/ `itinerary`（完成行程项自动同步或 V35 回填） |
 | `created_at` | `TIMESTAMP` | 是 | 创建时间 |
 
@@ -555,6 +568,18 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 | `original_name` / `content_type` / `size_bytes` | `VARCHAR(200)` / `VARCHAR(80)` / `BIGINT` | 是 | 元数据 |
 | `sort_order` | `INT` | 否 | 排序，默认 0 |
 | `created_at` | `TIMESTAMP` | 是 | 上传时间 |
+
+照片字节的两条约定（2026-11-30）：
+
+- **张数上限 9 张**（`FootprintService.MAX_PHOTOS`）：第 10 张返回 400，判断依据是 `countByFootprintId`，
+  与行程照片的 `travel.photos.max-per-trip`（配置项）相互独立。
+- **压缩与缩略图**：长边超过 2400 的 JPEG 按比例收到 2400 后重编码（q0.85）；PNG / GIF / WebP 与小图
+  保存原始字节，避免动图只剩一帧、透明底变黑。每张照片另存一个缩略图对象，键名为
+  `thumb_<stored_name 主名>.jpg`（长边 480、q0.8）：缺失时由读取入口 `?variant=thumb` 现场生成并回写
+  （存量照片不需要一次性补偿脚本），原图不可解码（如 HEIC）时回退原图。缩略图与重编码前先按 EXIF
+  Orientation 把像素转到显示方向，否则手机竖拍图会横躺。
+  `size_bytes` 只记落盘原图的实际字节，**缩略图不单独计入用户配额**；删照片时原图与缩略图两份对象
+  一起在事务提交后清理。
 
 ### 2.5.6 `travel_diary` — 旅行日记（V36，索引 `idx_travel_diary_user_date (user_id, diary_date)`、`idx_travel_diary_trip (trip_id)`、`idx_travel_diary_footprint (footprint_id)`）
 
@@ -1591,6 +1616,10 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 35 | `V35__footprint.sql` | `db/migration` | 新增 `footprint` / `footprint_photo` 两表及索引；把 `itinerary_item.visited_at IS NOT NULL` 的行回填为 `source='itinerary'` 足迹 | 足迹与行程解耦；计划地点不生成足迹，`NOT EXISTS` + 唯一键保证回填幂等 |
 
 | 36 | `V36__travel_diary.sql` | `db/migration` | 新增 `travel_diary` / `travel_diary_photo` 两表及索引 | 日记可挂日期/行程/足迹，三个归属均可空；照片配额与行程/足迹共用 |
+
+| 37 | `V37__legacy_operation_history_types.sql` | `db/migration` | `operation_history.before_state` / `after_state` 由旧库的 `JSON` 改为 `TEXT NULL`（双方言共用 `MODIFY COLUMN`） | 极端旧库的列类型兼容：历史 `init.sql` 用 `JSON` 建过这两列，当前实体契约是 `TEXT`，而只被 Flyway `baseline` 跳过的旧库不会被 V1 等价基线改写，`ddl-auto=validate` 会报 wrong column type 启动失败；只改类型不动数据（两者均为字符串存储），列可空与实体一致、不加默认值 |
+
+| 38 | `V38__footprint_fields.sql` | `db/migration` | `footprint` 追加 6 个可空列 `province` / `district` / `stay_days` / `companions` / `transport_mode` / `per_capita_cost`，并建索引 `idx_footprint_user_province (user_id, province)` | 支撑省份筛选、年度小结与演示数据；六列可空以兼容 V35 存量行与行程同步行（后者只填 `companions`，口径见 [能力边界](capability-boundaries.md) §1.3）。**不写种子数据**：迁移只改结构，演示数据由应用侧按需写入 |
 
 
 

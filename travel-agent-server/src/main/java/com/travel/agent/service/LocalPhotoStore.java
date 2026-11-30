@@ -46,6 +46,18 @@ public class LocalPhotoStore implements PhotoStore {
     }
 
     @Override
+    public void store(byte[] content, String storedName, String contentType) {
+        Path target = pathOf(storedName);
+        try {
+            Files.createDirectories(target.getParent());
+            Files.write(target, content);
+        } catch (IOException e) {
+            log.error("照片落盘失败: {}", target, e);
+            throw new BusinessException(500, "照片保存失败，请重试");
+        }
+    }
+
+    @Override
     public boolean exists(String storedName) {
         return Files.exists(pathOf(storedName));
     }

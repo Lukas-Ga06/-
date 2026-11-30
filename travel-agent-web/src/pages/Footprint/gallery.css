@@ -1,0 +1,243 @@
+/* ============================================================
+   足迹记录页（.fpr-）与瀑布流（.fpw-）
+   ------------------------------------------------------------
+   只使用 src/styles/tokens.css 的令牌；窄屏规则放文件末尾。
+   类名独立于 footprint.css：那边 .fpw- 前缀已属于照片墙，这里只用
+   .fpw-columns / .fpw-card / .fpw-photos 等未占用的名字，避免互相覆盖。
+   ============================================================ */
+
+.fpr-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+
+.fpr-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.fpr-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.fpr-title b {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.fpr-head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* ---------- 筛选栏 ---------- */
+
+.fpr-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.fpr-filter-year {
+  width: 180px;
+}
+
+.fpr-filter-province {
+  width: 168px;
+}
+
+.fpr-filter-keyword {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.fpr-filter-city {
+  width: 190px;
+}
+
+.fpr-filter-trip.ant-tag {
+  margin: 0;
+}
+
+/* ---------- 内容区与状态留白 ---------- */
+
+.fpr-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 320px;
+}
+
+.fpr-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: var(--sp-8) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+/* ---------- 瀑布流 ---------- */
+
+.fpw-columns {
+  columns: 3;
+  column-gap: var(--sp-4);
+}
+
+.fpw-card {
+  break-inside: avoid;
+  margin: 0 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+.fpw-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  background: var(--surface-3);
+}
+
+.fpw-photos.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fpw-photo {
+  display: block;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.fpw-photos.is-single .fpw-photo {
+  aspect-ratio: 4 / 3;
+}
+
+.fpw-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fpw-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+
+.fpw-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.fpw-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--sp-3);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.fpw-meta .ant-tag {
+  margin: 0;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.fpw-date {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fpw-cost {
+  font-variant-numeric: tabular-nums;
+}
+
+.fpw-cost.is-missing {
+  color: var(--text-3);
+}
+
+.fpw-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.fpw-footer {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-2) 0 var(--sp-4);
+}
+
+.fpw-done {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 1080px) {
+  .fpw-columns {
+    columns: 2;
+  }
+}
+
+@media (max-width: 720px) {
+  .fpr-head {
+    align-items: flex-start;
+  }
+
+  .fpr-title {
+    flex-basis: 100%;
+  }
+
+  .fpr-filter-year,
+  .fpr-filter-province,
+  .fpr-filter-city {
+    width: auto;
+    flex: 1 1 140px;
+  }
+
+  .fpw-columns {
+    columns: 1;
+  }
+}

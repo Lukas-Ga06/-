@@ -147,6 +147,9 @@ class MigrationBaselineTest {
         core.add(36);
         // V37：极端旧库 operation_history 快照列 JSON → TEXT，双方言 MODIFY COLUMN
         core.add(37);
+        // V38：足迹扩展字段（province/district/stay_days/companions/transport_mode/per_capita_cost）
+        // + idx_footprint_user_province，加法 DDL（ADD COLUMN / CREATE INDEX），双方言中性 SQL
+        core.add(38);
         Set<Integer> mysqlExpected = new LinkedHashSet<>(core);
         mysqlExpected.addAll(List.of(8, 12, 13));
         Set<Integer> h2Expected = new LinkedHashSet<>(core);
