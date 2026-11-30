@@ -49,6 +49,7 @@ const Expenses = lazy(() => import('./pages/Expenses'));
 const Memos = lazy(() => import('./pages/Memos'));
 const Footprint = lazy(() => import('./pages/Footprint'));
 const FootprintRecordsPage = lazy(() => import('./pages/Footprint/RecordsPage'));
+const WishlistPage = lazy(() => import('./pages/Wishlist'));
 const Travel = lazy(() => import('./pages/Travel'));
 const Knowledge = lazy(() => import('./pages/Knowledge'));
 const TripReview = lazy(() => import('./pages/TripReview'));
@@ -247,6 +248,15 @@ function AnimatedRoutes() {
               element={
                 <Protected>
                   <FootprintRecordsPage />
+                </Protected>
+              }
+            />
+            {/* 心愿单：行前的「想去哪里」，成行后一键生成足迹（V40） */}
+            <Route
+              path="/footprint/wishlist"
+              element={
+                <Protected>
+                  <WishlistPage />
                 </Protected>
               }
             />

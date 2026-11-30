@@ -5,6 +5,7 @@ import {
   ArrowLeftOutlined,
   CameraOutlined,
   EnvironmentOutlined,
+  GiftOutlined,
   GlobalOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
@@ -191,6 +192,13 @@ export default function FootprintPage() {
               data-testid="footprint-records-entry"
             >
               记录墙
+            </Button>
+            <Button
+              icon={<GiftOutlined />}
+              onClick={() => navigate('/footprint/wishlist')}
+              data-testid="footprint-wishlist-entry"
+            >
+              心愿单
             </Button>
             <Button icon={<ReloadOutlined />} onClick={load} disabled={points === null && !error}>
               刷新

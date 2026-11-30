@@ -116,3 +116,10 @@ test('足迹记录墙（瀑布流）', async ({ page }) => {
   await primeLazyImages(page);
   await expect(page).toHaveScreenshot('13-records.png', { fullPage: true });
 });
+
+test('心愿单（待实现）', async ({ page }) => {
+  await page.goto('/footprint/wishlist');
+  await expect(page.getByTestId('wishlist-page')).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot('14-wishlist.png', { fullPage: true });
+});

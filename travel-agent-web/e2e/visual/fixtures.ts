@@ -348,6 +348,54 @@ const FOOTPRINT_YEARS = [
   { year: 2024, count: 2 },
 ];
 
+/** 心愿单（V40）：三种状态各给数据，默认「待实现」页签只显示前两条 */
+const WISHLISTS = [
+  {
+    id: 1,
+    title: '去冰岛看极光',
+    destination: '雷克雅未克',
+    note: '冬天去，住一次玻璃屋。',
+    targetYear: 2027,
+    status: 'pending',
+    footprintId: null,
+    createdAt: '2026-11-20T09:00:00',
+    fulfilledAt: null,
+  },
+  {
+    id: 2,
+    title: '去挪威看峡湾',
+    destination: '奥斯陆',
+    note: null,
+    targetYear: null,
+    status: 'pending',
+    footprintId: null,
+    createdAt: '2026-11-18T09:00:00',
+    fulfilledAt: null,
+  },
+  {
+    id: 3,
+    title: '去京都看红叶',
+    destination: '京都',
+    note: '十一月去',
+    targetYear: 2026,
+    status: 'fulfilled',
+    footprintId: 4,
+    createdAt: '2026-01-05T09:00:00',
+    fulfilledAt: '2026-11-15T18:00:00',
+  },
+  {
+    id: 4,
+    title: '去南美徒步',
+    destination: '巴塔哥尼亚',
+    note: null,
+    targetYear: 2028,
+    status: 'archived',
+    footprintId: null,
+    createdAt: '2026-02-01T09:00:00',
+    fulfilledAt: null,
+  },
+];
+
 /**
  * 卡片照片：三张纯色 PNG（体积 100 字节级、无外网依赖），按 id 循环取色。
  * 真照片会让基线依赖素材文件；纯色块足够验证「照片区占了多大、排了几张」。
@@ -511,6 +559,11 @@ export async function installApiMocks(
     }
     if (method === 'GET' && path === '/footprints/years') {
       return route.fulfill(ok(FOOTPRINT_YEARS));
+    }
+    if (method === 'GET' && path === '/wishlist') {
+      const status = url.searchParams.get('status');
+      const rows = status ? WISHLISTS.filter((wish) => wish.status === status) : WISHLISTS;
+      return route.fulfill(ok(rows));
     }
     if (method === 'GET' && path === '/tags') {
       // 标签联想：使用频次降序、同频按名称升序，最多 10 条（与后端口径一致）
