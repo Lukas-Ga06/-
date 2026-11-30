@@ -10,7 +10,7 @@
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
 | 真实 S3 兼容存储 | **PASS**（2026-11-30） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true；行程照片原图 sha256 写读一致、删除 404；**足迹照片缩略图**写读（JPEG 7277B）与删除 404 同链路通过 |
-| 真实 MySQL 导入导出 round-trip | **PASS**（2026-11-30） | — | 5000 行 dryrun → import → export → 再导入（JSON/xlsx）实跑，见 §4；一次性手工，不进 CI |
+| 真实 MySQL 导入导出 round-trip | **PASS**（2026-11-30） | — | 5000 行 dryrun → import → export → 再导入实跑，见 §4；已固化为 `MYSQL_IT` 测试（普通 `mvn test` 跳过），一条命令 `scripts/mysql-it.ps1` |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
 | 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
 
@@ -80,8 +80,12 @@ mvn -B -Dtest=RagEvaluationTest -DfailIfNoTests=false test
 - JSON 导出 2,200,148 B、count=5000，首行 V38 字段与标签逐项回读一致（末行地点/时间一致）；`Content-Disposition` 带 UTF-8 文件名。
 - 同一导出文件再导入 `skip`：skipped=5000（匹配键成立）；xlsx 导出 285,959 B（PK 头），xlsx 再导入 `skip`：skipped=5000。
 
-缺口：这是一次性手工实跑，未固化成 `MYSQL_IT` 测试、不进 CI；`overwrite` 整体回滚仍只有 H2 覆盖。
-后续若进 CI，挂 `scripts/mysql-it.ps1` 的临时库与 24h 清理策略，不另建库名规则。
+**已固化（2026-11-30）**：同一往返现在是 `migration.MySqlFootprintTransferRoundTripTest`（`MYSQL_IT=true` 才执行，
+普通 `mvn test` 跳过），覆盖 `overwrite` 整体导入 / dryrun / 导出照片元数据 / 导出字节再覆盖（`updated=5000` 幂等），
+并用后 DROP 自己的一次性库。一次跑双测试：`.\scripts\mysql-it.ps1`（默认 `127.0.0.1:3306`；便携实例用 `-DbPort 3307`）。
+本机 2026-11-30 复跑读数：seed JSON 3.54MB / 5000 行；import#1 232.4s → created=5000；dryrun 0.9s → skipped=5000；
+export 4.3s → 2.55MB、count=5000、首行 photos=1；import#2 166.1s → updated=5000；终态 footprint=5000、
+footprint_photo=1、tag=12、footprint_tag=5000。CI 仍由 `mysql-migration` job 按 `MYSQL_IT` 环境变量编排。
 
 ## 5. 已知测试缺陷修复记录
 
