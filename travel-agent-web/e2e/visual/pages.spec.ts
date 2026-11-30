@@ -16,6 +16,16 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(500);
 }
 
+/**
+ * 懒加载图片先滚到底再回顶：fullPage 截图不会替页面触发 loading="lazy"，
+ * 不预热的话「照片区有没有加载」会随视口位置浮动，基线就成了运气。
+ */
+async function primeLazyImages(page: Page): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
 test.beforeEach(async ({ page }) => {
   // 先冻结时钟再导航：首屏渲染就用固定「现在」
   await page.clock.setFixedTime(FIXED_NOW);
@@ -83,4 +93,26 @@ test('个人资料', async ({ page }) => {
   await page.goto('/profile');
   await settle(page);
   await expect(page).toHaveScreenshot('11-profile.png', { fullPage: true });
+});
+
+test('足迹地图（含「记录墙」入口）', async ({ page }) => {
+  // 同名路由后注册者优先：本页需要「已打卡」的行程数据，首页基线则锁未打卡的空态
+  await installApiMocks(page, { visitedTrips: true });
+  await page.goto('/footprint');
+  await expect(page.getByText('去过 2 个城市 · 2 次旅行 · 6 天')).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot('12-footprint.png', {
+    fullPage: true,
+    // 地图是 WebGL 画布 + 飞入/环绕动画，逐像素无法复现：遮掉画布，
+    // 基线只锁页面骨架（页头、统计条、行程侧栏），地图自身的正确性由 e2e 交互用例承担
+    mask: [page.locator('.fp-main')],
+    maskColor: '#eef1f5',
+  });
+});
+
+test('足迹记录墙（瀑布流）', async ({ page }) => {
+  await page.goto('/footprint/records');
+  await settle(page);
+  await primeLazyImages(page);
+  await expect(page).toHaveScreenshot('13-records.png', { fullPage: true });
 });

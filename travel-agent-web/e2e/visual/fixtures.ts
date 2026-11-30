@@ -175,8 +175,238 @@ const ROUTE_LEGS = [
   },
 ];
 
+/**
+ * 视觉回归用的足迹：跨 2024–2026 三年，故意混合「行程同步留下的 NULL 字段」与手工填写，
+ * 覆盖「待补省份」「未记花费」「停留未知」这些真实降级分支。日期写死，不随「今天」漂移。
+ */
+const FOOTPRINTS = [
+  {
+    id: 1,
+    tripId: 1,
+    cityName: '杭州',
+    placeName: '西湖 · 苏堤春晓',
+    latitude: 30.24,
+    longitude: 120.14,
+    visitedAt: '2026-10-02T15:20:00',
+    note: '从断桥走到苏堤，傍晚起风了。',
+    source: 'manual',
+    province: '浙江省',
+    district: '西湖区',
+    stayDays: 2,
+    companions: 1,
+    transportMode: 'train',
+    perCapitaCost: 680,
+    photoCount: 3,
+    createdAt: '2026-10-03T09:00:00',
+  },
+  {
+    id: 2,
+    tripId: null,
+    cityName: '大理',
+    placeName: '大理古城',
+    latitude: 25.69,
+    longitude: 100.16,
+    visitedAt: '2026-07-18T11:05:00',
+    note: null,
+    source: 'manual',
+    province: '云南省',
+    district: null,
+    stayDays: 3,
+    companions: 0,
+    transportMode: 'flight',
+    perCapitaCost: null,
+    photoCount: 2,
+    createdAt: '2026-07-19T10:00:00',
+  },
+  {
+    id: 3,
+    tripId: 3,
+    cityName: '上海',
+    placeName: '外滩',
+    latitude: 31.24,
+    longitude: 121.49,
+    visitedAt: '2026-03-05T18:40:00',
+    note: null,
+    // 行程同步来源：省份、停留天数、同行人数、交通方式、花费都没有，保持 NULL 不猜
+    source: 'itinerary',
+    province: null,
+    district: null,
+    stayDays: null,
+    companions: null,
+    transportMode: null,
+    perCapitaCost: null,
+    photoCount: 0,
+    createdAt: '2026-03-05T19:00:00',
+  },
+  {
+    id: 4,
+    tripId: null,
+    cityName: '哈尔滨',
+    placeName: '中央大街',
+    latitude: 45.77,
+    longitude: 126.62,
+    visitedAt: '2025-12-24T19:10:00',
+    note: '零下 21 度，糖葫芦冻得很硬。',
+    source: 'manual',
+    province: '黑龙江省',
+    district: '道里区',
+    stayDays: 1,
+    companions: 2,
+    transportMode: 'drive',
+    perCapitaCost: 420,
+    photoCount: 0,
+    createdAt: '2025-12-25T09:30:00',
+  },
+  {
+    id: 5,
+    tripId: null,
+    cityName: '厦门',
+    placeName: '鼓浪屿 · 日光岩',
+    latitude: 24.45,
+    longitude: 118.07,
+    visitedAt: '2025-08-09T09:30:00',
+    note: null,
+    source: 'manual',
+    province: '福建省',
+    district: '思明区',
+    stayDays: 2,
+    companions: 3,
+    transportMode: 'ship',
+    perCapitaCost: 510,
+    photoCount: 1,
+    createdAt: '2025-08-10T08:00:00',
+  },
+  {
+    id: 6,
+    tripId: null,
+    cityName: '成都',
+    placeName: '宽窄巷子',
+    latitude: 30.66,
+    longitude: 104.06,
+    visitedAt: '2025-04-20T14:00:00',
+    note: '茶馆里坐了一下午。',
+    source: 'manual',
+    province: '四川省',
+    district: '青羊区',
+    stayDays: null,
+    companions: 1,
+    transportMode: 'flight',
+    perCapitaCost: 300,
+    photoCount: 0,
+    createdAt: '2025-04-21T09:00:00',
+  },
+  {
+    id: 7,
+    tripId: null,
+    cityName: '西安',
+    placeName: '西安城墙 · 永宁门',
+    latitude: 34.25,
+    longitude: 108.95,
+    visitedAt: '2024-11-15T10:20:00',
+    note: null,
+    source: 'manual',
+    province: '陕西省',
+    district: '碑林区',
+    stayDays: 2,
+    companions: 0,
+    transportMode: 'train',
+    perCapitaCost: 260,
+    photoCount: 0,
+    createdAt: '2024-11-16T09:00:00',
+  },
+  {
+    id: 8,
+    tripId: null,
+    cityName: '苏州',
+    placeName: '平江路',
+    latitude: 31.31,
+    longitude: 120.63,
+    visitedAt: '2024-05-03T16:45:00',
+    note: '雨后的青石板反光，拍不出那种颜色。',
+    source: 'manual',
+    province: '江苏省',
+    district: '姑苏区',
+    stayDays: 1,
+    companions: null,
+    transportMode: 'walk',
+    perCapitaCost: null,
+    photoCount: 0,
+    createdAt: '2024-05-04T10:00:00',
+  },
+];
+
+const FOOTPRINT_YEARS = [
+  { year: 2026, count: 3 },
+  { year: 2025, count: 3 },
+  { year: 2024, count: 2 },
+];
+
+/**
+ * 卡片照片：三张纯色 PNG（体积 100 字节级、无外网依赖），按 id 循环取色。
+ * 真照片会让基线依赖素材文件；纯色块足够验证「照片区占了多大、排了几张」。
+ */
+const PHOTO_TONES = [
+  'iVBORw0KGgoAAAANSUhEUgAAAHgAAABaCAIAAAD8YgW4AAAAuklEQVR4nO3QAQkAIADAMPsHMYoRzGMLhTt4gLOx19SFxvODTwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnSrA7KgRfKcbPgqAAAAAElFTkSuQmCC',
+  'iVBORw0KGgoAAAANSUhEUgAAAHgAAABaCAIAAAD8YgW4AAAAuUlEQVR4nO3QAQkAIADAMIPbwiYmtIXCHTzA2Zhr60Lj+cEngQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINutUBwuECh68GbfcAAAAASUVORK5CYII=',
+  'iVBORw0KGgoAAAANSUhEUgAAAHgAAABaCAIAAAD8YgW4AAAAuUlEQVR4nO3QAQkAIADAMHNbwhrGtIXCHTzA2Vh76kLj+cEngQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINuhVo0K1Ag24FGnQr0KBbgQbdCjToVqBBtwINutUB0lBfWlotYagAAAAASUVORK5CYII=',
+].map((base64) => Buffer.from(base64, 'base64'));
+
+/** 各足迹挂几张照片：与 FOOTPRINTS 的 photoCount 一致 */
+const PHOTO_IDS_BY_FOOTPRINT: Record<number, number[]> = {
+  1: [11, 12, 13],
+  2: [21, 22],
+  5: [31],
+};
+
+function photosOf(footprintId: number) {
+  return (PHOTO_IDS_BY_FOOTPRINT[footprintId] ?? []).map((id, index) => ({
+    id,
+    footprintId,
+    originalName: `photo-${id}.png`,
+    contentType: 'image/png',
+    sizeBytes: 4096,
+    sortOrder: index + 1,
+    createdAt: '2026-10-02T15:30:00',
+    url: `/api/footprint-photos/${id}/raw`,
+    thumbUrl: `/api/footprint-photos/${id}/raw?variant=thumb`,
+  }));
+}
+
+/** 列表桩：只实现页面用得到的 year / province / city / keyword 四种筛选，口径与后端一致 */
+function matchFootprints(url: URL) {
+  const year = url.searchParams.get('year');
+  const province = url.searchParams.get('province');
+  const city = url.searchParams.get('city');
+  const keyword = url.searchParams.get('keyword')?.trim().toLowerCase();
+
+  return FOOTPRINTS.filter((item) => {
+    if (year && Number(item.visitedAt.slice(0, 4)) !== Number(year)) return false;
+    if (province && item.province !== province) return false;
+    if (city && item.cityName !== city) return false;
+    if (keyword) {
+      const haystack = [item.placeName, item.cityName, item.note]
+        .filter((value): value is string => Boolean(value))
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(keyword)) return false;
+    }
+    return true;
+  });
+}
+
+export interface ApiMockOptions {
+  /**
+   * /trips/map 的行程是否已真实打卡。足迹页要看得到光点、连线与行程侧栏，
+   * 而首页「我的足迹」现有基线锁的是「有计划、还没打卡」的空态——按页取不同的桩。
+   */
+  visitedTrips?: boolean;
+}
+
 /** 把 /api/** 全部接管；未列出的路径返回 data:null（调用方按缺失降级） */
-export async function installApiMocks(page: Page): Promise<void> {
+export async function installApiMocks(
+  page: Page,
+  options: ApiMockOptions = {},
+): Promise<void> {
   await page.route('**/api/**', async (route: Route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -201,9 +431,9 @@ export async function installApiMocks(page: Page): Promise<void> {
             lng: [120.15, 121.47, 104.06][index],
             phase: trip.phase,
             plannedPlaces: 4,
-            // 新用户基线：有行程计划、还没有实际打卡足迹
-            visitedPlaces: 0,
-            visited: false,
+            // 前两个行程已真实打卡：足迹页才有城市光点与连线可拍
+            visitedPlaces: options.visitedTrips && index > 0 ? 3 : 0,
+            visited: options.visitedTrips === true && index > 0,
             actualRoute: [],
           })),
         ),
@@ -266,6 +496,42 @@ export async function installApiMocks(page: Page): Promise<void> {
           byTrip: [{ tripId: 1, name: '杭州周末', spent: 860, budget: 2400 }],
         }),
       );
+    }
+    if (method === 'POST' && path === '/access-ticket') {
+      return route.fulfill(
+        ok({ ticket: 'visual-ticket', expiresInSeconds: 300, purpose: 'media-read' }),
+      );
+    }
+    if (method === 'GET' && path === '/footprints/years') {
+      return route.fulfill(ok(FOOTPRINT_YEARS));
+    }
+    const rawPhoto = /^\/footprint-photos\/(\d+)\/raw$/.exec(path);
+    if (method === 'GET' && rawPhoto) {
+      const tone = PHOTO_TONES[Number(rawPhoto[1]) % PHOTO_TONES.length];
+      return route.fulfill({ status: 200, contentType: 'image/png', body: tone });
+    }
+    const photoList = /^\/footprints\/(\d+)\/photos$/.exec(path);
+    if (method === 'GET' && photoList) {
+      return route.fulfill(ok(photosOf(Number(photoList[1]))));
+    }
+    if (method === 'GET' && path === '/footprints') {
+      const matched = matchFootprints(url);
+      const limit = Number(url.searchParams.get('limit') ?? 20);
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      const items = matched.slice(offset, offset + limit);
+      return route.fulfill({
+        ...ok(items),
+        body: JSON.stringify({
+          code: 0,
+          data: items,
+          pagination: {
+            total: matched.length,
+            limit,
+            offset,
+            hasMore: offset + items.length < matched.length,
+          },
+        }),
+      });
     }
     if (method === 'GET' && path === '/memos') {
       return route.fulfill(
