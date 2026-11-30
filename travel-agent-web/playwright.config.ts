@@ -76,6 +76,7 @@ const ALWAYS_IGNORED = ['**/visual/**'];
  */
 const DEFAULT_SPECS = [
   'a11y.spec.ts',
+  'footprint-flow.spec.ts',
   'isolation.spec.ts',
   'maplibre-vendor.spec.ts',
   'planner-form.spec.ts',
@@ -116,7 +117,7 @@ export default defineConfig({
    * 这样 `npx playwright test` 不会把专项用例一起拉进来。
    */
   projects: [
-    ... (DEFAULT_SUITE
+    ...(DEFAULT_SUITE
       ? [{ name: 'chromium', testMatch: DEFAULT_SPECS, use: { ...devices['Desktop Chrome'] } }]
       : []),
     /** 弱网/离线：CDP 只有 Chromium 有，因此固定在 Desktop Chrome 上跑 */
