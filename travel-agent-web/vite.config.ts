@@ -137,9 +137,10 @@ export default defineConfig(({ mode }) => ({
         // 地图引擎不进 precache：它是按需加载的大文件，预缓存会让所有用户白下载 1.6 MB；
         // 地图页真正打开时走浏览器 HTTP 缓存（vendor URL 带版本号，可安全长缓存）。
         // bundle-stats.html 只在 analyze 模式产生，也不该被当成 app shell 预缓存。
-        // 足迹记录页、个人资料页、统计页、心愿单页与知识库页都是按需路由，地图图表块
-        // （echarts-map）也只在统计页地图打开时下载：它们不进 precache，避免挤占
+        // 足迹记录页、个人资料页、统计页、心愿单页、知识库页与登录页都是按需路由，
+        // 地图图表块（echarts-map）也只在统计页地图打开时下载：它们不进 precache，避免挤占
         // 2.30 MiB 的 app shell 预算；首次访问按网络加载，之后走浏览器 HTTP 缓存。
+        // 登录页离线不可用是产品语义：登录本来就要连服务端，未登录状态也不会进主路由。
         // 离线只保证主路由与已打开的行程抽屉可用（Trip 抽屉仍静态依赖基础 echarts）。
         globIgnores: [
           '**/vendor/maplibre/**',
@@ -154,6 +155,8 @@ export default defineConfig(({ mode }) => ({
           '**/WishlistPage-*.css',
           '**/KnowledgePage-*.js',
           '**/KnowledgePage-*.css',
+          '**/LoginPage-*.js',
+          '**/LoginPage-*.css',
           '**/echarts-map-*.js',
         ],
         // 不动 precache：仍只预缓存 app shell（构建产物 + SPA 回退），不扩大体积。

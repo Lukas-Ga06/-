@@ -40,7 +40,7 @@ function sleep(ms: number): Promise<void> {
 
 // 路由级懒加载：echarts / 地图库等仅在对应页面打开时才下载，
 // 避免所有页面 + 图表库 + 两套地图引擎都塞进首屏 bundle。
-const Login = lazy(() => import('./pages/Login'));
+const Login = lazy(() => import('./pages/Login/LoginPage'));
 const Home = lazy(() => import('./pages/Home'));
 const Planner = lazy(() => import('./pages/Planner'));
 const Trip = lazy(() => import('./pages/Trip'));
