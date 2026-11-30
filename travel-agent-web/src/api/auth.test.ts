@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const requestMock = vi.hoisted(() => vi.fn());
 vi.mock('./client', () => ({ request: requestMock }));
 
-import { deleteAccountApi, exportAccountDataApi } from './auth';
+import {
+  deleteAccountApi,
+  deleteAvatarApi,
+  exportAccountDataApi,
+  updateProfileApi,
+  uploadAvatarApi,
+} from './auth';
 
 describe('auth api · 账号数据导出', () => {
   beforeEach(() => {
@@ -56,5 +62,60 @@ describe('auth api · 注销账号', () => {
       status: 401,
       message: '密码错误',
     });
+  });
+});
+
+describe('auth api · 个人资料与头像（V41）', () => {
+  beforeEach(() => {
+    requestMock.mockReset();
+  });
+
+  it('PUT /auth/me：昵称/简介原样提交，null 表示保持原值', async () => {
+    requestMock.mockResolvedValue({
+      id: 1,
+      username: 'demo',
+      nickname: '新昵称',
+      bio: null,
+      avatarUrl: null,
+    });
+
+    await expect(updateProfileApi({ nickname: '新昵称', bio: null })).resolves.toMatchObject({
+      nickname: '新昵称',
+    });
+    expect(requestMock).toHaveBeenCalledWith({
+      url: '/auth/me',
+      method: 'put',
+      data: { nickname: '新昵称', bio: null },
+    });
+  });
+
+  it('POST /auth/me/avatar：multipart 字段名为 file', async () => {
+    requestMock.mockResolvedValue({
+      id: 1,
+      username: 'demo',
+      nickname: 'demo',
+      avatarUrl: '/api/users/1/avatar/raw',
+    });
+    const file = new File(['avatar'], 'avatar.jpg', { type: 'image/jpeg' });
+
+    await uploadAvatarApi(file);
+
+    const call = requestMock.mock.calls[0][0] as { url: string; method: string; data: FormData };
+    expect(call).toMatchObject({ url: '/auth/me/avatar', method: 'post' });
+    expect(call.data).toBeInstanceOf(FormData);
+    expect(call.data.get('file')).toBe(file);
+  });
+
+  it('DELETE /auth/me/avatar：清头像', async () => {
+    requestMock.mockResolvedValue({
+      id: 1,
+      username: 'demo',
+      nickname: 'demo',
+      avatarUrl: null,
+    });
+
+    await deleteAvatarApi();
+
+    expect(requestMock).toHaveBeenCalledWith({ url: '/auth/me/avatar', method: 'delete' });
   });
 });
