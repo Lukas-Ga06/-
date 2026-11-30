@@ -25,13 +25,40 @@ const LOADER_PATH = join(ROOT, 'src', 'components', 'FootprintMap', 'maplibreLoa
 
 const BUDGET = {
   assetJs: 800_000,
+  /*
+   * 首屏 JS（index.html 里 <script type=module> + modulepreload 直接加载的 JS 合计）。
+   *
+   * 余量策略：首屏 JS 的**目标**是留在 570,000 B 以内（对本阈值留 5% 余量），
+   * 让一次小型补丁或一次真实首屏改动不至于立刻打红；阈值仍保持 600,000，
+   * 余量是正常迭代的缓冲，不是可以提前花掉的配额。
+   *
+   * 2026-11-30 实测 536,996 B（index 536,862 + registerSW 134），余量 63,004 B = 10.5%。
+   * 本轮真实削减 62,631 B（599,627 → 536,996，-10.4%）：
+   *   1. 旧 /assistant 路由入口（agentStore + api/agent）改为懒加载路由组件；
+   *   2. 路由 loading / 错误边界 / 登录态恢复失败页改用本地标记 + CSS，
+   *      不再让 antd Spin/Result 及其图标/样式链为几个静态文案进首屏；
+   *      Button 仍由 antd App/message 链留在首屏（已评估，见 frontend.md）；
+   *   3. 登出清理改为「store 在模块初始化时自登记」的注册表，
+   *      authStore 不再静态 import 对话/行程/离线队列 store（sessionCleanup 只清全局 key）。
+   * 详细取舍见 docs/guide/frontend.md §包体预算与余量策略。
+   */
   entryJs: 600_000,
   // 首屏 CSS（index.html 里 rel=stylesheet 的部分，含 antd reset + global.css 合并产物）。
   // 用途：守住「样式按职责拆分、页面私有规则随路由 chunk 加载」这条结构，而不是比字节。
-  // 2026-11-23 实测 57,156 B；拆分前 global.css 直接 import 的源文件合计 104,669 B。
+  // 2026-11-30 实测 57,348 B（新增路由 loading/错误页的 ~1 KB 本地样式）；
+  // 拆分前 global.css 直接 import 的源文件合计 104,669 B。
   entryCss: 65_536,
   echarts: 600_000,
-  maplibreMainGzip: 300_000,
+  /*
+   * 地图引擎（maplibre-gl）是第三方预构建产物，原样从 node_modules 拷进 dist/vendor：
+   * - 精确锁 6.19.0（CVE 影响区间 <= 6.4.0，不得降级），不参与 Rollup 分块，真实瘦身不可行；
+   * - 2026-11-30 实测 gzip9 299,604 B，预算 315,000 B（余量 15,396 B = 5.1%）；
+   *   原 300,000 B 只剩 396 B 余量，等于补丁版本一升就红。
+   * - 这 5% 是给**补丁升级**的缓冲：vendor 不计入自家代码，阈值随上游体积走，
+   *   但升级 maplibre 时必须重跑 npm run build:check 重测本项，再按实测调整；
+   *   调整要有记录（这里 + docs/guide/frontend.md），不允许静默调高。
+   */
+  maplibreMainGzip: 315_000,
   maplibreWorkerGzip: 160_000,
   precache: 2.3 * 1024 * 1024,
 };

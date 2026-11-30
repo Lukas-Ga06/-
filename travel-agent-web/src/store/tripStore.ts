@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { getItinerary, getRouteLegs, getTrip, listTrips } from '../api/trip';
 import type { ItineraryItem, RouteLeg, Trip } from '../types/trip';
 import { hasRemoteUpdate } from '../lib/tripConflict';
+import { registerSessionCleanup } from './sessionCleanup';
 
 interface TripState {
   trips: Trip[];
@@ -124,3 +125,6 @@ export const useTripStore = create<TripState>()((set, get) => ({
     });
   },
 }));
+
+// 登出清理：登记给 sessionCleanup 统一触发（首屏不静态依赖行程 store）。
+registerSessionCleanup(() => useTripStore.getState().reset());

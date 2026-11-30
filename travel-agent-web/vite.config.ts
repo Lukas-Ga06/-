@@ -136,7 +136,7 @@ export default defineConfig(({ mode }) => ({
         cleanupOutdatedCaches: true,
         // 地图引擎不进 precache：它是按需加载的大文件，预缓存会让所有用户白下载 1.6 MB；
         // 地图页真正打开时走浏览器 HTTP 缓存（vendor URL 带版本号，可安全长缓存）。
-        // bundle-stats.html 只在 analyze 模式产生，也不该被当成 app shell 预缓存。
+        // bundle-stats.html/json 只在 analyze 模式产生，是取证产物，不该被当成 app shell 预缓存。
         // 足迹记录页、个人资料页、统计页、心愿单页与知识库页都是按需路由，地图图表块
         // （echarts-map）也只在统计页地图打开时下载：它们不进 precache，避免挤占
         // 2.30 MiB 的 app shell 预算；首次访问按网络加载，之后走浏览器 HTTP 缓存。
@@ -144,6 +144,7 @@ export default defineConfig(({ mode }) => ({
         globIgnores: [
           '**/vendor/maplibre/**',
           '**/bundle-stats.html',
+          '**/bundle-stats.json',
           '**/RecordsPage-*.js',
           '**/RecordsPage-*.css',
           '**/ProfilePage-*.js',
@@ -178,9 +179,15 @@ export default defineConfig(({ mode }) => ({
         ],
       },
     }),
-    // 只有 npm run analyze（vite build --mode analyze）才产出交互式包体分析页
+    // 只有 npm run analyze（vite build --mode analyze）才产出包体分析产物：
+    // - bundle-stats.html 给人看（treemap）；
+    // - bundle-stats.json 给脚本读（raw-data：nodeParts/moduleParts 可聚合出 entry 构成）。
+    // 两者都不进生产构建，也不进 precache（workbox globIgnores 已排除）。
     ...(mode === 'analyze'
-      ? [visualizer({ filename: 'dist/bundle-stats.html', gzipSize: true, open: false })]
+      ? [
+          visualizer({ filename: 'dist/bundle-stats.html', gzipSize: true, open: false }),
+          visualizer({ filename: 'dist/bundle-stats.json', template: 'raw-data' }),
+        ]
       : []),
   ],
   build: {

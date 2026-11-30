@@ -745,23 +745,49 @@ return undefined;
 
 | 项 | 阈值 | 2026-11-30 实测 | 余量 |
 | --- | --- | --- | --- |
-| 首屏 JS（index.html 直接加载 + modulepreload） | 600,000 B | 599,639 B | **361 B** |
-| 单文件 assets JS | 800,000 B | 599,505 B（index） | 200,495 B |
-| 首屏 CSS | 65,536 B | 56,307 B | 9,229 B |
+| 首屏 JS（index.html 直接加载 + modulepreload） | 600,000 B | 536,996 B | 63,004 B（10.5%，目标 ≥5%） |
+| 单文件 assets JS | 800,000 B | 579,755 B（echarts） | 220,245 B |
+| 首屏 CSS | 65,536 B | 57,348 B | 8,188 B |
 | echarts / echarts-map chunk | 600,000 B | 579,755 B / 61,494 B | 20,245 B / 538,506 B |
-| maplibre 主模块 gzip9 | 300,000 B | 299,604 B | **396 B** |
+| maplibre 主模块 gzip9 | 315,000 B | 299,604 B | 15,396 B（5.1%） |
 | maplibre worker gzip9 | 160,000 B | 158,020 B | 1,980 B |
-| PWA precache | 2.30 MiB | 2.29 MiB（100 项） | 约 10 KB |
+| PWA precache | 2.30 MiB | 2.26 MiB（108 项） | 约 40 KiB |
 
-**余量策略**：首屏 JS 与 maplibre 主模块只剩几百字节，属于「任何新增依赖或新增首屏 import 都可能打红」的区间。
+**首屏余量策略**：目标余量 ≥5%，即首屏 JS 常态留在 **≤570,000 B**；阈值仍是 600,000 B——
+余量是给正常迭代的缓冲，不是可以提前花掉的配额，也不因为「反正还有 6 万字节」就放松拆包纪律。
+
+本轮真实削减 **62,631 B（599,627 → 536,996，-10.4%）**，全部是结构改动，没有动压缩配置：
+
+1. 旧 `/assistant` 路由入口（`getPendingPlan` + `agentStore`）改为路由级懒加载组件
+   （`src/components/AssistantEntry/`），会话层不再为一条兼容旧链接的路由进首屏；
+2. 路由 loading 占位、错误边界、`/auth/me` 恢复失败页改用本地标记 + CSS
+   （`.route-loading-spinner` / `.route-error*`），不再让 antd `Spin`/`Result` 及其图标/样式链
+   为几段静态文案进首屏；`Button` 仍由 antd `App`/message 链留在首屏（见下面的「已评估未动」）。
+   文案与可访问性（`role="alert"`、按钮语义）不变；
+3. 登出清理从「`authStore` 静态 import `sessionCleanup` → 对话/行程/离线队列 store」改成
+   **各 store 在模块初始化时登记清理动作**（`registerSessionCleanup`）。`sessionCleanup` 只保留
+   「执行登记表 + 清全局 key（规划草稿、离线队列）」，未加载的 store 没有内存状态可清。
+   收益：`agentStore`/`tripStore`/`statusQueueStore`/`api/agent`/`api/trip` 等只服务懒加载页面的模块离开首屏，
+   而「登出必须在返回前清干净」的同步语义不变（断言见 `src/store/sessionCleanup.test.ts`）。
+
+**已评估但本轮未动的首屏大件**（下次再碰首屏时先按下面的口径量，再决定是否动）：
+
+- `axios`（源码约 161 KB）在首屏路径上，只服务一次 `/auth/me` 登录态恢复；要移出必须把错误语义
+  （401/429/5xx、Retry-After）与统一请求层拆成不依赖 axios 的引导模块，属产品级改造，风险高于本次收益。
+- antd `App` 容器 → `modal` → `_util/ContextIsolator` → `rc-field-form`（源码约 117 KB）是 antd 自身的
+  静态依赖链：只要首屏挂 `App.useApp()` 提供 message 上下文就无法 tree-shake。
 
 - 改前端依赖或首屏 import 前，先跑 `npm run build:check` 拿基线，不靠「大概没超」。
 - 新增依赖先做预算评估：进首屏会不会顶破 600,000 B、进 precache 会不会顶破 2.30 MiB。
   进不了就先 lazy / 移出 precache / 走运行时缓存，**不先改阈值**。
 - **阈值只许单项调整并记录理由**：改 `BUDGET` 的一项必须同时写清实测体积、为什么拆包/懒加载解决不了、
-  替代方案为什么不可行；不许改全局阈值或跳过检查。maplibre 升级若顶破 300,000 B，先在本节记录新版本
-  gzip 实测，再单独提交调整，不混在功能提交里。
-- precache 的排除项（见 11.3）与首屏预算是一体的：把页面加回 precache 会直接吃掉这 10 KB 余量。
+  替代方案为什么不可行；不许改全局阈值或跳过检查。
+- **本轮唯一的阈值调整**：maplibre 主模块 gzip 300,000 → **315,000 B**（299,604 B，余量 5.1%）。
+  它是第三方预构建产物（精确锁 6.19.0；CVE 影响区间 ≤6.4.0，不得降级），不参与 Rollup 分块，
+  真实瘦身不可行；原阈值只剩 396 B，等于任何补丁升级都会红。这 5% 是给补丁升级的缓冲：
+  升级 maplibre 时必须重跑 `npm run build:check` 重测，并同步本节与脚本注释，不混在功能提交里。
+  其余项（echarts / precache / 单文件 assets / 首屏 CSS / worker）阈值未动。
+- precache 的排除项（见 11.3）与首屏预算是一体的：把页面加回 precache 会直接吃掉这 40 KiB 余量。
 
 ### 9.3 单元测试（vitest）
 

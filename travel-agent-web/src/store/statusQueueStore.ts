@@ -11,6 +11,7 @@ import {
 } from '../lib/statusQueue';
 import type { ItineraryStatus } from '../types/trip';
 import { TRIP_CONFLICT_MESSAGE } from '../lib/tripConflict';
+import { registerSessionCleanup } from './sessionCleanup';
 
 /**
  * 离线待同步队列的 store（设计文档 §7.3 第 4 条 / §10.3）。
@@ -254,3 +255,6 @@ export function usePendingSync(options: { send?: SendPending; auto?: boolean } =
     };
   }, [auto]);
 }
+
+// 登出清理：内存队列清空（持久化 key 由 sessionCleanup 直接写空）。
+registerSessionCleanup(() => useStatusQueueStore.getState().clear());

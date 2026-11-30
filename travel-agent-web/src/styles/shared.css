@@ -61,13 +61,84 @@
   letter-spacing: -0.3px;
 }
 
-/* 路由懒加载时的占位：避免切换页面出现空白 */
+/* 路由懒加载占位与路由级错误页：只依赖 CSS，不引 antd Spin/Result */
 
 .route-loading {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 60vh;
+}
+
+.route-loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: route-loading-spin 0.8s linear infinite;
+}
+
+@keyframes route-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-loading-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* 错误边界与登录态恢复失败的兜底页 */
+.route-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 60vh;
+  padding: 48px 24px;
+  text-align: center;
+  justify-content: center;
+}
+
+.route-error-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.route-error-subtitle {
+  max-width: 640px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.route-error-action {
+  height: var(--control-h);
+  margin-top: 12px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.route-error-action:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.route-error-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* 浏览器无法解码的照片（如 HEIC）：用可点击的占位替代空白破图 */

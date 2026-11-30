@@ -1,19 +1,8 @@
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-  useSearchParams,
-} from 'react-router-dom';
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { App as AntApp, Button, Result, Spin } from 'antd';
+import { App as AntApp } from 'antd';
 import { useAuthStore } from './store/authStore';
-import { useUIStore } from './store/uiStore';
-import { useAgentStore } from './store/agentStore';
-import { getPendingPlan } from './api/agent';
 import { meApi } from './api/auth';
 import {
   buildRateLimitNotice,
@@ -23,6 +12,7 @@ import {
   shouldRetryMe,
 } from './api/client';
 import PageTransition from './components/PageTransition';
+import RouteLoading from './components/RouteLoading';
 import { ToastContainer } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -55,6 +45,8 @@ const Travel = lazy(() => import('./pages/Travel'));
 const Knowledge = lazy(() => import('./pages/Knowledge/KnowledgePage'));
 const TripReview = lazy(() => import('./pages/TripReview'));
 const Workbench = lazy(() => import('./pages/Workbench'));
+/** 旧 /assistant 路由入口：只服务旧链接，agentStore / api/agent 不能进首屏 */
+const AssistantEntry = lazy(() => import('./components/AssistantEntry'));
 
 /**
  * 登录态恢复「暂时失败」时的兜底页：429 限流 / 5xx / 断网都不代表用户没登录，
@@ -62,17 +54,14 @@ const Workbench = lazy(() => import('./pages/Workbench'));
  */
 function SessionRecoveryFailed({ reason }: { reason: string }) {
   return (
-    <div className="route-loading" data-testid="session-recovery-failed">
-      <Result
-        status="warning"
-        title={reason}
-        subTitle="登录状态已保留，没有退出登录；确认网络或稍等片刻后重试即可。"
-        extra={
-          <Button type="primary" onClick={() => window.location.reload()}>
-            重新加载
-          </Button>
-        }
-      />
+    <div className="route-error" data-testid="session-recovery-failed" role="alert">
+      <h1 className="route-error-title">{reason}</h1>
+      <p className="route-error-subtitle">
+        登录状态已保留，没有退出登录；确认网络或稍等片刻后重试即可。
+      </p>
+      <button type="button" className="route-error-action" onClick={() => window.location.reload()}>
+        重新加载
+      </button>
     </div>
   );
 }
@@ -83,11 +72,7 @@ function Protected({ children }: { children: ReactNode }) {
   const sessionError = useAuthStore((s) => s.sessionError);
   // 启动恢复进行中：等 /auth/me 探活完成再判断，避免误判成未登录
   if (!authChecked) {
-    return (
-      <div className="route-loading">
-        <Spin size="large" />
-      </div>
-    );
+    return <RouteLoading />;
   }
   if (!user) {
     // 只有「确实没登录（401）」才跳登录页；429/5xx/网络错误保留登录态并提示重试
@@ -97,59 +82,6 @@ function Protected({ children }: { children: ReactNode }) {
     return <Navigate to="/login" replace />;
   }
   return <>{children}</>;
-}
-
-function RouteLoading() {
-  return (
-    <div className="route-loading">
-      <Spin size="large" />
-    </div>
-  );
-}
-
-/**
- * 旧 /assistant 路由的兜底入口：不再渲染独立页面，而是打开全局抽屉并消费查询参数。
- * 推荐路径仍是各页面的 AI 入口；这里保证旧书签、旧链接不 404。
- */
-function AssistantEntry() {
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const openAssistant = useUIStore((s) => s.openAssistant);
-  const askAssistant = useUIStore((s) => s.askAssistant);
-  const restorePending = useAgentStore((s) => s.restorePending);
-  const started = useRef(false);
-
-  useEffect(() => {
-    // StrictMode 会重复执行一次 effect：只允许消费一次，避免同一条命令发两遍
-    if (started.current) return;
-    started.current = true;
-
-    const q = params.get('q');
-    const rawTripId = Number(params.get('tripId'));
-    const tripId = Number.isFinite(rawTripId) && rawTripId > 0 ? rawTripId : null;
-    const planId = params.get('planId');
-
-    if (tripId) openAssistant({ tripId });
-    if (q) {
-      askAssistant({
-        message: q,
-        tripId,
-        currentDay: useUIStore.getState().selectedDay,
-        selectedElement: useUIStore.getState().selectedElement,
-      });
-    } else if (!planId) {
-      openAssistant();
-    }
-    if (planId) {
-      // 刷新/分享带 planId 的旧链接：找回待确认方案，由全局确认弹窗继续确认
-      getPendingPlan(planId)
-        .then((result) => restorePending(result))
-        .catch(() => undefined);
-    }
-    navigate('/', { replace: true });
-  }, [params, navigate, openAssistant, askAssistant, restorePending]);
-
-  return <RouteLoading />;
 }
 
 /** 包裹路由切换的过渡动画 */
