@@ -10,6 +10,7 @@
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
 | 真实 S3 兼容存储 | **PASS**（2026-11-30） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true；行程照片原图 sha256 写读一致、删除 404；**足迹照片缩略图**写读（JPEG 7277B）与删除 404 同链路通过 |
+| 真实 MySQL 导入导出 round-trip | **PASS**（2026-11-30） | — | 5000 行 dryrun → import → export → 再导入（JSON/xlsx）实跑，见 §4；一次性手工，不进 CI |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
 | 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
 
@@ -29,6 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\s3-real-e2e.ps1 -End
 **2026-11-30 结果：PASS**。阿里 OSS（`https://s3.oss-cn-beijing.aliyuncs.com`，bucket `travel-agent-photos`，`pathStyle=false`，`checksum=true`），
 原图（sha256 写读一致、删除后 404）与足迹照片缩略图（JPEG 7277B、读回成功、删除后 404）均通过，证据 `.evidence/s3-real-20261130-172541`；AK/SK 只存 `.env.local`，不写证据。
 注意：OSS 必须 virtual-hosted（`pathStyle=false`）；若本机 `.env.local` 的脚本变量 `S3_PATH_STYLE=true`（MinIO 口径），不要给脚本加 `-PathStyle`。
+脚本已加防呆：Endpoint 命中 `aliyuncs.com` / `.oss-` 且同时传了 `-PathStyle` 时直接 exit 2，不启动实例。
 
 ## 2. 告警真实渠道送达
 
@@ -63,6 +65,24 @@ mvn -B -Dtest=RagEvaluationTest -DfailIfNoTests=false test
 
 **2026-11-29 结果：PASS**。千问AI平台 `text-embedding-v4`，`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1，`external.degraded{provider=embedding}=0`；`Recall@5=1.000`、`MRR=1.000`，与哈希基线（0.857 / 0.714）不同，确认真实向量生效。知识库重建需清空 `rag_document` / `rag_chunk` / `rag_document_version`（数据删除操作，本次未执行，需单独授权）。
 
-## 4. 已知测试缺陷修复记录
+## 4. 真实 MySQL 导入导出 round-trip（M5）
+
+为什么单列：`FootprintTransferApiTest` 跑在 H2 内存库上，语义覆盖不等于真实 MySQL 上的链路已验。本节记录一次
+真实 MySQL 8.0.46 的 5000 行实跑（R9：只建 `travel_agent_*` 临时库，用后已 DROP）。
+
+做法：用已构建 jar 起隔离实例（`--spring.profiles.active=mysql`，端口 18083），探针账号注册/登录后：
+生成 JSON v1 5000 行 → `mode=dryrun` → `mode=skip` 导入 → `GET /api/footprints/export?format=json|xlsx` →
+同一文件再导入 `skip`。完整读数见 `.evidence/footprint-mysql-20261130/summary.md`。
+
+**2026-11-30 结果：PASS**。
+- 导入文件 1,130,107 B / 5000 行；`dryrun` 0.49s 返回 created=5000，库内仍 0 行（预览不落库）。
+- `skip` 首次导入 57.1s：created=5000、`errors=[]`；MySQL 直查 `footprint`=5000、`footprint_tag`=5000。
+- JSON 导出 2,200,148 B、count=5000，首行 V38 字段与标签逐项回读一致（末行地点/时间一致）；`Content-Disposition` 带 UTF-8 文件名。
+- 同一导出文件再导入 `skip`：skipped=5000（匹配键成立）；xlsx 导出 285,959 B（PK 头），xlsx 再导入 `skip`：skipped=5000。
+
+缺口：这是一次性手工实跑，未固化成 `MYSQL_IT` 测试、不进 CI；`overwrite` 整体回滚仍只有 H2 覆盖。
+后续若进 CI，挂 `scripts/mysql-it.ps1` 的临时库与 24h 清理策略，不另建库名规则。
+
+## 5. 已知测试缺陷修复记录
 
 - 2026-11-28 快照发现 `EmbeddingLiveTest.realProviderIsActive` 在 401 降级后仍假绿、`RagEvaluationTest` 不区分哈希/真实向量；本轮已在测试中把「降级锁存」显式判失败（见对应测试源码）。
