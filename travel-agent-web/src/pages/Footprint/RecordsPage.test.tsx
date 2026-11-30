@@ -10,12 +10,14 @@ const api = vi.hoisted(() => ({
   listFootprints: vi.fn(),
   listFootprintYears: vi.fn(),
   listFootprintPhotos: vi.fn(),
+  listTags: vi.fn(),
 }));
 
 vi.mock('../../api/footprint', () => ({
   listFootprints: api.listFootprints,
   listFootprintYears: api.listFootprintYears,
   listFootprintPhotos: api.listFootprintPhotos,
+  listTags: api.listTags,
   footprintPhotoSrc: (photo: { url: string }, ticket: string | null) =>
     ticket ? `${photo.url}?ticket=${ticket}` : photo.url,
 }));
@@ -109,6 +111,7 @@ beforeEach(() => {
   api.listFootprintYears.mockResolvedValue(YEARS);
   api.listFootprints.mockResolvedValue(page([footprint()]));
   api.listFootprintPhotos.mockResolvedValue([]);
+  api.listTags.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -156,6 +159,16 @@ describe('RecordsPage · URL 直开还原', () => {
     await waitFor(() => expect(api.listFootprints).toHaveBeenCalledWith({ limit: 20, offset: 0 }));
     expect(within(filtersBar()).getByText('全部年份')).toBeTruthy();
   });
+
+  it('分享链接里的 tag 直接参与筛选', async () => {
+    renderPage('/footprint/records?tag=%E8%9C%9C%E6%9C%88');
+
+    await waitFor(() =>
+      expect(api.listFootprints).toHaveBeenCalledWith(
+        expect.objectContaining({ tag: '蜜月', limit: 20, offset: 0 }),
+      ),
+    );
+  });
 });
 
 describe('RecordsPage · 筛选写回 URL', () => {
@@ -188,6 +201,24 @@ describe('RecordsPage · 筛选写回 URL', () => {
     await waitFor(() =>
       expect(api.listFootprints).toHaveBeenLastCalledWith(
         expect.objectContaining({ keyword: '西湖', limit: 20, offset: 0 }),
+      ),
+    );
+  });
+
+  it('选标签写回 URL 并参与列表请求', async () => {
+    api.listTags.mockResolvedValue([{ id: 1, name: '蜜月', usageCount: 2 }]);
+    renderPage();
+    await screen.findByTestId('records-card');
+
+    const tagCombobox = screen.getByRole('combobox', { name: '按标签筛选' });
+    fireEvent.mouseDown(tagCombobox);
+    fireEvent.click(await screen.findByText('蜜月（2）'));
+
+    await waitFor(() => expect(decodedSearch()).toContain('tag=蜜月'));
+    expect(screen.getByTestId('location-path').textContent).toBe('/footprint/records');
+    await waitFor(() =>
+      expect(api.listFootprints).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tag: '蜜月', limit: 20, offset: 0 }),
       ),
     );
   });

@@ -4,6 +4,7 @@ import type {
   FootprintPayload,
   FootprintPhoto,
   FootprintYearCount,
+  TagSuggestion,
   TravelDiary,
   TravelDiaryPayload,
   TravelDiaryPhoto,
@@ -18,6 +19,8 @@ export interface FootprintQuery {
   year?: number;
   /** 关键词：匹配地点名 / 城市 / 备注 */
   keyword?: string;
+  /** 标签名（本人词表，服务端忽略大小写等值匹配） */
+  tag?: string;
   limit?: number;
   offset?: number;
 }
@@ -29,9 +32,20 @@ export function listFootprints(query: FootprintQuery = {}): Promise<PageResult<F
     province: query.province,
     year: query.year,
     keyword: query.keyword,
+    tag: query.tag,
     limit: query.limit,
     offset: query.offset,
   });
+}
+
+/** 标签联想：本人词表按使用频次降序，最多 10 条；keyword 为空时返回最常用的标签 */
+export function listTags(keyword?: string): Promise<TagSuggestion[]> {
+  return get<TagSuggestion[]>('/tags', keyword ? { keyword } : undefined);
+}
+
+/** 删除标签：只解绑足迹，不删足迹 */
+export function deleteTag(id: number): Promise<void> {
+  return request<void>({ url: `/tags/${id}`, method: 'delete' });
 }
 
 /** 有足迹的年份与对应条数，供年度筛选/分组使用 */

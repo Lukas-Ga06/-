@@ -40,6 +40,10 @@ export interface Footprint {
   transportMode?: TransportMode | string | null;
   /** 人均花费；合计 = perCapitaCost × (companions + 1) */
   perCapitaCost?: number | null;
+  /** 标签名（V39；后端按名称升序返回，最多 10 个） */
+  tags?: string[];
+  /** 列表封面缩略图地址（第一张照片的 thumb）；没有照片时为空 */
+  coverThumbUrl?: string | null;
 }
 
 export interface FootprintPayload {
@@ -58,6 +62,15 @@ export interface FootprintPayload {
   transportMode?: TransportMode | null;
   /** 人均花费；合计 = perCapitaCost × (companions + 1) */
   perCapitaCost?: number | null;
+  /** 标签名列表：修改时不传 = 保持原样；传空数组 = 清空；单条最多 10 个 */
+  tags?: string[] | null;
+}
+
+/** 标签联想候选（GET /api/tags）：usageCount = 绑定足迹次数，按它降序排序 */
+export interface TagSuggestion {
+  id: number;
+  name: string;
+  usageCount: number;
 }
 
 /** 年度足迹数量（GET /api/footprints/years） */

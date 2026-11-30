@@ -16,7 +16,7 @@ import './gallery.css';
 
 type RecordsView = 'waterfall' | 'timeline';
 
-const FILTER_KEYS = ['year', 'keyword', 'province', 'city', 'tripId'] as const;
+const FILTER_KEYS = ['year', 'keyword', 'province', 'city', 'tripId', 'tag'] as const;
 const WATERFALL_PAGE_SIZE = 20;
 const TIMELINE_PAGE_SIZE = 200;
 
@@ -44,6 +44,8 @@ function parseFilters(params: URLSearchParams): FootprintFilterValues {
   if (province) filters.province = province;
   const city = params.get('city')?.trim();
   if (city) filters.city = city;
+  const tag = params.get('tag')?.trim();
+  if (tag) filters.tag = tag;
   return filters;
 }
 
@@ -54,6 +56,7 @@ function serializeFilters(filters: FootprintFilterValues): string {
   if (filters.keyword) params.set('keyword', filters.keyword);
   if (filters.province) params.set('province', filters.province);
   if (filters.city) params.set('city', filters.city);
+  if (filters.tag) params.set('tag', filters.tag);
   if (filters.tripId !== undefined) params.set('tripId', String(filters.tripId));
   return params.toString();
 }

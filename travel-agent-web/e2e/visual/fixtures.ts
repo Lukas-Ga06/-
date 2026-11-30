@@ -197,6 +197,8 @@ const FOOTPRINTS = [
     transportMode: 'train',
     perCapitaCost: 680,
     photoCount: 3,
+    coverThumbUrl: '/api/footprint-photos/11/raw?variant=thumb',
+    tags: ['海边', '蜜月'],
     createdAt: '2026-10-03T09:00:00',
   },
   {
@@ -216,6 +218,8 @@ const FOOTPRINTS = [
     transportMode: 'flight',
     perCapitaCost: null,
     photoCount: 2,
+    coverThumbUrl: '/api/footprint-photos/21/raw?variant=thumb',
+    tags: ['亲子'],
     createdAt: '2026-07-19T10:00:00',
   },
   {
@@ -255,6 +259,7 @@ const FOOTPRINTS = [
     transportMode: 'drive',
     perCapitaCost: 420,
     photoCount: 0,
+    tags: ['出差'],
     createdAt: '2025-12-25T09:30:00',
   },
   {
@@ -274,6 +279,8 @@ const FOOTPRINTS = [
     transportMode: 'ship',
     perCapitaCost: 510,
     photoCount: 1,
+    coverThumbUrl: '/api/footprint-photos/31/raw?variant=thumb',
+    tags: ['蜜月'],
     createdAt: '2025-08-10T08:00:00',
   },
   {
@@ -504,6 +511,20 @@ export async function installApiMocks(
     }
     if (method === 'GET' && path === '/footprints/years') {
       return route.fulfill(ok(FOOTPRINT_YEARS));
+    }
+    if (method === 'GET' && path === '/tags') {
+      // 标签联想：使用频次降序、同频按名称升序，最多 10 条（与后端口径一致）
+      const keyword = url.searchParams.get('keyword')?.trim().toLowerCase();
+      const all = [
+        { id: 1, name: '蜜月', usageCount: 2 },
+        { id: 2, name: '亲子', usageCount: 1 },
+        { id: 3, name: '出差', usageCount: 1 },
+        { id: 4, name: '海边', usageCount: 1 },
+      ];
+      const rows = keyword
+        ? all.filter((tag) => tag.name.toLowerCase().includes(keyword))
+        : all;
+      return route.fulfill(ok(rows.slice(0, 10)));
     }
     const rawPhoto = /^\/footprint-photos\/(\d+)\/raw$/.exec(path);
     if (method === 'GET' && rawPhoto) {

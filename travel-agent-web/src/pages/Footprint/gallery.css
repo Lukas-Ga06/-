@@ -75,6 +75,10 @@
   width: 190px;
 }
 
+.fpr-filter-tag {
+  width: 168px;
+}
+
 .fpr-filter-trip.ant-tag {
   margin: 0;
 }
@@ -190,6 +194,18 @@
   color: var(--text-3);
 }
 
+.fpw-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fpw-tags .ant-tag {
+  margin: 0;
+  font-size: 11px;
+  line-height: 18px;
+}
+
 .fpw-note {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -232,7 +248,8 @@
 
   .fpr-filter-year,
   .fpr-filter-province,
-  .fpr-filter-city {
+  .fpr-filter-city,
+  .fpr-filter-tag {
     width: auto;
     flex: 1 1 140px;
   }
