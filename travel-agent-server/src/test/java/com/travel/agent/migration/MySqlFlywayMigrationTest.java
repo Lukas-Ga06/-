@@ -85,23 +85,23 @@ class MySqlFlywayMigrationTest {
     /** MySQL 迁移链的版本集合：V1–V13 + V15–V37（V14 是 H2 专属）。 */
     private static final List<String> DOCUMENTED_MYSQL_VERSIONS = documentedMysqlVersions();
 
-    /** 32 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
+    /** 34 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
     private static final List<String> MAPPED_TABLES = List.of(
             "agent_command_dedupe", "agent_run", "agent_run_event", "agent_run_spend", "agent_run_stage", "agent_task",
-            "conversation_message", "conversation_meta", "expense", "footprint", "footprint_photo",
+            "conversation_message", "conversation_meta", "expense", "footprint", "footprint_photo", "footprint_tag",
             "itinerary_item", "llm_quota_usage", "memo", "operation_history", "pending_plan",
             "plan_execution", "plan_outbox", "rag_chunk", "rag_document", "rag_document_version",
-            "schedule_item", "tool_call_trace", "travel_diary", "travel_diary_photo", "trip",
+            "schedule_item", "tag", "tool_call_trace", "travel_diary", "travel_diary_photo", "trip",
             "trip_budget", "trip_city", "trip_event", "trip_photo", "trip_place", "users");
 
-    /** 32 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
+    /** 34 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
     private static final List<String> MAPPED_ENTITIES = List.of(
             "AgentCommandDedupe",
             "AgentRun", "AgentRunEvent", "AgentRunSpend", "AgentRunStage", "AgentTask",
-            "ConversationMessage", "ConversationMeta", "Expense", "Footprint", "FootprintPhoto",
+            "ConversationMessage", "ConversationMeta", "Expense", "Footprint", "FootprintPhoto", "FootprintTag",
             "ItineraryItem", "LlmQuotaUsage", "Memo", "OperationHistory", "PendingPlanRecord",
             "PlanExecution", "PlanOutbox", "RagChunk", "RagDocument", "RagDocumentVersion",
-            "ScheduleItem", "ToolCallTrace", "TravelDiary", "TravelDiaryPhoto", "Trip",
+            "ScheduleItem", "Tag", "ToolCallTrace", "TravelDiary", "TravelDiaryPhoto", "Trip",
             "TripBudget", "TripCity", "TripEvent", "TripPhoto", "TripPlace", "User");
 
     /** 迁移脚本必须建出的关键列（表 -> 列），按版本分组，失败信息带列名。 */
@@ -215,7 +215,7 @@ class MySqlFlywayMigrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("空库全量 Flyway 迁移（V1..V37 MySQL 链）+ Hibernate validate 32 个实体")
+    @DisplayName("空库全量 Flyway 迁移（V1..V39 MySQL 链）+ Hibernate validate 34 个实体")
     void freshDatabaseAppliesEveryMigrationAndMatchesEntities() throws Exception {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertThat(schema)
@@ -252,7 +252,7 @@ class MySqlFlywayMigrationTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(expectedVersions)
-                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V37，V14 仅 H2）")
+                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V39，V14 仅 H2）")
                 .containsAll(DOCUMENTED_MYSQL_VERSIONS);
         assertThat(expectedVersions)
                 .as("V14 是 H2 专属脚本，MySQL locations 不应包含它")
@@ -272,7 +272,7 @@ class MySqlFlywayMigrationTest {
                 .as("flyway_schema_history 中 success=0 的行数")
                 .isZero();
 
-        // 2) 关键表：32 个实体映射的表必须全部存在
+        // 2) 关键表：34 个实体映射的表必须全部存在
         Set<String> tables = jdbc.queryForList(
                         "SELECT table_name FROM information_schema.tables "
                                 + "WHERE table_schema = ? AND table_type = 'BASE TABLE'",
@@ -298,7 +298,7 @@ class MySqlFlywayMigrationTest {
             }
         });
 
-        // 5) Hibernate 元模型：32 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
+        // 5) Hibernate 元模型：34 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
         Set<String> entityNames = entityManagerFactory.getMetamodel().getEntities().stream()
                 .map(EntityType::getName)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -416,7 +416,7 @@ class MySqlFlywayMigrationTest {
 
     private static List<String> documentedMysqlVersions() {
         List<String> versions = new ArrayList<>();
-        for (int version = 1; version <= 37; version++) {
+        for (int version = 1; version <= 39; version++) {
             if (version != 14) { // V14 是 H2 专属（llm_quota_usage 唯一键）
                 versions.add(String.valueOf(version));
             }
@@ -497,6 +497,9 @@ class MySqlFlywayMigrationTest {
         addRequired(required, "travel_diary_photo",
                 "diary_id", "user_id", "stored_name", "original_name", "content_type",
                 "size_bytes", "sort_order", "created_at");
+        // V39 足迹标签 + 绑定表
+        addRequired(required, "tag", "user_id", "name", "created_at");
+        addRequired(required, "footprint_tag", "footprint_id", "tag_id");
         // 其他实体基线列（证明表不是空壳）
         addRequired(required, "users", "username", "password", "nickname");
         addRequired(required, "rag_document", "doc_key", "fingerprint", "user_id");
@@ -563,6 +566,9 @@ class MySqlFlywayMigrationTest {
         addRequired(required, "travel_diary",
                 "idx_travel_diary_user_date", "idx_travel_diary_trip", "idx_travel_diary_footprint");
         addRequired(required, "travel_diary_photo", "idx_travel_diary_photo_diary", "idx_travel_diary_photo_user");
+        // V39 标签：同用户同名唯一 + 足迹-标签唯一与按标签反查
+        addRequired(required, "tag", "uk_tag_user_name");
+        addRequired(required, "footprint_tag", "uk_footprint_tag", "idx_footprint_tag_tag");
         addRequired(required, "conversation_meta", "uk_conv_meta_user_conv");
         addRequired(required, "memo", "idx_memo_trip");
         return required;
