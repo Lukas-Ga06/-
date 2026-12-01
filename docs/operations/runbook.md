@@ -2,7 +2,7 @@
 
 - **文档性质**：On-call 处置手册，与 `docs/operations/alerts.yml` 一一对应
 - **适用版本**：`travel-agent-server` 0.1.0（Spring Boot 3.5.16，V2.2 HEAD）
-- **最后验证**：2026-11-22（新增附录 A/B/C：日志脱敏、限流与配额验证、告警矩阵补充）
+- **最后验证**：2026-12-01（附录 D.2 补 `agent_run_spend` 与无 `user_id` 子表的核对说明）
 - **关联**：[告警规则](alerts.yml) ｜ [Dashboard](grafana-travel-agent.json)
 - **对应关系**：每个 `## N. AlertName` 就是 `alerts.yml` 里 `runbook_url` 的小节锚点（`#N-alertname-pX`），改标题必须同步改 YAML。
 
@@ -630,13 +630,17 @@ docker compose logs backend --tail=5000 | grep -E '账号删除完成|账号注�
 
 ```sql
 SELECT COUNT(*) FROM users WHERE id = <userId>;
--- 逐表核对（与 data-deletion §2 一致；users 已为 0 时仍要查子表）
+-- 逐表核对（users 已为 0 时仍要查子表；完整表清单以 AccountDeletionResidueTest 的 seed 为准）
 SELECT 'trip' t, COUNT(*) c FROM trip WHERE user_id=<userId>
 UNION ALL SELECT 'trip_photo', COUNT(*) FROM trip_photo WHERE user_id=<userId>
 UNION ALL SELECT 'conversation_message', COUNT(*) FROM conversation_message WHERE user_id=<userId>
 UNION ALL SELECT 'agent_run', COUNT(*) FROM agent_run WHERE user_id=<userId>
+UNION ALL SELECT 'agent_run_spend', COUNT(*) FROM agent_run_spend WHERE user_id=<userId>
 UNION ALL SELECT 'llm_quota_usage', COUNT(*) FROM llm_quota_usage WHERE user_name='<username>'
 UNION ALL SELECT 'rag_document', COUNT(*) FROM rag_document WHERE user_id=<userId>;
+-- 没有user_id、只挂父行的表（trip_budget / trip_city / trip_place / trip_event / itinerary_item /
+-- agent_run_stage / agent_run_event / footprint_tag / rag_chunk 等）在父行删掉后无法按 userId 反查，
+-- 只能对照日志「账号删除完成」的 删除行数 里是否含该表键。
 ```
 
 - 若 `users` 已 0 但子表 >0：记录表名/行数，**只补删残留**（先备份、双人复核），不要重跑整笔注销。

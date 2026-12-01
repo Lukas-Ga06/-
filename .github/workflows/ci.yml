@@ -94,17 +94,19 @@ jobs:
           java-version: '17'
           cache: maven
 
-      # 该测试默认被 @EnabledIfEnvironmentVariable(MYSQL_IT=true) 跳过；
+      # 这两个测试默认被 @EnabledIfEnvironmentVariable(MYSQL_IT=true) 跳过；
       # 这里显式开启，用 service container 的 3306（本地便携实例是 3307）。
       # 测试自己建一次性库 travel_agent_it_<ts>，不碰其他库；需要 CREATE DATABASE 权限，故用 root。
-      - name: Run Flyway migration test
+      # - MySqlFlywayMigrationTest：全量迁移 + validate，证据库保留；
+      # - MySqlAccountDeletionResidueTest：账号注销逐表残留回归（2026-12-01 漏删缺陷的 MySQL 孪生），用后 DROP。
+      - name: Run Flyway migration test + account deletion residue test on MySQL
         env:
           MYSQL_IT: 'true'
           MYSQL_IT_HOST: 127.0.0.1
           MYSQL_IT_PORT: '3306'
           MYSQL_IT_USERNAME: root
           MYSQL_IT_PASSWORD: root
-        run: mvn -B -Dtest=MySqlFlywayMigrationTest test
+        run: mvn -B -Dtest=MySqlFlywayMigrationTest,MySqlAccountDeletionResidueTest test
 
       - name: Upload migration test logs
         if: always()

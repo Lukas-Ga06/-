@@ -4,10 +4,11 @@
 # 做的事：
 #   1) 清理 24 小时前的一次性测试库 travel_agent_it_*（可用 -KeepOldDatabases 跳过）；
 #   2) 导出 MYSQL_IT_* 环境变量；
-#   3) 在 travel-agent-server/ 下执行下面两个测试（都以 MYSQL_IT=true 为开关）：
-#        mvn -B "-Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest" test
+#   3) 在 travel-agent-server/ 下执行下面三个测试（都以 MYSQL_IT=true 为开关）：
+#        mvn -B "-Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest,MySqlAccountDeletionResidueTest" test
 #      - MySqlFlywayMigrationTest：Flyway 全量迁移 + Hibernate validate，证据库保留；
-#      - MySqlFootprintTransferRoundTripTest：5000 行 JSON 导入/导出往返，用后 DROP 自己的库。
+#      - MySqlFootprintTransferRoundTripTest：5000 行 JSON 导入/导出往返，用后 DROP 自己的库；
+#      - MySqlAccountDeletionResidueTest：账号注销逐表残留回归（含 6 张退役表的真实 schema），用后 DROP 自己的库。
 #      并把 Maven 退出码原样透传。
 #
 # 默认值面向本机 MySQL 服务（127.0.0.1:3306 / root / 123456）；便携实例用 -DbPort 3307 覆盖。
@@ -191,8 +192,8 @@ $env:MYSQL_IT_USERNAME = $DbUser
 $env:MYSQL_IT_PASSWORD = $DbPassword
 
 Write-Host "[mysql-it] MySQL=$DbHost`:$DbPort user=$DbUser"
-Write-Host "[mysql-it] 运行: mvn -B -Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest test  (cwd=$ServerDir)"
-Write-Host "[mysql-it] 迁移测试保留一次性证据库；5000 行往返测试用后 DROP 自己的库。"
+Write-Host "[mysql-it] 运行: mvn -B -Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest,MySqlAccountDeletionResidueTest test  (cwd=$ServerDir)"
+Write-Host "[mysql-it] 迁移测试保留一次性证据库；往返测试与注销残留回归测试用后 DROP 自己的库。"
 Write-Host ""
 
 # ----------------------------------------------------------------------------
@@ -201,7 +202,7 @@ Write-Host ""
 $exitCode = 1
 Push-Location -LiteralPath $ServerDir
 try {
-    & mvn -B "-Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest" test
+    & mvn -B "-Dtest=MySqlFlywayMigrationTest,MySqlFootprintTransferRoundTripTest,MySqlAccountDeletionResidueTest" test
     $exitCode = $LASTEXITCODE
 } catch {
     Write-Error "无法执行 mvn（确认 Maven 3.9+ 与 JDK 17 在 PATH 中）：$($_.Exception.Message)"
@@ -212,8 +213,8 @@ try {
 
 Write-Host ""
 if ($exitCode -eq 0) {
-    Write-Host "[mysql-it] 通过（exit=0）。迁移证据库保留，往返测试库已 DROP；排障与证据查询见 docs/guide/data-model.md"
+    Write-Host "[mysql-it] 通过（exit=0）。迁移证据库保留，往返与注销残留回归测试库已 DROP；排障与证据查询见 docs/guide/data-model.md"
 } else {
-    Write-Host "[mysql-it] 失败（exit=$exitCode）。迁移与往返两个测试都可能中断；排障步骤见 docs/guide/data-model.md"
+    Write-Host "[mysql-it] 失败（exit=$exitCode）。迁移、往返、注销残留回归三个测试都可能中断；排障步骤见 docs/guide/data-model.md"
 }
 exit $exitCode
