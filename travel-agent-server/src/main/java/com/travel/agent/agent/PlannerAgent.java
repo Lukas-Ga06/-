@@ -421,7 +421,7 @@ public class PlannerAgent {
         if (llmProperties.usable()) {
             if (modifyBudget.allows(AgentBudget.MIN_STRUCTURED_PLAN_MS)) {
                 AgentPlan structured = tryStructuredModify(ctx, intent, city, trip, items, weather,
-                        trip.getStartDate(), message, dateNote, modifyBudget);
+                        message, dateNote, modifyBudget);
                 if (structured != null) {
                     attachKnowledge(structured, citations);
                     return structured;
@@ -733,7 +733,7 @@ public class PlannerAgent {
     /** 结构化修改：LLM 的 REMOVE/ADD 意图 → 校验后的操作计划；失败返回 null 走规则路径 */
     private AgentPlan tryStructuredModify(AgentContext ctx, IntentResult intent, CityCatalog city, Trip trip,
                                           List<ItineraryDtos.ItineraryItemDTO> items, WeatherInfo weather,
-                                          LocalDate startDate, String message, String dateNote,
+                                          String message, String dateNote,
                                           AgentBudget timeBudget) {
         String weatherHint = weather == null ? null
                 : weather.condition() + "，降雨概率 " + weather.rainProbability()

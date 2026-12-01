@@ -153,10 +153,10 @@ class ToolLayerTest {
         java.math.BigDecimal over = java.math.BigDecimal.valueOf(4000);
         java.math.BigDecimal budget = java.math.BigDecimal.valueOf(3000);
 
-        assertThat(interceptor.evaluatePlanChange(true, before, before, budget)).isEqualTo(RiskLevel.LOW);
-        assertThat(interceptor.evaluatePlanChange(false, before, java.math.BigDecimal.valueOf(2000), budget))
+        assertThat(interceptor.evaluatePlanChange(true, before, budget)).isEqualTo(RiskLevel.LOW);
+        assertThat(interceptor.evaluatePlanChange(false, java.math.BigDecimal.valueOf(2000), budget))
                 .isEqualTo(RiskLevel.MEDIUM);
-        assertThat(interceptor.evaluatePlanChange(false, before, over, budget)).isEqualTo(RiskLevel.HIGH);
+        assertThat(interceptor.evaluatePlanChange(false, over, budget)).isEqualTo(RiskLevel.HIGH);
     }
 
     // ==================== P0-B：内置工具参数 schema ====================

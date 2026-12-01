@@ -39,7 +39,7 @@ public final class MessageParser {
         String stripped = stripDateExpressions(text);
         Matcher m = Pattern.compile("(\\d{1,3})\\s*[天日]").matcher(stripped);
         if (m.find()) {
-            return Integer.parseInt(m.group(1));
+            return parseIntOrDefault(m.group(1), -1);
         }
         m = Pattern.compile("([一两二三四五六七八九十])\\s*[天日]").matcher(stripped);
         if (m.find()) {
@@ -364,8 +364,8 @@ public final class MessageParser {
         boolean hasAdult = adult.find();
         boolean hasKid = kid.find();
         if (hasAdult || hasKid) {
-            int count = (hasAdult ? Integer.parseInt(adult.group(1)) : 0)
-                    + (hasKid ? Integer.parseInt(kid.group(1)) : 0);
+            int count = (hasAdult ? parseIntOrDefault(adult.group(1), 0) : 0)
+                    + (hasKid ? parseIntOrDefault(kid.group(1), 0) : 0);
             if (count > 0) {
                 return clampParty(count);
             }
@@ -400,7 +400,10 @@ public final class MessageParser {
         // 4) 「3人 / 3个人 / 3位」
         Matcher arabic = Pattern.compile("(\\d{1,2})\\s{0,4}(?:个|位)?\\s{0,4}人").matcher(text);
         if (arabic.find()) {
-            return clampParty(Integer.parseInt(arabic.group(1)));
+            int parsed = parseIntOrDefault(arabic.group(1), -1);
+            if (parsed >= 0) {
+                return clampParty(parsed);
+            }
         }
         // 5) 「三个人 / 两个人」
         Matcher chinese = Pattern.compile("([一两二三四五六七八九十])\\s{0,4}(?:个|位)?\\s{0,4}人").matcher(text);
@@ -512,12 +515,12 @@ public final class MessageParser {
         java.time.LocalTime time = null;
         Matcher m = Pattern.compile("(上午|下午|中午|晚上|早上)?\\s{0,4}(\\d{1,2})\\s{0,4}[点时：:]\\s{0,4}(\\d{1,2})?\\s{0,4}分?").matcher(text);
         if (m.find()) {
-            int hour = Integer.parseInt(m.group(2));
+            int hour = parseIntOrDefault(m.group(2), -1);
             String period = m.group(1) == null ? "" : m.group(1);
-            if ((period.contains("下午") || period.contains("晚上")) && hour < 12) {
+            if ((period.contains("下午") || period.contains("晚上")) && hour >= 0 && hour < 12) {
                 hour += 12;
             }
-            int minute = m.group(3) == null ? 0 : Integer.parseInt(m.group(3));
+            int minute = m.group(3) == null ? 0 : parseIntOrDefault(m.group(3), -1);
             if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
                 time = java.time.LocalTime.of(hour, minute);
             }

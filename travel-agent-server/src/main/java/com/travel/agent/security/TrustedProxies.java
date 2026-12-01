@@ -101,7 +101,13 @@ public final class TrustedProxies {
                     return null;
                 }
             }
-            int octet = Integer.parseInt(part);
+            int octet;
+            try {
+                octet = Integer.parseInt(part);
+            } catch (NumberFormatException e) {
+                // 数字字符与位数已前置校验，理论上不可达；兜底按非法地址处理
+                return null;
+            }
             if (octet > 255) {
                 return null;
             }

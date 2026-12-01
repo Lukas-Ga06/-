@@ -52,7 +52,6 @@ public class StdioMcpTransport implements McpTransport {
         this.timeoutMs = timeoutMs;
         this.readerThread = new Thread(this::readLoop, "mcp-stdio-reader");
         this.readerThread.setDaemon(true);
-        this.readerThread.start();
         log.info("MCP stdio 子进程已启动: {}", describe(resolved));
     }
 
@@ -134,6 +133,10 @@ public class StdioMcpTransport implements McpTransport {
 
     @Override
     public JsonNode request(JsonNode requestBody) throws Exception {
+        // 首个请求前才启动读线程：构造器里 start 会让 this 带着未完成初始化的引用逃逸
+        if (readerThread.getState() == Thread.State.NEW) {
+            readerThread.start();
+        }
         long id = idSeq.incrementAndGet();
         ((com.fasterxml.jackson.databind.node.ObjectNode) requestBody).put("id", id).put("jsonrpc", "2.0");
         CompletableFuture<JsonNode> future = new CompletableFuture<>();

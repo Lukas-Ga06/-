@@ -89,6 +89,11 @@ public class ExportDtos {
         private String createdAt;
         private String updatedAt;
         private List<Message> messages;
+
+        /** 对外只读：导出过程中消息列表不允许被外部引用改写 */
+        public List<Message> getMessages() {
+            return messages == null ? null : List.copyOf(messages);
+        }
     }
 
     @Data

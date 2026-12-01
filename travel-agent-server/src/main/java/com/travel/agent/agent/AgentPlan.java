@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,4 +38,29 @@ public class AgentPlan {
     private AgentDtos.AgentFocus focus;
     @Builder.Default
     private Map<String, Object> extras = new HashMap<>();
+
+    /** 对外只读视图：改内容必须走 {@link #removeOperation}，避免外部直接改写方案结构 */
+    public List<PlanOperation> getOperations() {
+        return operations == null ? List.of() : Collections.unmodifiableList(operations);
+    }
+
+    /** 对外只读视图：改内容必须走 {@link #putExtra} */
+    public Map<String, Object> getExtras() {
+        return extras == null ? Map.of() : Collections.unmodifiableMap(extras);
+    }
+
+    /** 写入扩展信息（extras 唯一的变更入口） */
+    public void putExtra(String key, Object value) {
+        if (extras == null) {
+            extras = new HashMap<>();
+        }
+        extras.put(key, value);
+    }
+
+    /** 移除一个操作项（修复/重规划路径的 operations 唯一删除入口） */
+    public void removeOperation(PlanOperation op) {
+        if (operations != null) {
+            operations.remove(op);
+        }
+    }
 }

@@ -104,10 +104,10 @@ public class ScheduleCommandHandler {
                 .focus(AgentDtos.AgentFocus.builder().type("schedule").build())
                 .build();
         // 范围写进 extras：确认侧据此重算指纹，preview 据此描述实际（截断后的）范围
-        plan.getExtras().put(PlanRevisionService.SCOPE_FROM, range.from().toString());
-        plan.getExtras().put(PlanRevisionService.SCOPE_TO, range.to().toString());
+        plan.putExtra(PlanRevisionService.SCOPE_FROM, range.from().toString());
+        plan.putExtra(PlanRevisionService.SCOPE_TO, range.to().toString());
 
-        AgentDtos.AgentResult preview = executorAgent.preview(ctx, plan, null);
+        AgentDtos.AgentResult preview = executorAgent.preview(plan, null);
         preview.setMessage("将清空 " + rangeText + " 的 " + operations.size()
                 + " 项日程，确认后生效，之后可以随时撤销。");
         String revision = planRevisionService.revision(plan, null, ctx.getUserId());

@@ -16,7 +16,7 @@
  * 退出码：0 = 无断链且无失效脚本且无过期文档；1 = 任一不满足。
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

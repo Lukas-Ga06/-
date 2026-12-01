@@ -70,7 +70,7 @@ public class PlanRepairService {
         List<String> actions = new ArrayList<>();
         Set<String> weatherProtected = replaceRainyOutdoor(plan, trip, actions);
         trimToBudget(plan, trip, actions, weatherProtected);
-        retimeTransfers(plan, trip, actions);
+        retimeTransfers(plan, actions);
         if (!actions.isEmpty()) {
             log.info("计划重规划修复 {} 项: {}", actions.size(), actions);
         }
@@ -161,7 +161,7 @@ public class PlanRepairService {
             return;
         }
         BigDecimal total = recomputeTotal(plan);
-        plan.getExtras().put("total", total);
+        plan.putExtra("total", total);
         BigDecimal budget = trip != null ? trip.getBudget()
                 : (plan.getTripDraft() != null ? plan.getTripDraft().getBudget() : null);
         if (budget == null) {
@@ -174,12 +174,12 @@ public class PlanRepairService {
             }
             ItineraryItem candidate = candidateOp.getDraft();
             BigDecimal cost = candidate.getCost() == null ? BigDecimal.ZERO : candidate.getCost();
-            plan.getOperations().remove(candidateOp);
+            plan.removeOperation(candidateOp);
             total = recomputeTotal(plan);
             actions.add("为守住预算移除「" + candidate.getTitle() + "」（¥"
                     + cost.stripTrailingZeros().toPlainString() + "）");
         }
-        plan.getExtras().put("total", total);
+        plan.putExtra("total", total);
     }
 
     /** 最贵的可移除景点：每天至少留 1 个景点，且不碰雨天换上的室内景点 */
@@ -239,7 +239,7 @@ public class PlanRepairService {
      * 一旦相邻两段之间留的时间 < 驾车时长 + 缓冲，就把后一段及其之后整体后移；
      * 后移后若最后一条结束超过 {@link #LATEST_END}，移除该条并记录（不产出不可完成的一天）。
      */
-    private void retimeTransfers(AgentPlan plan, Trip trip, List<String> actions) {
+    private void retimeTransfers(AgentPlan plan, List<String> actions) {
         Map<Integer, List<ItineraryItem>> byDay = new LinkedHashMap<>();
         Map<ItineraryItem, PlanOperation> owner = new IdentityHashMap<>();
         for (PlanOperation op : plan.getOperations()) {
@@ -285,7 +285,7 @@ public class PlanRepairService {
                     // 后移越界：移除最后一条，避免出现半夜还在景点的行程
                     PlanOperation removed = owner.remove(last);
                     if (removed != null) {
-                        plan.getOperations().remove(removed);
+                        plan.removeOperation(removed);
                     }
                     items.remove(items.size() - 1);
                     actions.add("Day " + entry.getKey() + " 移除「" + last.getTitle() + "」（当天时间窗口不足）");

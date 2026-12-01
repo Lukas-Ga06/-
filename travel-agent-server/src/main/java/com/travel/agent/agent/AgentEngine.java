@@ -184,7 +184,7 @@ public class AgentEngine {
         try {
             // 排队期间客户端可能已经断开：连会话记忆都不必读写
             if (ctx.isCancelled()) {
-                return aborted(ctx);
+                return aborted();
             }
             loadConversation(ctx);
             AgentDtos.AgentResult result = doHandle(ctx);
@@ -249,7 +249,7 @@ public class AgentEngine {
         try {
             Trip trip = ctx.getTripId() != null ? tripService.getOwned(ctx.getTripId(), ctx.getUserId()) : null;
             if (abortIfCancelled(ctx, "before-intent")) {
-                return aborted(ctx);
+                return aborted();
             }
             Coordinator.Receipt<IntentResult> intentReceipt = timedIntent(ctx, trip);
             IntentResult intent = intentReceipt.value();
@@ -265,7 +265,7 @@ public class AgentEngine {
             // 上面的 null 兜底已保证 intent 非空，这里不再套 if（否则是死判断，CodeQL useless-null-check）。
             ctx.setAlsoRequested(intent.getAlsoRequested());
             if (abortIfCancelled(ctx, "after-intent")) {
-                return aborted(ctx);
+                return aborted();
             }
             ctx.emit("intent", intent);
             log.info("Intent: {} target={} user={} trip={}", intent.getIntent(), intent.getTarget(),
@@ -336,7 +336,7 @@ public class AgentEngine {
                 idempotencyClaimed = false;
             }
             if (abortIfCancelled(ctx, "before-return")) {
-                return aborted(ctx);
+                return aborted();
             }
             // 追问轮次在历史里打标记，下一轮据此续槽（见 INTENT_NEED_INFO）
             String historyIntent = result != null && result.getMissingSlots() != null
@@ -421,7 +421,7 @@ public class AgentEngine {
      * 取消后的返回：不再发 SSE 事件（连接已断，发了也没人收），也不落会话记忆——
      * 半途取消的一轮没有可展示的助手答复，写进去只会污染下一轮的上下文。
      */
-    private AgentDtos.AgentResult aborted(AgentContext ctx) {
+    private AgentDtos.AgentResult aborted() {
         return AgentDtos.AgentResult.builder()
                 .intent(CANCELLED_INTENT)
                 .status(AgentDtos.STATUS_FAILED)
@@ -585,7 +585,7 @@ public class AgentEngine {
     private AgentDtos.AgentResult planAndPresent(AgentContext ctx, IntentResult intent, Trip trip,
                                                  Coordinator.TaskHandle intentTask) {
         if (abortIfCancelled(ctx, "before-plan")) {
-            return aborted(ctx);
+            return aborted();
         }
 
         // 需求槽位（FR-01）：整份规划前先确认「目的地 / 天数 / 人数」。
@@ -651,7 +651,7 @@ public class AgentEngine {
         }
         // 规划往往要几秒到几十秒：结束时再确认客户端还在，别再做预览/反思/落待确认方案
         if (abortIfCancelled(ctx, "after-plan")) {
-            return aborted(ctx);
+            return aborted();
         }
         if (plan == null) {
             // 兜底：PLAN 阶段失败可能返回 null；不能直接 plan.getOperations()（CodeQL 告警）
@@ -689,7 +689,7 @@ public class AgentEngine {
                 preview = coordinator.dispatch(ctx,
                         Coordinator.TaskSpec.after(com.travel.agent.entity.AgentTask.RECEIVER_EXECUTOR,
                                 "PREVIEW", planTask),
-                        () -> executorAgent.preview(ctx, candidate, trip),
+                        () -> executorAgent.preview(candidate, trip),
                         p -> "生成 Diff 预览（预算降级，跳过审核）："
                                 + (p.getDiff() == null ? 0 : p.getDiff().getChanges().size()) + " 项变更")
                         .value();
@@ -698,7 +698,7 @@ public class AgentEngine {
                         new Coordinator.ParallelTask<>(
                                 Coordinator.TaskSpec.after(com.travel.agent.entity.AgentTask.RECEIVER_EXECUTOR,
                                         "PREVIEW", planTask),
-                                () -> executorAgent.preview(ctx, candidate, trip),
+                                () -> executorAgent.preview(candidate, trip),
                                 p -> "生成 Diff 预览："
                                         + (p.getDiff() == null ? 0 : p.getDiff().getChanges().size()) + " 项变更"),
                         new Coordinator.ParallelTask<>(
@@ -726,7 +726,7 @@ public class AgentEngine {
                             Coordinator.TaskSpec.after(com.travel.agent.entity.AgentTask.RECEIVER_EXECUTOR,
                                             "PREVIEW", outcome.reviewTask())
                                     .replacing(previewTask, 1, "重规划后重建 Diff 预览"),
-                            () -> executorAgent.preview(ctx, repairedPlan, trip),
+                            () -> executorAgent.preview(repairedPlan, trip),
                             p -> "重建 Diff 预览："
                                     + (p.getDiff() == null ? 0 : p.getDiff().getChanges().size()) + " 项变更")
                             .value();
@@ -927,11 +927,10 @@ public class AgentEngine {
             WeatherInfo weather = plan.getExtras().get("weather") instanceof WeatherInfo w ? w : null;
             List<String> replacements = plan.getExtras().get("replacements") instanceof List<?> list
                     ? list.stream().map(String::valueOf).toList() : List.of();
-            int day = plan.getExtras().get("day") instanceof Integer d ? d : 1;
             // 没有可用真实天气时不能传 null 给「带天气」的模板：走不带天气的文案，绝不写「因为下雨」
             return weather == null
-                    ? MessageTemplates.modify(replacements, day)
-                    : MessageTemplates.modify(weather, replacements, day);
+                    ? MessageTemplates.modify(replacements)
+                    : MessageTemplates.modify(weather, replacements);
         }
         return plan.getReasoning();
     }
@@ -954,7 +953,7 @@ public class AgentEngine {
         }
         Object result;
         if (abortIfCancelled(ctx, "before-tool")) {
-            return aborted(ctx);
+            return aborted();
         }
         // P1：预算耗尽时不再发起外部工具调用（MCP/HTTP 可能很慢）；如实告诉用户「没查」，
         // 而不是返回一个空的「已查询」——那等于伪造一次外部查询（ADR-002 / ADR-006）。
@@ -984,7 +983,7 @@ public class AgentEngine {
             stageTimer.stop(AgentStageTimer.STAGE_TOOL, toolSample);
         }
         if (abortIfCancelled(ctx, "after-tool")) {
-            return aborted(ctx);
+            return aborted();
         }
         return complete(ctx, AgentDtos.AgentResult.builder()
                 .intent(intent.getIntent())

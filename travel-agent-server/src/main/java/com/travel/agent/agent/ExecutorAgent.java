@@ -51,7 +51,7 @@ public class ExecutorAgent {
     private final ExpenseService expenseService;
 
     /** 生成 Diff 预览与确认请求 */
-    public AgentDtos.AgentResult preview(AgentContext ctx, AgentPlan plan, Trip trip) {
+    public AgentDtos.AgentResult preview(AgentPlan plan, Trip trip) {
         List<AgentDtos.DiffChange> changes = new ArrayList<>();
         BigDecimal removed = BigDecimal.ZERO;
         BigDecimal added = BigDecimal.ZERO;
@@ -139,7 +139,7 @@ public class ExecutorAgent {
 
         BigDecimal referenceBudget = trip != null ? trip.getBudget()
                 : (plan.getTripDraft() != null ? plan.getTripDraft().getBudget() : null);
-        RiskLevel risk = safetyInterceptor.evaluatePlanChange(plan.getOperations().isEmpty(), before, after, referenceBudget);
+        RiskLevel risk = safetyInterceptor.evaluatePlanChange(plan.getOperations().isEmpty(), after, referenceBudget);
 
         String summary = summarize(plan, removedCount, addedCount, scheduleRemoved, expenseAdded, before, after);
 
