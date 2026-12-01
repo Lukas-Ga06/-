@@ -20,6 +20,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@ToString(onlyExplicitlyIncluded = true)
 public class ItineraryItem {
 
     public static final String TYPE_HOTEL = "hotel";
@@ -35,18 +36,23 @@ public class ItineraryItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @ToString.Include
     private Long id;
 
     @Column(name = "trip_id", nullable = false)
+    @ToString.Include
     private Long tripId;
 
     @Column(name = "day_index", nullable = false)
+    @ToString.Include
     private Integer dayIndex;
 
     @Column(name = "item_type", length = 30, nullable = false)
+    @ToString.Include
     private String itemType;
 
     @Column(length = 200, nullable = false)
+    @ToString.Include
     private String title;
 
     @Column(name = "start_time")
@@ -76,6 +82,7 @@ public class ItineraryItem {
      */
     @Column(length = 20, nullable = false, columnDefinition = "varchar(20) default 'PENDING'")
     @Builder.Default
+    @ToString.Include
     private String status = STATUS_PENDING;
 
     /** 实际开始时间（用户点击「开始」或到达时写） */
