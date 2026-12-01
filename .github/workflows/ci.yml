@@ -357,9 +357,17 @@ jobs:
       # 现在由 `npm run e2e:isolated` 让 Playwright 拉起 scripts/start-e2e-backend.mjs：
       # 独立 H2 内存库 + LLM/Embedding/MCP/AMAP 全关 + 限流关闭，且不读开发者 .env.local。
       # 这里只先构建 jar，避免 webServer 里再跑一次 mvn package 拖长启动超时。
+      # 2026-12-01 弱网 job 红的根因是 Maven Central 429（插件重下，非测试失败），
+      # 与 oasdiff 下载同类瞬时抖动：mvn package 带重试，30s 间隔最多 3 次。
       - name: Build backend jar (isolated e2e)
         working-directory: travel-agent-server
-        run: mvn -B -q -Dmaven.test.skip=true package
+        run: |
+          for i in 1 2 3; do
+            if mvn -B -q -Dmaven.test.skip=true package; then exit 0; fi
+            echo "::warning::mvn package 第 $i 次失败，30s 后重试"
+            sleep 30
+          done
+          exit 1
 
       - name: Install frontend dependencies
         working-directory: travel-agent-web
@@ -395,6 +403,9 @@ jobs:
   # 转正条件（写进 docs/guide/ci.md，2026-12-06 前复盘）：
   #   1) 连续 2 周在隔离后端上无「只有 CI 红、本地绿」的抖动。
   # 不得并入上面的 `e2e` job —— 桌面门禁口径保持稳定。
+  # 复盘 2026-12-01：至今唯一一次 job 红（run 46644288920）根因是 Maven Central
+  # 429 导致 jar 构建失败，弱网用例未执行——属于基础设施抖动而非测试抖动；
+  # 隔离后端上弱网用例本身 0 次真实失败。保持观察至 2026-12-06 按转正条件判定。
   e2e-device:
     name: E2E / 弱网(CDP) + 多端并发（隔离后端，观察中）
     runs-on: ubuntu-latest
@@ -422,9 +433,17 @@ jobs:
 
       # 与 e2e job 同一套隔离后端：Playwright 拉起 scripts/start-e2e-backend.mjs，
       # 不读开发者 .env.local，也不启动 8080 上的真实 provider 实例。
+      # 2026-12-01 弱网 job 红的根因是 Maven Central 429（插件重下，非测试失败），
+      # 与 oasdiff 下载同类瞬时抖动：mvn package 带重试，30s 间隔最多 3 次。
       - name: Build backend jar (isolated e2e)
         working-directory: travel-agent-server
-        run: mvn -B -q -Dmaven.test.skip=true package
+        run: |
+          for i in 1 2 3; do
+            if mvn -B -q -Dmaven.test.skip=true package; then exit 0; fi
+            echo "::warning::mvn package 第 $i 次失败，30s 后重试"
+            sleep 30
+          done
+          exit 1
 
       - name: Install frontend dependencies
         working-directory: travel-agent-web
