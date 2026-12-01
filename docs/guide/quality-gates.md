@@ -17,11 +17,13 @@
 | SpotBugs | verify（check） | `mvn -B spotbugs:check` | effort=**Max** / threshold=**High**，421 个类，**0 findings，0 errors** |
 | UTF-8（JVM + 日志） | 全程 | `mvn -B test`（见第 5 节证据） | 测试 JVM、控制台日志、surefire 输出统一 UTF-8 |
 
-- 9 条 skip 全部是需要真实外部依赖、按设计默认跳过的用例：2 个真实 MCP + 2 个真实 Embedding
-  + 2 个真实 OCR + 3 个真实 MySQL（`migration.MySqlFlywayMigrationTest` 全量迁移、
+- 11 条 skip 全部是需要真实外部依赖、按设计默认跳过的用例：2 个真实 MCP + 2 个真实 Embedding
+  + 2 个真实 OCR + 5 个真实 MySQL（`migration.MySqlFlywayMigrationTest` 全量迁移、
   `migration.MySqlLegacyOperationHistoryMigrationTest` 旧库 JSON 演进、
-  `migration.MySqlFootprintTransferRoundTripTest` 5000 行导入导出往返）；真实 MySQL 验证走
-  `scripts/mysql-it.ps1`（一次跑迁移 + 5000 行往返双测试）。
+  `migration.MySqlFootprintTransferRoundTripTest` 5000 行导入导出往返各 1 个，
+  `migration.MySqlAccountDeletionResidueTest` 账号注销逐表残留 2 个——2026-12-01 加入）；
+  真实 MySQL 验证走 `scripts/mysql-it.ps1`（一次跑迁移 + 5000 行往返 + 注销残留三个测试），CI 的
+  `mysql-migration` job 跑迁移 + 注销残留两个。
 - **P0 发布验收独立成命名步骤**：`ReleaseAcceptanceTest`（`@Tag("release-acceptance")`）已包含在 `mvn verify` 里，
   CI 仍在 verify 之后单独跑一次，失败时直接指向「哪条可靠性承诺被打破」，而不是淹没在整轮用例里。
   该套件**不替代**完整 verify，也不以通过条数当发布结论；结果以 CI 日志为准。

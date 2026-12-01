@@ -85,6 +85,12 @@ public class AccountDeletionService {
         delete(rows, "agent_run_stage",
                 "DELETE FROM agent_run_stage WHERE run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)",
                 userId);
+        // V29：花费快照的 user_id 只是冗余列（ctx 无用户时为空），归属键是 run_id；
+        // user_id 分支兜住 run 已被保留期清走、快照落单的行。必须先于 agent_run 删，否则子查询查不到 run
+        delete(rows, "agent_run_spend",
+                "DELETE FROM agent_run_spend "
+                        + "WHERE user_id = ? OR run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)",
+                userId, userId);
         delete(rows, "agent_run", "DELETE FROM agent_run WHERE user_id = ?", userId);
         delete(rows, "agent_command_dedupe", "DELETE FROM agent_command_dedupe WHERE user_id = ?", userId);
         delete(rows, "plan_execution", "DELETE FROM plan_execution WHERE user_id = ?", userId);
@@ -142,6 +148,9 @@ public class AccountDeletionService {
                 "DELETE FROM trip_place WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
         delete(rows, "trip_city",
                 "DELETE FROM trip_city WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
+        // V34：分类预算是行程私有数据，按 trip 归属删（口径同 TripCascadeService 删单条行程），必须先于 trip
+        delete(rows, "trip_budget",
+                "DELETE FROM trip_budget WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
         delete(rows, "trip", "DELETE FROM trip WHERE user_id = ?", userId);
 
         int deletedUsers = delete(rows, "users", "DELETE FROM users WHERE id = ?", userId);
