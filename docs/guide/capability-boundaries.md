@@ -189,7 +189,7 @@
 
 - 默认向量是**字符哈希**（一元 + 二元组投影、L2 归一化），相似度反映的是字面重合，不是语义。
 - 问答阈值 `RAG_MIN_SCORE=0.05` 只用于滤掉几乎无关的片段；**分数不能跨 Embedding 模型比较，也不能当作置信度**。
-- 评估集约 7 条，基线就是本地哈希（`RagEvaluationTest`）。2026-11-28 用真实 provider 跑验收：SiliconFlow `/embeddings` 返回 401 `Token is invalid`，服务按设计锁存降级；`EmbeddingLiveTest` 因此失败，RAG 评估集在降级哈希上得 Recall@5=0.857 / MRR=0.714——**真实 Embedding 的质量验收仍未通过**（现状与重跑命令见 [ACCEPTANCE](../ACCEPTANCE.md)），因此不要把「RAG 引用」当作语义正确的证据。
+- 评估集约 7 条，基线就是本地哈希（`RagEvaluationTest`，Recall@5=0.857 / MRR=0.714）。2026-11-29 真实 provider 验收 PASS：千问AI平台 `text-embedding-v4`，`external.degraded=0`，评估集 Recall@5=1.000 / MRR=1.000。**默认仍是本地哈希**，真实语义检索只在显式开启后生效，且已建知识库要重建后才按新向量检索（重建待授权；快照与重跑命令见 [ACCEPTANCE](../ACCEPTANCE.md)）。即便验收通过，也仍然不要把「RAG 引用」当作语义正确的证据。
 - 切换 `travel.embedding.model` 或开关真实 Embedding 后必须清空 `rag_document` / `rag_chunk` / `rag_document_version` 重建，详见 [架构](architecture.md) §7.4。
 
 ## 5. 验收与发布门槛现状

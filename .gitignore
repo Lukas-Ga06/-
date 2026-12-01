@@ -26,6 +26,9 @@ travel-agent-server/data/
 # .tools 是本地探针/截图/临时脚本；只保留有文档引用的 flyway-repair
 .tools/*
 !.tools/flyway-repair/
+# 本地 AI 助手的会话计划与记忆（不进仓库；足迹路线图已正式入库为 FOOTPRINT_PLAN.md）
+.codebuddy/
+.workbuddy/
 
 # ---- 本地密钥（绝不入库）----
 # .env 是 docker compose 的生产变量文件（模板见 .env.production.example），本地填真实密钥后绝不入库
