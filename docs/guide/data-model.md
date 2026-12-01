@@ -6,7 +6,7 @@
 
 
 
-本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**32 个 JPA 实体对应 32 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **38 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
+本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**35 个 JPA 实体对应 35 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **41 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
 
 
 
@@ -175,6 +175,12 @@ erDiagram
 
 | `footprint_photo`（`FootprintPhoto`） | 足迹照片（P1-1 / V35） | `id` |
 
+| `tag`（`Tag`） | 足迹标签词表（V39） | `id` |
+
+| `footprint_tag`（`FootprintTag` / `FootprintTagId`） | 足迹–标签绑定（V39） | `(footprint_id, tag_id)` |
+
+| `wishlist`（`Wishlist`） | 心愿单（V40） | `id` |
+
 | `travel_diary`（`TravelDiary`） | 日记（P1-1 / V36） | `id` |
 
 | `travel_diary_photo`（`TravelDiaryPhoto`） | 日记照片（P1-1 / V36） | `id` |
@@ -267,6 +273,10 @@ erDiagram
 | `created_at` | `TIMESTAMP` | 是 | 注册时间，`@PrePersist` 兜底 |
 
 | `token_version` | `BIGINT` | 否 | V24：登录 token 版本，默认 0；+1 即吊销该用户已签发的全部 token（注销、改密、踢下线同一机制） |
+
+| `avatar_key` | `VARCHAR(120)` | 是 | V41：头像对象 key（`PhotoStore`）；NULL = 没设置，前端回退昵称首字。**不计照片配额**，换头像/删头像在事务提交后删旧对象 |
+
+| `bio` | `VARCHAR(500)` | 是 | V41：一句自我介绍；空白串按清空处理，不写空字符串 |
 
 
 
@@ -598,6 +608,47 @@ V38 追加 6 个补充列（`province` / `district` / `stay_days` / `companions`
 ### 2.5.7 `travel_diary_photo` — 日记照片（V36，索引 `idx_travel_diary_photo_diary (diary_id)`、`idx_travel_diary_photo_user (user_id)`）
 
 与 `footprint_photo` 同构，挂 `diary_id`；读取走 `/api/diary-photos/{id}/raw`，配额与行程/足迹照片共用。
+
+### 2.5.8 `tag` — 足迹标签词表（V39，唯一索引 `uk_tag_user_name (user_id, name)`）
+
+用户私有的标签词表：同一用户同名标签一行，不同用户各用各的。标签没有独立的「新建」接口，
+由足迹保存时按名字惰性创建（忽略大小写复用已有行）；删除标签只清绑定、不删足迹。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `user_id` | `BIGINT` | 否 | 归属用户；所有读写按它隔离 |
+| `name` | `VARCHAR(20)` | 否 | 标签名（trim 后非空，最多 20 字）；大小写由服务层归一复用 |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+
+### 2.5.9 `footprint_tag` — 足迹–标签绑定（V39，唯一索引 `uk_footprint_tag (footprint_id, tag_id)`、索引 `idx_footprint_tag_tag (tag_id)`）
+
+多对多绑定表，无独立主键（联合主键 `FootprintTagId`）。不建外键：删足迹 / 删标签都显式清本表行；
+`idx_footprint_tag_tag` 服务「删标签解绑」与「联想按使用频次排序」的计数。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `footprint_id` | `BIGINT` | 否 | 足迹 id |
+| `tag_id` | `BIGINT` | 否 | 标签 id（归属由 `tag.user_id` 保证） |
+
+### 2.5.10 `wishlist` — 心愿单（V40，索引 `idx_wishlist_user_status (user_id, status)`、`idx_wishlist_footprint (footprint_id)`）
+
+行前的「想去哪里」：`pending → fulfilled | archived` 一步结束。`fulfill` 在同一事务里生成一条
+手工足迹（`source=manual`）并回写 `footprint_id`；删除生成的那条足迹只把本列置空，心愿单保留。
+`footprint_id` 是可空逻辑外键，不建数据库外键（删足迹时的置空由 `FootprintService` 显式完成）。
+
+| 字段 | DB 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` | 否 | 主键，自增 |
+| `user_id` | `BIGINT` | 否 | 归属用户；所有读写按它隔离 |
+| `title` | `VARCHAR(200)` | 否 | 心愿标题；生成足迹时作为默认地点名 |
+| `destination` | `VARCHAR(100)` | 是 | 目标目的地；生成足迹时作为默认城市名 |
+| `note` | `VARCHAR(500)` | 是 | 备注；生成足迹时作为默认备注 |
+| `target_year` | `INT` | 是 | 目标年份，只是愿望，不承诺具体日期 |
+| `status` | `VARCHAR(20)` | 否 | `pending` / `fulfilled` / `archived`，默认 `pending` |
+| `footprint_id` | `BIGINT` | 是 | 生成的手工足迹；删足迹时置空 |
+| `created_at` | `TIMESTAMP` | 是 | 创建时间 |
+| `fulfilled_at` | `TIMESTAMP` | 是 | 生成足迹的时间 |
 
 ### 2.6 `operation_history` — 操作历史（索引 `idx_history_trip_status (trip_id, status)`、`idx_history_user_domain (user_id, domain, status)`）
 
@@ -1620,6 +1671,12 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 37 | `V37__legacy_operation_history_types.sql` | `db/migration` | `operation_history.before_state` / `after_state` 由旧库的 `JSON` 改为 `TEXT NULL`（双方言共用 `MODIFY COLUMN`） | 极端旧库的列类型兼容：历史 `init.sql` 用 `JSON` 建过这两列，当前实体契约是 `TEXT`，而只被 Flyway `baseline` 跳过的旧库不会被 V1 等价基线改写，`ddl-auto=validate` 会报 wrong column type 启动失败；只改类型不动数据（两者均为字符串存储），列可空与实体一致、不加默认值 |
 
 | 38 | `V38__footprint_fields.sql` | `db/migration` | `footprint` 追加 6 个可空列 `province` / `district` / `stay_days` / `companions` / `transport_mode` / `per_capita_cost`，并建索引 `idx_footprint_user_province (user_id, province)` | 支撑省份筛选、年度小结与演示数据；六列可空以兼容 V35 存量行与行程同步行（后者只填 `companions`，口径见 [能力边界](capability-boundaries.md) §1.3）。**不写种子数据**：迁移只改结构，演示数据由应用侧按需写入 |
+
+| 39 | `V39__footprint_tags.sql` | `db/migration` | 新增 `tag` / `footprint_tag` 两表：`uk_tag_user_name (user_id, name)`、`uk_footprint_tag (footprint_id, tag_id)`、`idx_footprint_tag_tag (tag_id)` | 标签是用户私有词表；单独 join 表支持「按标签筛选」走索引与「删标签只解绑」，避免在 footprint 上存 JSON 数组导致全表扫描与并发覆盖。**不写种子数据** |
+
+| 40 | `V40__wishlist.sql` | `db/migration` | 新增 `wishlist` 表 + `idx_wishlist_user_status (user_id, status)` / `idx_wishlist_footprint (footprint_id)` | 行前心愿与行后足迹解耦：fulfill 同事务生成手工足迹并回写 `footprint_id`；删足迹只解绑。**不写种子数据** |
+
+| 41 | `V41__user_profile.sql` | `db/migration` | `users` 追加两个可空列 `avatar_key` / `bio` | 头像只存对象 key（复用 PhotoStore，不计照片配额）、简介为展示资料；两列可空以兼容全部存量账号，旧代码不读不影响启动 |
 
 
 

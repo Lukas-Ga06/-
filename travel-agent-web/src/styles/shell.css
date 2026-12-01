@@ -1,18 +1,9 @@
 /* ============================================================
-   应用外壳：侧栏 / 底部标签栏 / 离线提示条
-   由 global.css 拆出（P1-G）。旧悬浮玻璃外壳定义已与后置规则合并。
-   ============================================================ */
-
-/* 深色地图适配：标签、光点与说明文字改用浅色描边 */
-
-/* ============================================================
-   重设计（方向 B：内容优先的工具型）
+   应用外壳：侧栏 / 内容区 / 离线提示条
    ------------------------------------------------------------
-   本段位于文件末尾，用同名选择器覆盖前面的"液态玻璃"样式。
-   配色/圆角/阴影已通过 :root 令牌替换；这里处理布局、材质收敛与响应式。
+   侧栏是 232px 的白底导航条：品牌 → 新建旅行 → 一级导航 → 底部工具。
+   导航行固定 40px 高，选中态用浅灰底 + 加粗，不用品牌色块。
    ============================================================ */
-
-/* ---------- 外壳：悬浮玻璃边栏 → 常规固定侧栏 ---------- */
 
 .app-shell {
   display: flex;
@@ -22,37 +13,33 @@
 
 .app-sidebar {
   position: fixed;
-  display: flex;
-  flex-direction: column;
   z-index: 30;
   left: 0;
   top: 0;
   bottom: 0;
   width: var(--sidebar);
-  padding: var(--sp-4) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: 20px 16px 16px;
   background: var(--surface);
-  border: 0;
   border-right: 1px solid var(--border);
-  border-radius: 0;
-  box-shadow: none;
-  gap: var(--sp-3);
 }
+
+/* ---------- 品牌 ---------- */
 
 .app-sidebar .sb-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 2px var(--sp-2) var(--sp-3);
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.1px;
-  /* 品牌是按钮：清掉 UA 样式，保持和原 div 一致的外观，同时可聚焦 */
+  gap: 10px;
   width: 100%;
-  font-family: inherit;
-  text-align: left;
-  color: inherit;
-  background: transparent;
+  height: 32px;
+  padding: 0 4px;
   border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -62,109 +49,229 @@
   border-radius: var(--r-sm);
 }
 
-.app-sidebar .sb-brand .hn-logo {
+.sb-logo {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--r-sm);
-  background: var(--accent-weak);
-  color: var(--accent);
-  font-size: 14px;
-  box-shadow: none;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--surface);
 }
+
+.sb-logo svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sb-brand-text {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* ---------- 固定主动作 ---------- */
+
+.sb-new-trip {
+  height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sb-new-trip-text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- 一级导航 ---------- */
 
 .sb-modules {
   flex: 1;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  align-items: stretch;
   gap: 2px;
-  margin-top: 0;
-}
-
-.sb-section {
-  color: var(--ink-3);
-  padding: var(--sp-3) var(--sp-2) var(--sp-1);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  margin-top: -8px;
+  overflow-y: auto;
 }
 
 .sb-link {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--ink-2);
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  text-align: left;
+  gap: 12px;
   width: 100%;
-  padding: 7px var(--sp-2);
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
   border-radius: var(--r-sm);
-  font-size: 13px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
   font-weight: 500;
+  text-align: left;
+  cursor: pointer;
   transition:
     background 0.15s ease,
     color 0.15s ease;
 }
 
 .sb-link:hover {
-  color: var(--ink);
   background: var(--surface-2);
-  transform: none;
+  color: var(--text);
 }
-
-/* 导航图标：统一 Ant Design 图标后，尺寸与基线不再受操作系统 Emoji 字体影响 */
 
 .sb-link .sb-icon,
 .sb-link .anticon {
-  font-size: 16px;
-  width: 18px;
   display: inline-flex;
   justify-content: center;
-  flex-shrink: 0;
+  width: 20px;
+  flex: none;
+  font-size: 18px;
+  color: var(--text-2);
 }
 
-/* 固定主动作：新建行程 */
-
-.sb-new-trip {
-  margin: 0 0 var(--sp-2);
-  width: 100%;
+.sb-link:hover .sb-icon,
+.sb-link:hover .anticon {
+  color: var(--text);
 }
+
+.sb-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-link.active {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.sb-link.active .sb-icon,
+.sb-link.active .anticon {
+  color: var(--text);
+}
+
+.sb-section {
+  color: var(--text-3);
+  padding: var(--sp-3) 12px var(--sp-1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* ---------- 侧栏底部工具 ---------- */
 
 .sb-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
-  padding-top: var(--sp-2);
-  margin-top: var(--sp-2);
+}
+
+.sb-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+}
+
+.sb-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background 0.18s ease;
+}
+
+.sb-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  transition: transform 0.18s ease;
+}
+
+.sb-switch.on {
+  background: var(--ok);
+}
+
+.sb-switch.on::after {
+  transform: translateX(16px);
 }
 
 .sb-user {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  padding: 6px var(--sp-2);
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
   border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .sb-user:hover,
 .sb-user.active {
-  color: var(--ink);
   background: var(--surface-2);
 }
 
+.sb-user .sb-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.sb-user .sb-user-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .sb-user .sb-user-caret {
-  font-size: 10px;
-  color: var(--ink-3);
-  flex-shrink: 0;
+  flex: none;
+  font-size: 14px;
+  color: var(--text-4);
 }
 
 .sb-menu-label {
@@ -173,22 +280,32 @@
   gap: 8px;
 }
 
-/* 全局 AI 助手入口：不占一级导航，固定右下角 */
+/* ---------- 内容区 ---------- */
+
+.app-content {
+  flex: 1;
+  min-width: 0;
+  margin-left: var(--sidebar);
+  padding: 0;
+}
+
+/* ---------- 全局 AI 助手入口 ---------- */
+
 .assistant-fab {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: 32px;
+  bottom: 32px;
   z-index: 900;
-  width: 52px;
-  height: 52px;
-  border: none;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--grad-primary);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
   display: grid;
   place-items: center;
-  font-size: 22px;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 16px;
+  color: var(--surface);
+  background: var(--text);
+  box-shadow: 0 10px 24px rgba(21, 23, 26, 0.22);
+  font-size: 24px;
   cursor: pointer;
   transition:
     transform 0.15s ease,
@@ -197,7 +314,7 @@
 
 .assistant-fab:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 14px 30px rgba(21, 23, 26, 0.26);
 }
 
 .assistant-fab:focus-visible {
@@ -205,53 +322,8 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 720px) {
-  .assistant-fab {
-    right: 16px;
-    bottom: calc(16px + var(--safe-bottom));
-  }
-}
-
-/* 用户名独占剩余宽度并省略，避免长昵称把登出/主题按钮挤出侧栏 */
-
-.sb-user .sb-user-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sb-user .sb-avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 700;
-  background: var(--accent);
-  box-shadow: none;
-}
-
-.app-content {
-  flex: 1;
-  min-width: 0;
-  margin-left: var(--sidebar);
-  padding: var(--sp-6);
-}
-
-.app-content > .dash-wrap,
-.app-content > .trip-page,
-.app-content > .fp-page {
-  max-width: var(--content-max);
-  margin: 0 auto;
-}
-
 /* ---------- 离线提示条（PWA 离线查看缓存数据） ----------
-   固定在视口顶部、不占文档流：离线时出现，恢复在线自动消失，可手动关闭。
-   顶部内边距吃掉 iOS 刘海（viewport-fit=cover 之后才拿得到 safe-area-inset-top）。 */
+   固定在视口顶部、不占文档流：离线时出现，恢复在线自动消失，可手动关闭。 */
 
 .offline-banner {
   position: fixed;
@@ -264,7 +336,7 @@
   gap: 8px;
   padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
   font-size: 12.5px;
-  color: var(--warn);
+  color: var(--warn-text);
   background: var(--warn-weak);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow-1);
@@ -303,102 +375,80 @@
   background: var(--surface-3);
 }
 
-/* ---------- 窄屏：≤1080 收成图标栏 ---------- */
+/* ============================================================
+   窄屏：≤1080 收成图标栏（保留桌面布局，不做移动端重排）
+   ============================================================ */
 
 @media (max-width: 1080px) {
   .app-sidebar {
-    /* 覆盖旧版 ≤900px 的"横向顶栏"规则：统一成竖向图标栏 */
-    position: fixed;
-    left: 0;
-    right: auto;
-    top: 0;
-    bottom: 0;
     width: var(--sidebar-rail);
-    flex-direction: column;
-    align-items: stretch;
-    padding: var(--sp-4) var(--sp-2);
+    padding: 16px 10px;
+    gap: var(--sp-4);
   }
-}
 
-@media (max-width: 1080px) {
-  .sb-modules {
-    flex-direction: column;
-    margin: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-}
-
-@media (max-width: 1080px) {
-  .sb-footer {
-    border-top: 1px solid var(--border);
-    padding-top: var(--sp-2);
-    margin-top: var(--sp-2);
-  }
-}
-
-@media (max-width: 1080px) {
   .app-sidebar .sb-brand {
     justify-content: center;
-    padding: 2px 0 var(--sp-3);
+    padding: 0;
   }
-}
 
-@media (max-width: 1080px) {
-  .app-sidebar .sb-brand .sb-brand-text,
-  .sb-label {
+  .sb-brand-text,
+  .sb-label,
+  .sb-section,
+  .sb-user .sb-user-name,
+  .sb-new-trip-text {
     display: none;
   }
-}
 
-@media (max-width: 1080px) {
-  .sb-section {
-    display: none;
+  .sb-new-trip {
+    padding-inline: 0;
   }
-}
 
-@media (max-width: 1080px) {
+  .sb-modules {
+    margin-top: 0;
+    overflow-x: hidden;
+  }
+
   .sb-link {
     justify-content: center;
-    padding: 9px 0;
-    font-size: 16px;
+    padding: 0;
   }
-}
 
-@media (max-width: 1080px) {
-  .sb-user {
-    display: flex;
-    justify-content: center;
-    padding: 6px 0;
+  .sb-link .sb-icon,
+  .sb-link .anticon {
+    width: auto;
   }
-}
 
-@media (max-width: 1080px) {
-  .sb-user .sb-user-name {
+  .sb-count {
+    position: absolute;
+    transform: translate(14px, -14px);
+  }
+
+  .sb-footer {
+    align-items: stretch;
+  }
+
+  .sb-switch,
+  .sb-user .sb-user-caret {
     display: none;
   }
-}
 
-@media (max-width: 1080px) {
+  .sb-user {
+    justify-content: center;
+    padding: 0;
+  }
+
   .app-content {
     margin-left: var(--sidebar-rail);
-    padding: var(--sp-5);
+  }
+}
+
+@media (max-width: 720px) {
+  .assistant-fab {
+    right: 16px;
+    bottom: calc(16px + var(--safe-bottom));
   }
 }
 
 /* ============================================================
-   无障碍对比度（WCAG 2.1 AA）修正 —— 2026-11-21 axe 扫描
-   ------------------------------------------------------------
-   只调「文字色」，不改背景与色相：同一色系取更深一档，保证
-   正常字号文本 ≥ 4.5:1。每一条都对应 e2e/a11y.spec.ts 的一个失败节点，
-   修完应保持该 spec 的 critical/serious 为 0。
+   无障碍对比度（WCAG 2.1 AA）：文字色见 tokens，选中态已用正文色
    ============================================================ */
-
-/* 侧栏选中项：accent on accent-weak 4.08 → accent-hover 5.15（两处定义都覆盖，按后者生效） */
-
-.sb-link.active {
-  background: var(--accent-weak);
-  font-weight: 600;
-  box-shadow: none;
-  color: var(--accent-hover);
-}

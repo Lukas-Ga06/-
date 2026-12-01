@@ -27,6 +27,14 @@ public class User {
     @Column(length = 100)
     private String nickname;
 
+    /** 头像对象 key（PhotoStore；V41）：NULL = 没设置，前端回退到昵称首字；不计照片配额 */
+    @Column(name = "avatar_key", length = 120)
+    private String avatarKey;
+
+    /** 一句自我介绍（V41），可空；空白串按清空处理 */
+    @Column(length = 500)
+    private String bio;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

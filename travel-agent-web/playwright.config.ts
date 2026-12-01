@@ -76,16 +76,21 @@ const ALWAYS_IGNORED = ['**/visual/**'];
  */
 const DEFAULT_SPECS = [
   'a11y.spec.ts',
+  'footprint-flow.spec.ts',
   'isolation.spec.ts',
   'maplibre-vendor.spec.ts',
   'planner-form.spec.ts',
+  'province-map-retry.spec.ts',
   'run-state.spec.ts',
   'smoke.spec.ts',
   'timeline-map-linkage.spec.ts',
 ];
 
 /** 弱网项目：Chromium + CDP，独立文件与独立 npm script */
-const NETWORK_SPEC = /[\\/]network-conditions\.spec\.ts$/;
+const NETWORK_SPEC = [
+  /[\\/]network-conditions\.spec\.ts$/,
+  /[\\/]offline-precache-scope\.spec\.ts$/,
+];
 /** 多端并发：Chromium，两个独立 context 同账号 */
 const MULTI_DEVICE_SPEC = /[\\/]multi-device\.spec\.ts$/;
 
@@ -116,7 +121,7 @@ export default defineConfig({
    * 这样 `npx playwright test` 不会把专项用例一起拉进来。
    */
   projects: [
-    ... (DEFAULT_SUITE
+    ...(DEFAULT_SUITE
       ? [{ name: 'chromium', testMatch: DEFAULT_SPECS, use: { ...devices['Desktop Chrome'] } }]
       : []),
     /** 弱网/离线：CDP 只有 Chromium 有，因此固定在 Desktop Chrome 上跑 */

@@ -284,9 +284,25 @@ export interface paths {
             cookie?: never;
         };
         get: operations["me"];
-        put?: never;
+        put: operations["updateMe"];
         post?: never;
         delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadAvatar"];
+        delete: operations["deleteAvatar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -379,9 +395,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -396,9 +412,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_4"];
+        put: operations["update_5"];
         post?: never;
-        delete: operations["delete_4"];
+        delete: operations["delete_5"];
         options?: never;
         head?: never;
         patch?: never;
@@ -492,9 +508,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_3"];
+        put: operations["update_4"];
         post?: never;
-        delete: operations["delete_3"];
+        delete: operations["delete_4"];
         options?: never;
         head?: never;
         patch?: never;
@@ -539,9 +555,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
-        post: operations["create_1"];
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -558,6 +590,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["fromItinerary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importFootprints"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/footprints/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stats"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -588,9 +652,9 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_1"];
-        put: operations["update_2"];
+        put: operations["update_3"];
         post?: never;
-        delete: operations["delete_2"];
+        delete: operations["delete_3"];
         options?: never;
         head?: never;
         patch?: never;
@@ -620,9 +684,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_1"];
+        put: operations["update_2"];
         post?: never;
-        delete: operations["delete_1"];
+        delete: operations["delete_2"];
         options?: never;
         head?: never;
         patch?: never;
@@ -731,7 +795,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post: operations["add_2"];
         delete?: never;
@@ -766,7 +830,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_7"];
+        delete: operations["delete_8"];
         options?: never;
         head?: never;
         patch?: never;
@@ -798,7 +862,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_6"];
+        delete: operations["delete_7"];
         options?: never;
         head?: never;
         patch?: never;
@@ -907,7 +971,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post: operations["add_1"];
         delete?: never;
@@ -926,7 +990,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_5"];
+        delete: operations["delete_6"];
         options?: never;
         head?: never;
         patch?: never;
@@ -964,6 +1028,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trips": {
         parameters: {
             query?: never;
@@ -971,9 +1067,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1004,9 +1100,9 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get"];
-        put: operations["update"];
+        put: operations["update_1"];
         post?: never;
-        delete: operations["delete"];
+        delete: operations["delete_1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1211,7 +1307,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post: operations["add"];
         delete?: never;
@@ -1227,9 +1323,89 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/avatar/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["avatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update"];
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist/{id}/fulfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fulfill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1422,6 +1598,20 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseFootprintStatsResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["FootprintStatsResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseImportReport: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["ImportReport"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseItineraryItemDTO: {
             /** Format: int32 */
             code?: number;
@@ -1543,6 +1733,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListTagResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["TagResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseListTravelDiaryResponse: {
             /** Format: int32 */
             code?: number;
@@ -1592,6 +1789,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseListWishlistResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["WishlistResponse"][];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseMapStringLong: {
             /** Format: int32 */
             code?: number;
@@ -1630,6 +1834,13 @@ export interface components {
             /** Format: int32 */
             code?: number;
             data?: components["schemas"]["Photo"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
+        ApiResponseProfileResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["ProfileResponse"];
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
@@ -1717,7 +1928,16 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponseWishlistResponse: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["WishlistResponse"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         AuthResponse: {
+            avatarUrl?: string;
+            bio?: string;
             /** Format: int64 */
             id?: number;
             nickname?: string;
@@ -1984,6 +2204,7 @@ export interface components {
             province?: string;
             /** Format: int32 */
             stayDays?: number;
+            tags?: string[];
             transportMode?: string;
             /** Format: int64 */
             tripId?: number;
@@ -1993,6 +2214,7 @@ export interface components {
             cityName?: string;
             /** Format: int32 */
             companions?: number;
+            coverThumbUrl?: string;
             createdAt?: string;
             district?: string;
             /** Format: int64 */
@@ -2012,10 +2234,29 @@ export interface components {
             source?: string;
             /** Format: int32 */
             stayDays?: number;
+            tags?: string[];
             transportMode?: string;
             /** Format: int64 */
             tripId?: number;
             visitedAt?: string;
+        };
+        FootprintStatsResponse: {
+            byProvince?: components["schemas"]["ProvinceStat"][];
+            byTransport?: components["schemas"]["TransportStat"][];
+            byYear?: components["schemas"]["YearStat"][];
+            /** Format: int64 */
+            cityCount?: number;
+            /** Format: int64 */
+            excludedCount?: number;
+            /** Format: int64 */
+            footprintCount?: number;
+            /** Format: int64 */
+            missingCostCount?: number;
+            /** Format: int64 */
+            provinceCount?: number;
+            totalCost?: number;
+            /** Format: double */
+            totalMileageKm?: number;
         };
         FootprintYearCount: {
             /** Format: int64 */
@@ -2029,6 +2270,24 @@ export interface components {
             id?: number;
             operationType?: string;
             reason?: string;
+        };
+        ImportError: {
+            message?: string;
+            /** Format: int32 */
+            row?: number;
+        };
+        ImportReport: {
+            /** Format: int32 */
+            created?: number;
+            dryRun?: boolean;
+            errors?: components["schemas"]["ImportError"][];
+            mode?: string;
+            /** Format: int32 */
+            skipped?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            updated?: number;
         };
         ItineraryItemDTO: {
             completedAt?: string;
@@ -2194,6 +2453,25 @@ export interface components {
             provider?: string;
             url?: string;
         };
+        ProfileResponse: {
+            avatarUrl?: string;
+            bio?: string;
+            /** Format: int64 */
+            id?: number;
+            nickname?: string;
+            username?: string;
+        };
+        ProfileUpdateRequest: {
+            bio?: string;
+            nickname?: string;
+        };
+        ProvinceStat: {
+            /** Format: int64 */
+            cityCount?: number;
+            /** Format: int64 */
+            footprintCount?: number;
+            province?: string;
+        };
         RegisterRequest: {
             nickname?: string;
             password: string;
@@ -2343,6 +2621,13 @@ export interface components {
             /** Format: int64 */
             timeout?: number;
         };
+        TagResponse: {
+            /** Format: int64 */
+            id?: number;
+            name?: string;
+            /** Format: int64 */
+            usageCount?: number;
+        };
         TaskView: {
             /** Format: int32 */
             attempt?: number;
@@ -2380,6 +2665,11 @@ export interface components {
             success?: boolean;
             taskId?: string;
             toolName?: string;
+        };
+        TransportStat: {
+            /** Format: int64 */
+            count?: number;
+            transportMode?: string;
         };
         TravelDiaryRequest: {
             content?: string;
@@ -2634,6 +2924,36 @@ export interface components {
         WebhookRequest: {
             text?: string;
             username?: string;
+        };
+        WishlistRequest: {
+            destination?: string;
+            note?: string;
+            /** Format: int32 */
+            targetYear?: number;
+            title?: string;
+        };
+        WishlistResponse: {
+            createdAt?: string;
+            destination?: string;
+            /** Format: int64 */
+            footprintId?: number;
+            fulfilledAt?: string;
+            /** Format: int64 */
+            id?: number;
+            note?: string;
+            status?: string;
+            /** Format: int32 */
+            targetYear?: number;
+            title?: string;
+        };
+        YearStat: {
+            cost?: number;
+            /** Format: int64 */
+            footprintCount?: number;
+            /** Format: int64 */
+            missingCostCount?: number;
+            /** Format: int32 */
+            year?: number;
         };
     };
     responses: never;
@@ -3110,6 +3430,30 @@ export interface operations {
             };
         };
     };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProfileResponse"];
+                };
+            };
+        };
+    };
     deleteMe: {
         parameters: {
             query?: never;
@@ -3130,6 +3474,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    uploadAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProfileResponse"];
+                };
+            };
+        };
+    };
+    deleteAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProfileResponse"];
                 };
             };
         };
@@ -3280,7 +3671,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 tripId?: number;
@@ -3305,7 +3696,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -3329,7 +3720,7 @@ export interface operations {
             };
         };
     };
-    update_4: {
+    update_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -3355,7 +3746,7 @@ export interface operations {
             };
         };
     };
-    delete_4: {
+    delete_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -3516,7 +3907,7 @@ export interface operations {
             };
         };
     };
-    update_3: {
+    update_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -3542,7 +3933,7 @@ export interface operations {
             };
         };
     };
-    delete_3: {
+    delete_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -3610,7 +4001,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 tripId?: number;
@@ -3618,6 +4009,7 @@ export interface operations {
                 year?: number;
                 province?: string;
                 keyword?: string;
+                tag?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -3638,7 +4030,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -3662,6 +4054,28 @@ export interface operations {
             };
         };
     };
+    export: {
+        parameters: {
+            query?: {
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     fromItinerary: {
         parameters: {
             query?: never;
@@ -3680,6 +4094,55 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseFootprintResponse"];
+                };
+            };
+        };
+    };
+    importFootprints: {
+        parameters: {
+            query?: {
+                mode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseImportReport"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFootprintStatsResponse"];
                 };
             };
         };
@@ -3726,7 +4189,7 @@ export interface operations {
             };
         };
     };
-    update_2: {
+    update_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -3752,7 +4215,7 @@ export interface operations {
             };
         };
     };
-    delete_2: {
+    delete_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -3825,7 +4288,7 @@ export interface operations {
             };
         };
     };
-    update_1: {
+    update_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -3851,7 +4314,7 @@ export interface operations {
             };
         };
     };
-    delete_1: {
+    delete_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -4015,7 +4478,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 limit?: number;
@@ -4082,7 +4545,7 @@ export interface operations {
             };
         };
     };
-    delete_7: {
+    delete_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -4126,7 +4589,7 @@ export interface operations {
             };
         };
     };
-    delete_6: {
+    delete_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -4309,7 +4772,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 limit?: number;
@@ -4356,7 +4819,7 @@ export interface operations {
             };
         };
     };
-    delete_5: {
+    delete_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -4420,7 +4883,51 @@ export interface operations {
             };
         };
     };
-    list: {
+    tags: {
+        parameters: {
+            query?: {
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTagResponse"];
+                };
+            };
+        };
+    };
+    deleteTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    list_1: {
         parameters: {
             query?: {
                 limit?: number;
@@ -4443,7 +4950,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4509,7 +5016,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4535,7 +5042,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4991,7 +5498,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: {
                 limit?: number;
@@ -5042,7 +5549,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 limit?: number;
@@ -5095,6 +5602,170 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePhoto"];
+                };
+            };
+        };
+    };
+    avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListWishlistResponse"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WishlistRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWishlistResponse"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WishlistRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWishlistResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWishlistResponse"];
+                };
+            };
+        };
+    };
+    fulfill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FootprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWishlistResponse"];
                 };
             };
         };

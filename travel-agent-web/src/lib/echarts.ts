@@ -9,10 +9,14 @@
  * 约定：业务文件不要再直接 `import 'echarts'`，需要新图表/组件时**在这里追加**，
  * 否则要么被摇掉（图表空白），要么把全量包又带回来。
  *
+ * 为什么用命名导入 + 手工对象而不是 `import * as echarts`：命名空间对象会让 Rollup
+ * 保留 `echarts/core` 的全部导出（含 `registerMap` / `parseGeoJSON`），地图模块因此被
+ * 绑进基础 chunk，既顶破 600KB 预算、又让地图块无法真正懒加载（M4 实测）。
+ *
  * 类型：`echarts/core` 不导出全量 `EChartsOption`（那是 all 入口的宽松类型），
  * 所以用 `ComposeOption` 组合已注册模块的 option 类型；实例类型用 `EChartsType`。
  */
-import * as echarts from 'echarts/core';
+import { init, use as echartsUse } from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import {
   GridComponent,
@@ -28,10 +32,11 @@ import type {
   LegendComponentOption,
   TitleComponentOption,
   TooltipComponentOption,
+  VisualMapComponentOption,
 } from 'echarts/components';
 import type { ComposeOption } from 'echarts/core';
 
-echarts.use([
+echartsUse([
   // 图表（预算/支出的饼+柱、趋势折线）
   BarChart,
   LineChart,
@@ -59,10 +64,12 @@ export type ECOption = ComposeOption<
   | GridComponentOption
   | LegendComponentOption
   | TooltipComponentOption
+  | VisualMapComponentOption
 >;
 
 export type { EChartsType } from 'echarts/core';
 
-/** 已注册好所需模块的 echarts 实例命名空间（`init` / `graphic` 等） */
+/** 已注册好所需模块的精简 echarts 入口（`init` / `use`） */
+const echarts = { init, use: echartsUse };
 export { echarts };
 export default echarts;

@@ -1,28 +1,42 @@
-import { useEffect, useState } from 'react';
-import { App, Button, Checkbox, Input, Modal, Tag } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { App, Button, Checkbox, Input, Modal, Slider, Tag } from 'antd';
 import {
+  CameraOutlined,
   DeleteOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   LogoutOutlined,
   MoonOutlined,
+  SaveOutlined,
   SunOutlined,
 } from '@ant-design/icons';
+import Cropper from 'react-easy-crop';
+import type { Area, Point } from 'react-easy-crop';
 import { useNavigate } from 'react-router-dom';
 import { systemStatus, type SystemStatus } from '../../api/assistant';
-import { deleteAccountApi, exportAccountDataApi, signOut } from '../../api/auth';
+import {
+  deleteAccountApi,
+  deleteAvatarApi,
+  exportAccountDataApi,
+  signOut,
+  updateProfileApi,
+  uploadAvatarApi,
+} from '../../api/auth';
 import { getErrorStatus } from '../../api/client';
+import { useAccessTicket } from '../../api/ticket';
 import { runtimeTimelineRows } from '../../lib/systemStatus';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 import { useTripStore } from '../../store/tripStore';
 import AppShell from '../../components/AppShell';
+import { cropImageToBlob } from './cropImage';
 import './profile.css';
 
 export default function Profile() {
   const navigate = useNavigate();
   const { message } = App.useApp();
   const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
   const trips = useTripStore((s) => s.trips);
   const loadTrips = useTripStore((s) => s.loadTrips);
   const themeMode = useThemeStore((s) => s.mode);
@@ -38,6 +52,110 @@ export default function Profile() {
 
   // 导出数据：只读动作，与注销各自维护 busy/错误，互不禁用
   const [exportBusy, setExportBusy] = useState(false);
+
+  // V41 资料：昵称 / 简介 / 头像。头像读取要走 media-read 票据（<img> 不带 Authorization）
+  const ticket = useAccessTicket('media-read');
+  const [nicknameDraft, setNicknameDraft] = useState(user?.nickname ?? '');
+  const [bioDraft, setBioDraft] = useState(user?.bio ?? '');
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [cropArea, setCropArea] = useState<Area | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  // 资料保存 / 换头像后以 store 为准回填草稿；user 的其它变化（在线校验）也同步
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 草稿跟随 store 的显式变化，比较后再 set
+    setNicknameDraft((prev) => (prev === (user?.nickname ?? '') ? prev : (user?.nickname ?? '')));
+    setBioDraft((prev) => (prev === (user?.bio ?? '') ? prev : (user?.bio ?? '')));
+  }, [user?.nickname, user?.bio]);
+
+  const avatarSrc = user?.avatarUrl
+    ? `${user.avatarUrl}${user.avatarUrl.includes('?') ? '&' : '?'}ticket=${encodeURIComponent(ticket ?? '')}`
+    : null;
+
+  const saveProfile = async () => {
+    setProfileBusy(true);
+    try {
+      const profile = await updateProfileApi({
+        nickname: nicknameDraft.trim() || null,
+        bio: bioDraft.trim() || null,
+      });
+      if (user) {
+        setUser({
+          ...user,
+          nickname: profile.nickname,
+          bio: profile.bio ?? null,
+          avatarUrl: profile.avatarUrl ?? user.avatarUrl ?? null,
+        });
+      }
+      message.success('资料已保存');
+    } catch (error: any) {
+      message.error(error?.message || '资料保存失败，请重试');
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const readAvatarFile = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      message.error('请选择图片文件');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      message.error('头像不能超过 2MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCrop({ x: 0, y: 0 });
+      setZoom(1);
+      setCropArea(null);
+      setCropSrc(typeof reader.result === 'string' ? reader.result : null);
+    };
+    reader.onerror = () => message.error('图片读取失败，请重新选择');
+    reader.readAsDataURL(file);
+  };
+
+  const saveAvatar = async () => {
+    if (!cropSrc || !cropArea) return;
+    setAvatarBusy(true);
+    try {
+      const blob = await cropImageToBlob(cropSrc, cropArea);
+      const profile = await uploadAvatarApi(new File([blob], 'avatar.jpg', { type: 'image/jpeg' }));
+      if (user) {
+        setUser({
+          ...user,
+          nickname: profile.nickname,
+          bio: profile.bio ?? user.bio ?? null,
+          avatarUrl: profile.avatarUrl ?? null,
+        });
+      }
+      setCropSrc(null);
+      message.success('头像已更新');
+    } catch (error: any) {
+      message.error(error?.message || '头像上传失败，请重试');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const removeAvatar = async () => {
+    setAvatarBusy(true);
+    try {
+      const profile = await deleteAvatarApi();
+      if (user) {
+        setUser({ ...user, avatarUrl: profile.avatarUrl ?? null });
+      }
+      message.success('头像已删除');
+    } catch (error: any) {
+      message.error(error?.message || '删除头像失败，请重试');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   useEffect(() => {
     loadTrips().catch(() => undefined);
@@ -130,12 +248,98 @@ export default function Profile() {
       <div className="profile-page">
         <div className="profile-card fade-up">
           <div className="profile-head">
-            <div className="profile-avatar">{(user?.nickname || user?.username || '旅')[0]}</div>
-            <div>
+            <div className="profile-avatar" data-testid="profile-avatar">
+              {avatarSrc ? (
+                <img src={avatarSrc} alt="我的头像" />
+              ) : (
+                (user?.nickname || user?.username || '旅')[0]
+              )}
+            </div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 19, fontWeight: 800 }}>
                 {user?.nickname ?? user?.username}
               </div>
               <div style={{ color: 'var(--ink-3)', fontSize: 12.5 }}>@{user?.username}</div>
+              {user?.bio ? (
+                <div className="profile-bio" data-testid="profile-bio-text">
+                  {user.bio}
+                </div>
+              ) : null}
+            </div>
+            <div className="profile-avatar-actions">
+              <Button
+                size="small"
+                icon={<CameraOutlined />}
+                loading={avatarBusy}
+                onClick={() => avatarInputRef.current?.click()}
+                data-testid="avatar-pick"
+              >
+                更换头像
+              </Button>
+              {user?.avatarUrl ? (
+                <Button
+                  size="small"
+                  type="text"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() => void removeAvatar()}
+                  data-testid="avatar-remove"
+                >
+                  删除头像
+                </Button>
+              ) : null}
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                data-testid="avatar-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) readAvatarFile(file);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="profile-edit" data-testid="profile-editor">
+            <div className="profile-edit-title">
+              <b>个人资料</b>
+              <span>昵称与简介会显示在足迹、心愿单等页面</span>
+            </div>
+            <label className="profile-field">
+              <span>昵称</span>
+              <Input
+                value={nicknameDraft}
+                maxLength={100}
+                placeholder="显示名称"
+                data-testid="profile-nickname"
+                onChange={(event) => setNicknameDraft(event.target.value)}
+              />
+            </label>
+            <label className="profile-field">
+              <span>简介</span>
+              <Input.TextArea
+                value={bioDraft}
+                maxLength={500}
+                showCount
+                rows={3}
+                placeholder="一句话介绍自己"
+                data-testid="profile-bio"
+                onChange={(event) => setBioDraft(event.target.value)}
+              />
+            </label>
+            <div className="profile-edit-actions">
+              <Button
+                type="primary"
+                icon={<SaveOutlined />}
+                loading={profileBusy}
+                onClick={() => void saveProfile()}
+                data-testid="profile-save"
+              >
+                保存资料
+              </Button>
             </div>
           </div>
 
@@ -383,6 +587,35 @@ export default function Profile() {
           </div>
         </div>
       </div>
+
+      <Modal
+        title="裁剪头像"
+        open={cropSrc !== null}
+        onCancel={() => setCropSrc(null)}
+        onOk={() => void saveAvatar()}
+        confirmLoading={avatarBusy}
+        okText="设为头像"
+        cancelText="取消"
+        width={460}
+        destroyOnHidden
+      >
+        <div className="profile-crop">
+          {cropSrc ? (
+            <Cropper
+              image={cropSrc}
+              crop={crop}
+              zoom={zoom}
+              aspect={1}
+              cropShape="round"
+              showGrid={false}
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={(_area, pixels) => setCropArea(pixels)}
+            />
+          ) : null}
+        </div>
+        <Slider min={1} max={3} step={0.1} value={zoom} aria-label="缩放头像" onChange={setZoom} />
+      </Modal>
 
       <Modal
         title="注销账号"

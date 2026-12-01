@@ -1031,4 +1031,163 @@ class FootprintApiTest extends IntegrationTestSupport {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/footprint-photos/1/raw")).andExpect(status().isUnauthorized());
     }
+
+    // ==================== V39 标签 ====================
+
+    @Test
+    @DisplayName("标签：同名词复用、忽略大小写、联想按使用频次排序且最多 10 条")
+    void tagsAreReusedAndSuggestionsRanked() throws Exception {
+        Account account = registerNew();
+        JsonNode first = createFull(account, """
+                {"placeName":"外滩","cityName":"上海","visitedAt":"2026-05-02T10:30:00",
+                 "province":"上海市","tags":["蜜月","海边","蜜月"]}
+                """);
+        // 去重后按名称升序
+        assertThat(first.path("tags").size()).isEqualTo(2);
+        assertThat(first.path("tags").get(0).asText()).isEqualTo("海边");
+        assertThat(first.path("tags").get(1).asText()).isEqualTo("蜜月");
+
+        createFull(account, """
+                {"placeName":"鼓浪屿","cityName":"厦门","visitedAt":"2025-08-09T09:30:00",
+                 "tags":["蜜月","Beach"]}
+                """);
+        createFull(account, """
+                {"placeName":"平江路","cityName":"苏州","visitedAt":"2024-05-03T16:45:00",
+                 "tags":["beach"]}
+                """);
+
+        MvcResult tagsResult = mockMvc.perform(get("/api/tags").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode tags = body(tagsResult).path("data");
+        // 三个名字：蜜月(2)、Beach(2，与 beach 复用同一行)、海边(1)；同频按名称升序
+        assertThat(tags.size()).isEqualTo(3);
+        assertThat(tags.get(0).path("name").asText()).isEqualTo("Beach");
+        assertThat(tags.get(0).path("usageCount").asLong()).isEqualTo(2);
+        assertThat(tags.get(1).path("name").asText()).isEqualTo("蜜月");
+        assertThat(tags.get(1).path("usageCount").asLong()).isEqualTo(2);
+        assertThat(tags.get(2).path("name").asText()).isEqualTo("海边");
+
+        // 联想关键词过滤
+        mockMvc.perform(get("/api/tags?keyword=海").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].name").value("海边"));
+
+        // 标签筛选忽略大小写，并与年份组合在同一层 AND
+        mockMvc.perform(get("/api/footprints?tag=beach").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(2));
+        mockMvc.perform(get("/api/footprints?tag=蜜月&year=2025").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(1))
+                .andExpect(jsonPath("$.data[0].placeName").value("鼓浪屿"));
+    }
+
+    @Test
+    @DisplayName("标签：修改传空数组清空、非本人标签 404、删标签只解绑不删足迹")
+    void tagReplacementDeletionAndIsolation() throws Exception {
+        Account owner = registerNew();
+        Account other = registerNew();
+        JsonNode created = createFull(owner, """
+                {"placeName":"外滩","cityName":"上海","visitedAt":"2026-05-02T10:30:00","tags":["蜜月","亲子"]}
+                """);
+        long footprintId = created.path("id").asLong();
+        createFull(owner, """
+                {"placeName":"平江路","cityName":"苏州","visitedAt":"2026-05-03T09:00:00","tags":["蜜月"]}
+                """);
+
+        // 别的用户看不到、也删不了别人的标签
+        mockMvc.perform(get("/api/tags").header("Authorization", other.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get("/api/footprints?tag=蜜月").header("Authorization", other.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(0));
+
+        long tagId = body(mockMvc.perform(get("/api/tags?keyword=亲子").header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andReturn()).path("data").get(0).path("id").asLong();
+        mockMvc.perform(delete("/api/tags/" + tagId).header("Authorization", other.bearer()))
+                .andExpect(status().isNotFound());
+
+        // 修改传空数组 = 清空该足迹的标签；足迹本身与其它标签不受影响
+        mockMvc.perform(put("/api/footprints/" + footprintId)
+                        .header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tags\":[]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tags.length()").value(0));
+        // 清空的是该足迹的全部标签：另一条足迹的「蜜月」还在
+        mockMvc.perform(get("/api/footprints?tag=亲子").header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(0));
+        mockMvc.perform(get("/api/footprints?tag=蜜月").header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(1));
+
+        // 删标签：绑定行清掉，足迹保留（DoD：删标签不删足迹）
+        mockMvc.perform(delete("/api/tags/" + tagId).header("Authorization", owner.bearer()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/footprints?tag=亲子").header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(0));
+        mockMvc.perform(get("/api/footprints").header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(2));
+        mockMvc.perform(delete("/api/tags/" + tagId).header("Authorization", owner.bearer()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("标签：单条最多 10 个、单名最多 20 字，超限 400 且不落库")
+    void tagLimitsAreEnforced() throws Exception {
+        Account account = registerNew();
+        String eleven = "[\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\",\"t8\",\"t9\",\"t10\",\"t11\"]";
+        mockMvc.perform(post("/api/footprints")
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"placeName\":\"外滩\",\"tags\":" + eleven + "}"))
+                .andExpect(status().isBadRequest());
+        String tooLong = "a".repeat(21);
+        mockMvc.perform(post("/api/footprints")
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"placeName\":\"外滩\",\"tags\":[\"" + tooLong + "\"]}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/footprints").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.total").value(0));
+    }
+
+    @Test
+    @DisplayName("列表封面：有照片时带 coverThumbUrl（第一张的 thumb），没有照片时为 null")
+    void listCarriesCoverThumbUrl() throws Exception {
+        Account account = registerNew();
+        long footprintId = createManual(account, null, "外滩", "上海", "2026-05-02T10:30:00")
+                .path("id").asLong();
+
+        mockMvc.perform(get("/api/footprints").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].coverThumbUrl").value(nullValue()));
+
+        long firstPhotoId = uploadPhoto(account, footprintId, jpegFile("外滩.jpg", jpegOf(80, 60)));
+        MvcResult listed = mockMvc.perform(get("/api/footprints").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode item = body(listed).path("data").get(0);
+        assertThat(item.path("coverThumbUrl").asText())
+                .isEqualTo("/api/footprint-photos/" + firstPhotoId + "/raw?variant=thumb");
+        mockMvc.perform(get(item.path("coverThumbUrl").asText()).header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", startsWith("image/jpeg")));
+
+        // 追加第二张不改变封面：封面取 sort_order 最小的第一张
+        uploadPhoto(account, footprintId, jpegFile("夜景.jpg", jpegOf(80, 60)));
+        MvcResult listedAgain = mockMvc.perform(get("/api/footprints").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(body(listedAgain).path("data").get(0).path("coverThumbUrl").asText())
+                .isEqualTo("/api/footprint-photos/" + firstPhotoId + "/raw?variant=thumb");
+    }
 }

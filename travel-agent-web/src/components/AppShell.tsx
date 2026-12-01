@@ -146,8 +146,19 @@ export default function AppShell({
             onClick={() => navigate('/')}
             aria-label="回到首页"
           >
-            <span className="hn-logo" aria-hidden="true">
-              <CompassOutlined />
+            <span className="sb-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M2 12h20" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                <ellipse
+                  cx="12"
+                  cy="12"
+                  rx="4.5"
+                  ry="4.5"
+                  fill="var(--accent)"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                />
+              </svg>
             </span>
             <span className="sb-brand-text">AI 智能旅行助手</span>
           </button>
@@ -160,7 +171,7 @@ export default function AppShell({
             className="sb-new-trip"
             onClick={() => navigate('/planner')}
           >
-            新建旅行
+            <span className="sb-new-trip-text">新建旅行</span>
           </Button>
 
           <nav className="sb-modules" aria-label="主导航">
@@ -185,17 +196,23 @@ export default function AppShell({
             <Suspense fallback={<span className="sb-icon" aria-hidden="true" />}>
               <ReminderBell />
             </Suspense>
-            <Tooltip title={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}>
-              <Button
-                type="text"
-                size="small"
-                title={themeMode === 'dark' ? '切换到浅色' : '切换到暗色'}
-                aria-label={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}
-                data-testid="theme-toggle-sidebar"
-                icon={themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
-                onClick={toggleTheme}
+            <button
+              type="button"
+              className={`sb-link sb-theme ${themeMode === 'dark' ? 'is-dark' : ''}`}
+              title={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}
+              aria-label={themeMode === 'dark' ? '切换到浅色模式' : '切换到暗色模式'}
+              data-testid="theme-toggle-sidebar"
+              onClick={toggleTheme}
+            >
+              <span className="sb-icon" aria-hidden="true">
+                {themeMode === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+              </span>
+              <span className="sb-label">深色模式</span>
+              <span
+                className={`sb-switch ${themeMode === 'dark' ? 'on' : ''}`}
+                aria-hidden="true"
               />
-            </Tooltip>
+            </button>
             <Dropdown menu={{ items: accountItems }} trigger={['click']} placement="topRight">
               <button
                 type="button"

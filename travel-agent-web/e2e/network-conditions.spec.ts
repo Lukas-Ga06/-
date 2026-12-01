@@ -29,7 +29,7 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
     await page.goto('/', { waitUntil: 'commit' });
     // 首屏就绪的判定：页头出现 + 主内容区有真实文字（不是骨架屏）
     await expect(page.locator('.dash-greeting')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('home-new-trip')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('home-quick-plan')).toBeVisible({ timeout: 20_000 });
     const firstScreenMs = Date.now() - startedAt;
 
     // 阈值 20s 是刻意放宽的稳定线：实测 Slow-3G 下 ~8s，留 2.5 倍余量吃 CI 抖动
@@ -37,7 +37,7 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
 
     // 首屏之外，样式也真的到了（不是「白底黑字先出来」）：侧栏/卡片有实际盒模型
     const painted = await page.evaluate(() => {
-      const card = document.querySelector('.dash-card');
+      const card = document.querySelector('.k-card');
       const sidebar = document.querySelector('aside.app-sidebar');
       const s = card ? getComputedStyle(card) : null;
       return {
@@ -96,7 +96,7 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
 
     // ---- 不白屏：外壳与已渲染内容仍在，且有可见文字 ----
     await expect(page.locator('.dash-greeting')).toBeVisible();
-    await expect(page.getByTestId('home-new-trip')).toBeVisible();
+    await expect(page.getByTestId('home-quick-plan')).toBeVisible();
     const bodyText = (await page.locator('body').innerText()).trim();
     expect(bodyText.length).toBeGreaterThan(50);
     // 没有错误边界兜底页 / 空挂载点

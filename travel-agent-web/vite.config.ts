@@ -136,15 +136,29 @@ export default defineConfig(({ mode }) => ({
         cleanupOutdatedCaches: true,
         // 地图引擎不进 precache：它是按需加载的大文件，预缓存会让所有用户白下载 1.6 MB；
         // 地图页真正打开时走浏览器 HTTP 缓存（vendor URL 带版本号，可安全长缓存）。
-        // bundle-stats.html 只在 analyze 模式产生，也不该被当成 app shell 预缓存。
-        // 足迹记录页是深层路由（登录 + 有足迹数据才会打开），同样不进 precache：它的 chunk/CSS
-        // 只服务这一个页面，预缓存会挤占 2.30 MiB 的 app shell 预算；首次访问按网络加载，
-        // 之后走浏览器 HTTP 缓存。离线状态下该路由拿不到 chunk（按设计接受，主路由不受影响）。
+        // bundle-stats.html/json 只在 analyze 模式产生，是取证产物，不该被当成 app shell 预缓存。
+        // 足迹记录页、个人资料页、统计页、心愿单页、知识库页与登录页都是按需路由，
+        // 地图图表块（echarts-map）也只在统计页地图打开时下载：它们不进 precache，避免挤占
+        // 2.30 MiB 的 app shell 预算；首次访问按网络加载，之后走浏览器 HTTP 缓存。
+        // 登录页离线不可用是产品语义：登录本来就要连服务端，未登录状态也不会进主路由。
+        // 离线只保证主路由与已打开的行程抽屉可用（Trip 抽屉仍静态依赖基础 echarts）。
         globIgnores: [
           '**/vendor/maplibre/**',
           '**/bundle-stats.html',
+          '**/bundle-stats.json',
           '**/RecordsPage-*.js',
           '**/RecordsPage-*.css',
+          '**/ProfilePage-*.js',
+          '**/ProfilePage-*.css',
+          '**/StatsPage-*.js',
+          '**/StatsPage-*.css',
+          '**/WishlistPage-*.js',
+          '**/WishlistPage-*.css',
+          '**/KnowledgePage-*.js',
+          '**/KnowledgePage-*.css',
+          '**/LoginPage-*.js',
+          '**/LoginPage-*.css',
+          '**/echarts-map-*.js',
         ],
         // 不动 precache：仍只预缓存 app shell（构建产物 + SPA 回退），不扩大体积。
         // runtimeCaching 只管下面这一条：离线时能继续看已打开过的行程。
@@ -168,9 +182,15 @@ export default defineConfig(({ mode }) => ({
         ],
       },
     }),
-    // 只有 npm run analyze（vite build --mode analyze）才产出交互式包体分析页
+    // 只有 npm run analyze（vite build --mode analyze）才产出包体分析产物：
+    // - bundle-stats.html 给人看（treemap）；
+    // - bundle-stats.json 给脚本读（raw-data：nodeParts/moduleParts 可聚合出 entry 构成）。
+    // 两者都不进生产构建，也不进 precache（workbox globIgnores 已排除）。
     ...(mode === 'analyze'
-      ? [visualizer({ filename: 'dist/bundle-stats.html', gzipSize: true, open: false })]
+      ? [
+          visualizer({ filename: 'dist/bundle-stats.html', gzipSize: true, open: false }),
+          visualizer({ filename: 'dist/bundle-stats.json', template: 'raw-data' }),
+        ]
       : []),
   ],
   build: {
@@ -190,6 +210,15 @@ export default defineConfig(({ mode }) => ({
           // echarts / zrender 较大且被多个懒加载页面共享，单独成块便于长期缓存。
           // 地图引擎不再进入这里：它由 maplibreLoader 运行时按需加载，不参与分块。
           if (id.includes('echarts') || id.includes('zrender')) {
+            // 地图系列只在足迹地图打开时动态加载：单独成块，避免把基础 echarts chunk
+            // 顶破 600KB 预算；基础图表仍命中长期缓存。
+            if (
+              /echarts[\\/]lib[\\/](chart[\\/]map|component[\\/](geo|visualMap|helper[\\/](MapDraw|roamHelper))|coord[\\/]geo)/.test(
+                id,
+              )
+            ) {
+              return 'echarts-map';
+            }
             return 'echarts';
           }
           // 其余依赖（含 antd / rc-* / react）交给 Rollup 自动分块：

@@ -197,6 +197,8 @@ const FOOTPRINTS = [
     transportMode: 'train',
     perCapitaCost: 680,
     photoCount: 3,
+    coverThumbUrl: '/api/footprint-photos/11/raw?variant=thumb',
+    tags: ['海边', '蜜月'],
     createdAt: '2026-10-03T09:00:00',
   },
   {
@@ -216,6 +218,8 @@ const FOOTPRINTS = [
     transportMode: 'flight',
     perCapitaCost: null,
     photoCount: 2,
+    coverThumbUrl: '/api/footprint-photos/21/raw?variant=thumb',
+    tags: ['亲子'],
     createdAt: '2026-07-19T10:00:00',
   },
   {
@@ -255,6 +259,7 @@ const FOOTPRINTS = [
     transportMode: 'drive',
     perCapitaCost: 420,
     photoCount: 0,
+    tags: ['出差'],
     createdAt: '2025-12-25T09:30:00',
   },
   {
@@ -274,6 +279,8 @@ const FOOTPRINTS = [
     transportMode: 'ship',
     perCapitaCost: 510,
     photoCount: 1,
+    coverThumbUrl: '/api/footprint-photos/31/raw?variant=thumb',
+    tags: ['蜜月'],
     createdAt: '2025-08-10T08:00:00',
   },
   {
@@ -341,6 +348,80 @@ const FOOTPRINT_YEARS = [
   { year: 2024, count: 2 },
 ];
 
+/** 足迹统计（M3）：与 12-footprint 的演示足迹同量级，图表四张都有数据 */
+const FOOTPRINT_STATS = {
+  footprintCount: 8,
+  cityCount: 5,
+  provinceCount: 3,
+  excludedCount: 1,
+  totalMileageKm: 2764.3,
+  totalCost: 6200,
+  missingCostCount: 2,
+  byProvince: [
+    { province: '浙江省', footprintCount: 3, cityCount: 2 },
+    { province: '四川省', footprintCount: 3, cityCount: 2 },
+    { province: '北京市', footprintCount: 2, cityCount: 1 },
+  ],
+  byYear: [
+    { year: 2026, footprintCount: 3, cost: 2600, missingCostCount: 1 },
+    { year: 2025, footprintCount: 3, cost: 2400, missingCostCount: 0 },
+    { year: 2024, footprintCount: 2, cost: 1200, missingCostCount: 1 },
+  ],
+  byTransport: [
+    { transportMode: 'train', count: 4 },
+    { transportMode: 'flight', count: 3 },
+    { transportMode: 'unset', count: 1 },
+  ],
+};
+
+/** 心愿单（V40）：三种状态各给数据，默认「待实现」页签只显示前两条 */
+const WISHLISTS = [
+  {
+    id: 1,
+    title: '去冰岛看极光',
+    destination: '雷克雅未克',
+    note: '冬天去，住一次玻璃屋。',
+    targetYear: 2027,
+    status: 'pending',
+    footprintId: null,
+    createdAt: '2026-11-20T09:00:00',
+    fulfilledAt: null,
+  },
+  {
+    id: 2,
+    title: '去挪威看峡湾',
+    destination: '奥斯陆',
+    note: null,
+    targetYear: null,
+    status: 'pending',
+    footprintId: null,
+    createdAt: '2026-11-18T09:00:00',
+    fulfilledAt: null,
+  },
+  {
+    id: 3,
+    title: '去京都看红叶',
+    destination: '京都',
+    note: '十一月去',
+    targetYear: 2026,
+    status: 'fulfilled',
+    footprintId: 4,
+    createdAt: '2026-01-05T09:00:00',
+    fulfilledAt: '2026-11-15T18:00:00',
+  },
+  {
+    id: 4,
+    title: '去南美徒步',
+    destination: '巴塔哥尼亚',
+    note: null,
+    targetYear: 2028,
+    status: 'archived',
+    footprintId: null,
+    createdAt: '2026-02-01T09:00:00',
+    fulfilledAt: null,
+  },
+];
+
 /**
  * 卡片照片：三张纯色 PNG（体积 100 字节级、无外网依赖），按 id 循环取色。
  * 真照片会让基线依赖素材文件；纯色块足够验证「照片区占了多大、排了几张」。
@@ -403,10 +484,7 @@ export interface ApiMockOptions {
 }
 
 /** 把 /api/** 全部接管；未列出的路径返回 data:null（调用方按缺失降级） */
-export async function installApiMocks(
-  page: Page,
-  options: ApiMockOptions = {},
-): Promise<void> {
+export async function installApiMocks(page: Page, options: ApiMockOptions = {}): Promise<void> {
   await page.route('**/api/**', async (route: Route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -414,7 +492,15 @@ export async function installApiMocks(
     const method = req.method();
 
     if (method === 'GET' && path === '/auth/me') {
-      return route.fulfill(ok({ id: 1, username: 'demo', nickname: '旅行者' }));
+      return route.fulfill(
+        ok({
+          id: 1,
+          username: 'demo',
+          nickname: '旅行者',
+          bio: '在路上，记录每一次出发。',
+          avatarUrl: '/api/users/1/avatar/raw',
+        }),
+      );
     }
     if (method === 'GET' && path === '/trips/map') {
       return route.fulfill(
@@ -502,13 +588,37 @@ export async function installApiMocks(
         ok({ ticket: 'visual-ticket', expiresInSeconds: 300, purpose: 'media-read' }),
       );
     }
+    if (method === 'GET' && path === '/footprints/stats') {
+      return route.fulfill(ok(FOOTPRINT_STATS));
+    }
     if (method === 'GET' && path === '/footprints/years') {
       return route.fulfill(ok(FOOTPRINT_YEARS));
+    }
+    if (method === 'GET' && path === '/wishlist') {
+      const status = url.searchParams.get('status');
+      const rows = status ? WISHLISTS.filter((wish) => wish.status === status) : WISHLISTS;
+      return route.fulfill(ok(rows));
+    }
+    if (method === 'GET' && path === '/tags') {
+      // 标签联想：使用频次降序、同频按名称升序，最多 10 条（与后端口径一致）
+      const keyword = url.searchParams.get('keyword')?.trim().toLowerCase();
+      const all = [
+        { id: 1, name: '蜜月', usageCount: 2 },
+        { id: 2, name: '亲子', usageCount: 1 },
+        { id: 3, name: '出差', usageCount: 1 },
+        { id: 4, name: '海边', usageCount: 1 },
+      ];
+      const rows = keyword ? all.filter((tag) => tag.name.toLowerCase().includes(keyword)) : all;
+      return route.fulfill(ok(rows.slice(0, 10)));
     }
     const rawPhoto = /^\/footprint-photos\/(\d+)\/raw$/.exec(path);
     if (method === 'GET' && rawPhoto) {
       const tone = PHOTO_TONES[Number(rawPhoto[1]) % PHOTO_TONES.length];
       return route.fulfill({ status: 200, contentType: 'image/png', body: tone });
+    }
+    const userAvatar = /^\/users\/(\d+)\/avatar\/raw$/.exec(path);
+    if (method === 'GET' && userAvatar) {
+      return route.fulfill({ status: 200, contentType: 'image/png', body: PHOTO_TONES[0] });
     }
     const photoList = /^\/footprints\/(\d+)\/photos$/.exec(path);
     if (method === 'GET' && photoList) {

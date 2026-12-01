@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -25,15 +25,16 @@
 | antd / @ant-design/icons | ^5.21.4 / ^5.5.1 | 组件库（`ConfigProvider` + `zh_CN`）与图标 |
 | axios | ^1.7.7 | REST 请求，`baseURL: '/api'` |
 | echarts | ^6.1.0 | 预算图、记账分类图、回顾统计 |
-| 高德 JS API / maplibre-gl | 2.0 / **6.15.0**（精确锁定，无 `^`） | 行程页 2D/3D 地图（高德）/ 足迹球体投影（MapLibre + 高德栅格底图） |
+| 高德 JS API / maplibre-gl | 2.0 / **6.19.0**（精确锁定，无 `^`） | 行程页 2D/3D 地图（高德）/ 足迹球体投影（MapLibre + 高德栅格底图） |
 | zustand | ^4.5.5 | 全局状态（5 个 store，见第 5 节） |
 | dayjs | ^1.11.13 | 日期格式化与 Day 映射 |
 | vitest / happy-dom | ^4.1.12 / ^21.0.4 | 单元测试；组件类用例的 DOM 环境 |
 | @testing-library/react | ^16.3.3 | 组件测试（现有用例偏逻辑，见第 9 节） |
 | @playwright/test | ^1.64.1 | e2e 冒烟 |
 
-**依赖安全结论（第九批更正）**：`maplibre-gl` 固定为精确 `6.15.0`（去掉 `^`，`npm install` 不会漂移）。`npm audit --omit=dev` 为 **0 条**；
-相关 CVE 的影响区间是 `<= 6.4.0`，当前 `6.15.0` **不受影响**。旧文档写的「官方暂无修复、通过不用 HTML 字符串接口规避」**已过期且理由不准确**
+**依赖安全结论（第九批更正）**：`maplibre-gl` 固定为精确 `6.19.0`（去掉 `^`，`npm install` 不会漂移）。
+`npm audit --omit=dev` 为 **0 条**（2026-11-30 复跑，0 info/low/moderate/high/critical）；
+相关 CVE 的影响区间是 `<= 6.4.0`，当前 `6.19.0` **不受影响**。旧文档写的「官方暂无修复、通过不用 HTML 字符串接口规避」**已过期且理由不准确**
 （该公告的 sink 在 attribution 控件，不是 `Popup.setHTML`）。代码侧仍保持「用 `setDOMContent` / `textContent`、不用 HTML 字符串」的写法。
 
 运行时硬约束：**Node ≥ 20**（`.github/workflows/ci.yml` 固定 20）。
@@ -81,13 +82,14 @@ travel-agent-web/
 
 | 层 | 文件 | 内容 |
 | --- | --- | --- |
-| 基础 | `tokens.css` | `:root` 令牌、暗色覆盖、antd 令牌对齐 |
-| 外壳 | `shell.css` | 侧栏（含 ≤1080px 图标栏）/ 页面框架 |
-| 原子 | `buttons.css`、`cards.css`、`status.css` | 按钮、卡片、状态徽标 |
+| 基础 | `tokens.css` | `:root` 令牌（近黑主操作 / 12px 卡片 / 行程身份色）、暗色覆盖 |
+| 外壳 | `shell.css` | 232px 侧栏（品牌 / 新建旅行 / 四项导航 / 底部工具，≤1080px 图标栏）/ 内容区 |
+| 原子 | `buttons.css`、`cards.css`、`status.css` | 按钮、卡片、状态徽标（存量页面） |
 | 共享布局 | `shared.css` | 跨页页头、390px 防溢出契约、antd 覆盖 |
+| 共享基础件 | `kit.css` | 页面刷新后的跨页零件：`.k-card` / `.k-badge` / `.k-seg` / `.k-progress` / `.k-stat` / `.k-btn-*` |
 | 跨页组件 | `components.css` | ChatPanel / PlanDiff / AgentActivityPanel / FootprintMap / Skeleton / Toast / Citation / SwipeRow / ReminderBell / memo |
 | 动效 | `animations.css` | PageTransition、通用入场、`prefers-reduced-motion` |
-| 无独立 CSS 的页面 | `pages-travel.css`、`pages-expenses.css` | Travel / Expenses 私有规则 |
+| 无独立 CSS 的页面 | `pages-expenses.css` | Expenses 私有规则（Travel 已改为页面内 `travel.css`） |
 
 页面级规则放在 `src/pages/<Page>/<page>.css`，由页面组件自己 import（随路由 chunk 懒加载）：
 Home / Planner / Trip / Footprint / Reviews / Knowledge / Login / Profile / Workbench / Assistant。
@@ -159,12 +161,14 @@ API：`loginApi`、`registerApi`。组件：antd `Tabs/Form/Input/Button/Typogra
 
 ### 4.2 Home（`/`，`AppShell active="home"`）
 
-一屏总览 —— 问候语与日期、今日日程、未完成备忘（可勾选）、支出概览、足迹卡片、最近 Agent 运行。
+一屏总览 —— 问候语与日期、一句话命令、今日行程时间线（当天没有行程项时退回日程）、
+进行中的行程与预算执行、待处理（待确认方案 / 提醒）、三项指标与足迹摘要条。
 顶部输入框与快捷任务打开全局 AI 抽屉并直接发送，不再跳独立助手页。
 API：`getTripsMap`、`getExpenseOverview`、`getMemos`/`toggleMemo`、`listSchedule`、`getReminders`。
 **P0 起不再请求**健康摘要、日报、会议纪要、学习产物。
-组件：`AppShell`、`CityDrawer`、`VoiceButton`、`CountUp`、`Skeleton`；足迹地图用
-`lazy(() => import('../../components/FootprintMap'))` 二次懒加载，统计纯函数来自 `FootprintMap/footprintData.ts`。
+组件：`AppShell`、`CityDrawer`、`VoiceButton`、`Skeleton`；今日时间线经 `getItinerary` / `getRouteLegs`
+取数与降级（路线段失败只让转场行消失），足迹摘要只渲染城市、出行次数与回放入口，
+不再在首屏加载地图；统计纯函数来自 `FootprintMap/footprintData.ts`。
 **足迹口径（P1）**：`visitedPoints()` 只保留后端 `visited === true`（依据是 `visitedAt` 实际打卡）的行程；
 未来/计划行程不算「去过」，缺失 `visited` 字段一律按未到访处理。
 
@@ -247,7 +251,8 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 
 ### 4.8 Footprint（`/footprint`）
 
-全屏足迹地图 + 行程时间线 + 按时间回放；侧栏有「行程 / 足迹 / 日记」三段切换。
+统计条 + 左侧行程时间线 + 右侧地图卡（按行程/按城市、刷新、回放）；
+页头分段导航直达「足迹 / 记录墙 / 心愿单 / 统计」，侧栏仍保留「行程 / 足迹 / 日记」三段切换。
 地图仍按行程聚合真实打卡（`getTripsMap`，只认 `visited === true`，计划地点与计划日期都不算「去过」）；
 「足迹」段来自 `GET /api/footprints`，支持手工新增/删除、按城市/到访时间展示、每个足迹的照片墙；
 「日记」段来自 `GET /api/diaries`，按日期新增/编辑/删除，并可上传日记照片。
@@ -268,8 +273,10 @@ AI 助手不再占一级导航，也不再是独立页面：`components/Assistan
 
 ### 4.10 Travel（`/travel`）
 
-旅行计划列表（不再有 Tab）；行程卡片支持状态流转（进行中/已完成/取消）与删除（`Popconfirm`）。
-API：`listTrips`/`deleteTrip`/`updateTripStatus`。组件：`VoiceButton`、`AppShell`。
+一句话规划 + 状态筛选/搜索 + 「我的行程」列表；每行给出日程进度与已花/预算，
+行内支持确认 / 取消 / 恢复与删除（`Popconfirm`）。已花来自 `getExpenseOverview().byTrip`，
+加载失败只降级为「已花未知」，不把整张列表打成错误。
+API：`listTrips`/`deleteTrip`/`updateTripStatus`/`getExpenseOverview`。组件：`VoiceButton`、`AppShell`、`PaginationBar`。
 
 ### 4.11 Knowledge（`/knowledge`）
 
@@ -738,6 +745,56 @@ return undefined;
   **`/api` 不做导航回退、SSE 不进任何缓存**；运行时缓存只有一条 `NetworkFirst` 规则、显式 `method: 'GET'`，
   覆盖 **3 个只读端点**（行程列表 / 行程安排 / 预算执行）；写操作一律不缓存，详见 **11.3**。
 
+#### 包体预算与余量策略（2026-11-30 复核）
+
+`npm run build:check` = `vite build` + `node scripts/check-bundle-budget.mjs`，读 `dist/` 卡下面几项（阈值在脚本 `BUDGET` 里）：
+
+| 项 | 阈值 | 2026-11-30 实测 | 余量 |
+| --- | --- | --- | --- |
+| 首屏 JS（index.html 直接加载 + modulepreload） | 600,000 B | 536,996 B | 63,004 B（10.5%，目标 ≥5%） |
+| 单文件 assets JS | 800,000 B | 579,755 B（echarts） | 220,245 B |
+| 首屏 CSS | 65,536 B | 57,348 B | 8,188 B |
+| echarts / echarts-map chunk | 600,000 B | 579,755 B / 61,494 B | 20,245 B / 538,506 B |
+| maplibre 主模块 gzip9 | 315,000 B | 299,604 B | 15,396 B（5.1%） |
+| maplibre worker gzip9 | 160,000 B | 158,020 B | 1,980 B |
+| PWA precache | 2.30 MiB | 2.26 MiB（108 项） | 约 40 KiB |
+
+**首屏余量策略**：目标余量 ≥5%，即首屏 JS 常态留在 **≤570,000 B**；阈值仍是 600,000 B——
+余量是给正常迭代的缓冲，不是可以提前花掉的配额，也不因为「反正还有 6 万字节」就放松拆包纪律。
+
+本轮真实削减 **62,631 B（599,627 → 536,996，-10.4%）**，全部是结构改动，没有动压缩配置：
+
+1. 旧 `/assistant` 路由入口（`getPendingPlan` + `agentStore`）改为路由级懒加载组件
+   （`src/components/AssistantEntry/`），会话层不再为一条兼容旧链接的路由进首屏；
+2. 路由 loading 占位、错误边界、`/auth/me` 恢复失败页改用本地标记 + CSS
+   （`.route-loading-spinner` / `.route-error*`），不再让 antd `Spin`/`Result` 及其图标/样式链
+   为几段静态文案进首屏；`Button` 仍由 antd `App`/message 链留在首屏（见下面的「已评估未动」）。
+   文案与可访问性（`role="alert"`、按钮语义）不变；
+3. 登出清理从「`authStore` 静态 import `sessionCleanup` → 对话/行程/离线队列 store」改成
+   **各 store 在模块初始化时登记清理动作**（`registerSessionCleanup`）。`sessionCleanup` 只保留
+   「执行登记表 + 清全局 key（规划草稿、离线队列）」，未加载的 store 没有内存状态可清。
+   收益：`agentStore`/`tripStore`/`statusQueueStore`/`api/agent`/`api/trip` 等只服务懒加载页面的模块离开首屏，
+   而「登出必须在返回前清干净」的同步语义不变（断言见 `src/store/sessionCleanup.test.ts`）。
+
+**已评估但本轮未动的首屏大件**（下次再碰首屏时先按下面的口径量，再决定是否动）：
+
+- `axios`（源码约 161 KB）在首屏路径上，只服务一次 `/auth/me` 登录态恢复；要移出必须把错误语义
+  （401/429/5xx、Retry-After）与统一请求层拆成不依赖 axios 的引导模块，属产品级改造，风险高于本次收益。
+- antd `App` 容器 → `modal` → `_util/ContextIsolator` → `rc-field-form`（源码约 117 KB）是 antd 自身的
+  静态依赖链：只要首屏挂 `App.useApp()` 提供 message 上下文就无法 tree-shake。
+
+- 改前端依赖或首屏 import 前，先跑 `npm run build:check` 拿基线，不靠「大概没超」。
+- 新增依赖先做预算评估：进首屏会不会顶破 600,000 B、进 precache 会不会顶破 2.30 MiB。
+  进不了就先 lazy / 移出 precache / 走运行时缓存，**不先改阈值**。
+- **阈值只许单项调整并记录理由**：改 `BUDGET` 的一项必须同时写清实测体积、为什么拆包/懒加载解决不了、
+  替代方案为什么不可行；不许改全局阈值或跳过检查。
+- **本轮唯一的阈值调整**：maplibre 主模块 gzip 300,000 → **315,000 B**（299,604 B，余量 5.1%）。
+  它是第三方预构建产物（精确锁 6.19.0；CVE 影响区间 ≤6.4.0，不得降级），不参与 Rollup 分块，
+  真实瘦身不可行；原阈值只剩 396 B，等于任何补丁升级都会红。这 5% 是给补丁升级的缓冲：
+  升级 maplibre 时必须重跑 `npm run build:check` 重测，并同步本节与脚本注释，不混在功能提交里。
+  其余项（echarts / precache / 单文件 assets / 首屏 CSS / worker）阈值未动。
+- precache 的排除项（见 11.3）与首屏预算是一体的：把页面加回 precache 会直接吃掉这 40 KiB 余量。
+
 ### 9.3 单元测试（vitest）
 
 `vitest.config.ts`：`environment: 'node'`、`include: ['src/**/*.test.{ts,tsx}']`、
@@ -761,7 +818,7 @@ return undefined;
 `playwright.config.ts`：`testDir: './e2e'`、`baseURL: 'http://localhost:4173'`、`trace: 'retain-on-failure'`、`locale: 'zh-CN'`、单 chromium project、`timeout: 30_000`；`webServer.command = 'npm run preview'` 自动起 preview（CI 下 `reuseExistingServer: false`）。
 跑法：终端 1 `cd travel-agent-server && mvn spring-boot:run`；终端 2 `cd travel-agent-web && npm run build && npm run e2e`。
 
-默认套件（`playwright.config.ts` 的 `DEFAULT_SPECS` 白名单）当前 **7 个 spec、20 个用例**：
+默认套件（`playwright.config.ts` 的 `DEFAULT_SPECS` 白名单）当前 **9 个 spec、23 个用例**：
 
 - `e2e/smoke.spec.ts` **3 例**：① **未登录访问首页 → 跳登录页**（`browser.newContext()` 显式空 `storageState`，才是真正的匿名访客）；
   ② **登录 → 建行程 → 行程页与路书可达** —— 登录态来自 `globalSetup` 写入的 `storageState`，用 `page.request.post` 建行程（数据准备不走 UI 表单），
@@ -770,15 +827,24 @@ return undefined;
 - `e2e/planner-form.spec.ts` **2 例**：**攻略整合模式**（空提交校验 → 填表 → POST 流式 → 确认 → 新行程）与
   **从零规划模式**（填目的地与天数 → 生成 → 确认 → 新行程），都走规则路径、不依赖 LLM 与外部服务。
 - `e2e/a11y.spec.ts` **5 例**：`@axe-core/playwright` 扫登录/首页/助手/旅行/回顾，WCAG 2.0/2.1 A+AA，critical/serious 必须为 0。
+  白名单不含 `/footprint/stats`（地图是 canvas 可视化，键盘等价入口在记录页筛选栏，见 capability-boundaries §1.6）。
 - `e2e/maplibre-vendor.spec.ts` **3 例**：地图引擎 vendor 文件可发布、浏览器可 import、worker 与样式相对路径可解析。
+- `e2e/footprint-flow.spec.ts` **1 例**：记录足迹 → 上传照片（缩略图）→ 记录墙按 URL 筛选 → 照片抽屉 → 时间线，收尾删除数据。
+- `e2e/province-map-retry.spec.ts` **2 例**：① `page.route` 让 `/geo/china-provinces.json` 首次返回 500 →
+  断言错误卡 → 点「重试」→ 第二次请求放行、echarts 画布出现（守住 `ensureMapRegistered` 失败不缓存的分支）；
+  ② canvas 不进入 Tab 顺序、连按 Tab 焦点不会被地图吞掉（M4 定位见 capability-boundaries §1.6）。
 - `e2e/isolation.spec.ts` **1 例**：`/api/system/status` 证明本轮跑在隔离后端上（LLM/Embedding/MCP/AMAP 全关、限流关闭）。
 - `e2e/run-state.spec.ts` **4 例**：模块级失败可重试、地图失败但时间轴可用、预算降级与冲突/重派各自成阶段。
 - `e2e/timeline-map-linkage.spec.ts` **2 例**：点时间线 → 地图选中并平移（断言不动缩放、两侧来源标签都在）；
   点地图标记 → 时间线选中并滚动到 `#ti-<id>`（跨 Day 会先切 Day）。隔离环境没有高德 Key，标记由
   `e2e/support-amap.ts` 的替身 SDK 在第三方边界上提供，点击链路仍是应用真实代码。
 
+另有 **network 套件**（`npm run test:e2e:network`，Chromium + CDP）：`network-conditions.spec.ts` **3 例**
+（Slow-3G 首屏、硬离线横幅与恢复、屏蔽 SW 时懒加载路由的已知边界）与 `offline-precache-scope.spec.ts` **1 例**
+（SW 开启的离线范围：`/` 可渲染，`/footprint/stats`、`/knowledge` 落错误边界，见 11.3）。
+
 另有**独立的视觉回归套件**（不在此列，因为不需要后端与登录）：`npm run test:visual`，
-`playwright.visual.config.ts` + `e2e/visual/`，9 张关键页面截图基线（规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
+`playwright.visual.config.ts` + `e2e/visual/`，**13 张关键页面截图基线**（每张分 `-win32` / `-linux` 两份；基线受字体渲染影响，改视觉后需在对应平台分别重生成，规则级 diff 与像素基线流程见 git 历史中的 frontend-quality 文档）。
 
 ---
 
@@ -794,14 +860,14 @@ return undefined;
 | **URL 凭证** | 只能用 `api/ticket.ts` 的票据，**禁止把登录 JWT 拼进 URL** |
 | **懒加载** | 新页面一律 `React.lazy` + `Suspense`；页面内重型组件（echarts/地图）再 `lazy` 一层，别回到单包 3MB |
 | **样式令牌** | `styles/tokens.css` 的 `:root` 是唯一来源。主用名 `--bg/--surface/--border/--text/--text-2/--text-3/--accent/--ok/--warn/--danger/--r-*/--sp-*`，旧名（`--ink/--line/--blue/--lg-*`）是别名 |
-| **色板与暗色** | `main.tsx` 的 `PALETTE` 与 `tokens.css` 是同一套值（主色 `#1f6feb`、圆角 8、边框 `#e4e6eb`），**改色板两处一起改**；`[data-theme='dark']` 只覆盖令牌层，`index.html` 首帧前预设属性避免闪白；canvas 图表（echarts）读不到 CSS 变量，**必须按主题给两套色值**。完整机制（含 `localStorage` 键、三处入口）见 **11.1** |
+| **色板与暗色** | `Root.tsx` 的 `PALETTE` 与 `tokens.css` 是同一套值（主色 `#15171a`、圆角 8、边框 `#e3e6ea`），**改色板两处一起改**；`[data-theme='dark']` 只覆盖令牌层，`index.html` 首帧前预设属性避免闪白；canvas 图表（echarts）读不到 CSS 变量，**必须按主题给两套色值**。完整机制（含 `localStorage` 键、三处入口）见 **11.1** |
 | **响应式** | ≥1080px 侧栏 232px；≤1080px 收成 76px 图标栏。**没有移动端布局分支**（行程页/规划页/外壳都不再按视口切结构），手机浏览器只落在这套桌面布局上。**新增窄屏防溢出规则写在 `shared.css` 的 390px 段**，否则会被旧的 `@media (max-width: 900px)` 抢先覆盖；溢出修复清单见 **11.2** |
 | **外壳复用** | 子页面（`Schedule`/`Footprint`）自带 `AppShell`，被嵌套复用时靠 `InsideShell` context 退化为纯内容，不必删壳 |
 | **纯逻辑抽离** | 复杂计算抽成同目录 `.ts`（`planForm.ts`、`footprintData.ts`、`reminderNotify.ts`、`markerElement.ts`），组件只做渲染 —— 这些也是单测的主要目标 |
 
-**设计预览**：`docs/design/preview/index.html` + `preview.css` 是「方向 B：内容优先」改版的**静态视觉稿**
-（纯 HTML/CSS，不含 React），用于动代码前对齐版式与信息密度；`styles/tokens.css` 的令牌层是它的落地实现。
-它不参与构建，只在改界面时作为参照。
+**设计预览**：`docs/design/preview/index.html` + `preview.css` 是「方向 B：内容优先」改版的**历史静态视觉稿**
+（纯 HTML/CSS，不含 React），已不再对应当前视觉；当前令牌与跨页零件以 `styles/tokens.css`、`styles/kit.css` 为准，
+预览稿只在追溯设计演进时参考，不参与构建。
 
 ---
 
@@ -814,7 +880,7 @@ return undefined;
 | 项 | 实现 | 位置 |
 | --- | --- | --- |
 | 颜色令牌 | 浅色在 `:root` 定义，暗色由 `[data-theme='dark']` **只覆盖令牌层**（组件样式一律引用变量） | `src/styles/tokens.css` |
-| antd 组件 | `ConfigProvider` 在 `darkAlgorithm` / `defaultAlgorithm` 间切换，同时切一套 `PALETTE` token | `src/main.tsx` |
+| antd 组件 | `ConfigProvider` 在 `darkAlgorithm` / `defaultAlgorithm` 间切换，同时切一套 `PALETTE` token | `src/Root.tsx` |
 | 持久化 | zustand `persist`，key **`localStorage['travel-agent-theme']`**，值形如 `{"state":{"mode":"dark"}}` | `src/store/themeStore.ts` |
 | 无存值 | 跟随系统 `prefers-color-scheme`（没有 `matchMedia` 时按浅色） | `themeStore.systemPrefersDark` |
 | 存了但非法/损坏 | **回落 light**（绝不把非法值写进 `data-theme`） | `themeStore.readStoredTheme` |
@@ -877,6 +943,27 @@ const ITINERARY_API_PATTERN =
 
 **写操作不缓存**：`dist/sw.js` 里搜不到 `POST` / `PUT` / `DELETE`（发布前可自查），SSE 的 `/api/agent` 更不进任何缓存。
 
+#### precache 范围（2026-11-30 复核）
+
+`workbox.globIgnores` 把以下资源移出 precache（配置见 `vite.config.ts`）：
+
+| 排除项 | 原因 |
+| --- | --- |
+| `**/vendor/maplibre/**` | 约 1.6 MB 的按需地图引擎，预缓存等于让所有用户白下载 |
+| `RecordsPage` / `ProfilePage` / `StatsPage` / `WishlistPage` / `KnowledgePage` 的 js+css | 按需路由；离线本来就没有这些页的 API 缓存（runtimeCaching 只有 3 条行程 GET），precache 只省一个外壳 |
+| `echarts-map-*.js` | 统计页地图专用图表块，只在打开地图时下载 |
+| `bundle-stats.html` | analyze 模式的产物，不属于 app shell |
+
+因此**离线保证只有两条**：① app shell 与已访问页面的静态资源（由 precache 提供，主路由直接可用）；
+② 已打开过的行程的列表 / 安排 / 预算（runtimeCaching `NetworkFirst`，5 分钟、最多 50 条）。
+
+被排除的页面离线打开时的**实际表现**是懒加载 chunk 加载失败 → `ErrorBoundary`「页面出错了」+「刷新页面」，
+副标题为 `Unable to preload CSS/JS for /assets/…`，不是优雅降级，且离线时「刷新页面」无效。2026-11-30 用
+Playwright + CDP 硬离线实测：`/footprint/stats`、`/knowledge` 均落到该错误边界，`/` 正常渲染
+（用例 `e2e/offline-precache-scope.spec.ts`，随 `npm run test:e2e:network` 跑；三张截图证据在
+`.evidence/offline-scope-20261130/`，该目录已 gitignore）。若浏览器本地没有缓存用户（从未成功登录过），
+离线冷启动会先停在「登录状态校验失败」页而不是地图/图表页；两条路都没有优雅离线降级。
+
 **离线提示**：`components/OfflineBanner`（挂在 App 顶部）+ `hooks/useOnlineStatus`（`navigator.onLine` 初值 + 原生
 `online`/`offline` 事件，挂载时再校准一次真实状态），断网时显示 **「离线：显示缓存数据」**，恢复在线自动消失并重置手动关闭状态。
 
@@ -905,7 +992,7 @@ const ITINERARY_API_PATTERN =
 | 改列表分页 | `api/client.ts` 的 `getPage` / `DEFAULT_PAGE_SIZE` + `components/PaginationBar` |
 | 换行程地图服务商 | `components/MapView/` 下的 `MapProvider`；当前高德实现见 `AMapProvider` 与 `amapLoader` |
 | 改登录态逻辑 | `App.tsx` 的 `Protected` + `api/auth.ts` + `api/client.ts` 的 401 分流 |
-| 改配色 | `styles/tokens.css` 的 `:root` + `main.tsx` 的 `PALETTE`（两处一起） |
+| 改配色 | `styles/tokens.css` 的 `:root` + `Root.tsx` 的 `PALETTE`（两处一起） |
 
 **组件统计**：`src/components/` 共 **29 个目录**（含组件测试），含地图、足迹、预算、聊天与基础组件；
 核心组件见 7.1，辅助文件见 7.2。

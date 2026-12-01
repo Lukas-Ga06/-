@@ -1,0 +1,564 @@
+/* ============================================================
+   旅行计划（/travel）
+   ------------------------------------------------------------
+   列表是「每条行程一行」的横向信息带：
+   行程身份（城市色块 + 名称 + 日期）→ 日程进度 → 已花/预算 → 行内动作。
+   设计令牌与基础件见 styles/tokens.css / styles/kit.css。
+   ============================================================ */
+
+.travel-page {
+  gap: 20px;
+}
+
+/* ---------- 页头 ---------- */
+
+.travel-page .dash-greeting {
+  align-items: flex-start;
+}
+
+.travel-page .dash-greeting h1 {
+  font-size: 30px;
+}
+
+.tv-new-btn.ant-btn {
+  height: 40px;
+  padding-inline: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- 一句话规划 ---------- */
+
+.tv-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.tv-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tv-input.ant-input-affix-wrapper {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.tv-input.ant-input-affix-wrapper:hover,
+.tv-input.ant-input-affix-wrapper-focused {
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+.tv-input .ant-input {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.tv-enter {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.tv-mic {
+  flex: none;
+}
+
+.tv-mic .ant-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  border-color: var(--border);
+  color: var(--text);
+  font-size: 18px;
+}
+
+.tv-start.ant-btn {
+  height: 44px;
+  padding-inline: 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tv-suggestions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tv-suggestions-label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.tv-suggestion {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.tv-suggestion:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* ---------- 筛选 + 搜索 ---------- */
+
+.tv-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.tv-toolbar .k-seg {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.tv-search.ant-input-affix-wrapper {
+  width: 300px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.tv-search .ant-input {
+  font-size: 13px;
+}
+
+.tv-search .ant-input-prefix {
+  color: var(--text-4);
+  margin-inline-end: 8px;
+}
+
+.tv-search.ant-input-affix-wrapper:hover,
+.tv-search.ant-input-affix-wrapper-focused {
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+/* ---------- 行程列表 ---------- */
+
+.tv-list {
+  padding: 20px 24px 4px;
+}
+
+.tv-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.tv-list-head h2 {
+  margin: 0;
+}
+
+.tv-count {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.tv-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tv-table-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px 190px 132px;
+  gap: 24px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.tv-table-head span:nth-child(4) {
+  text-align: right;
+}
+
+.travel-page .trip-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px 190px 132px;
+  gap: 24px;
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.travel-page .trip-row:last-child {
+  border-bottom: 0;
+}
+
+/* 覆盖旧列表卡（.dash-card, .trip-row 共用一组卡片样式）：列表行不再各自成卡 */
+.travel-page .trip-row {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  box-shadow: none;
+  transition: none;
+}
+
+.travel-page .trip-row:hover {
+  background: transparent;
+  border-color: var(--line-soft);
+}
+
+.travel-page .trip-row::after {
+  display: none;
+}
+
+/* 主区域是按钮：标题、城市与日程都在可点击范围内 */
+.travel-page .tr-open {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 24px;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.travel-page .tr-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.travel-page .tr-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.travel-page .tr-tile {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.travel-page .tr-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.travel-page .tr-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.travel-page .tr-name {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.travel-page .tr-sub {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 日程时间线 ---------- */
+
+.travel-page .tr-days {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+}
+
+.tv-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tv-day-line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.tv-seg {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--dot);
+}
+
+.tv-seg.is-hidden {
+  visibility: hidden;
+}
+
+.tv-seg.is-dashed {
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--dot) 0 6px, transparent 6px 12px);
+  border: 0;
+}
+
+.tv-seg.is-elapsed {
+  background: var(--hairline);
+}
+
+.tv-node {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 4px solid var(--dot);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.tv-node.is-elapsed {
+  border-color: var(--hairline);
+}
+
+.tv-node.is-today {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--text);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+}
+
+.tv-node.is-today::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 2px solid var(--text);
+}
+
+.tv-date {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.tv-date.is-today {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* ---------- 已花 / 预算 ---------- */
+
+.travel-page .tr-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tr-budget .k-progress {
+  height: 4px;
+}
+
+.tv-budget-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tv-spent {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.tv-budget-total {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.tv-over {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+/* ---------- 行内动作 ---------- */
+
+.travel-page .tr-right {
+  grid-column: 4;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.travel-page .tr-right .ant-btn {
+  padding-inline: 8px;
+  font-size: 13px;
+}
+
+.travel-page .tr-right .ant-btn-text {
+  color: var(--text);
+}
+
+.travel-page .tr-actions-confirm.ant-btn {
+  height: 32px;
+  border-color: var(--border);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.travel-page .tr-actions-confirm.ant-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.travel-page .tr-chevron {
+  margin-left: 2px;
+  font-size: 13px;
+  color: var(--text-4);
+}
+
+/* ---------- 状态卡片（加载 / 失败 / 空） ---------- */
+
+.tv-state-card {
+  padding: 8px 24px;
+}
+
+.tv-state-card .ant-empty {
+  margin: 24px 0;
+}
+
+/* ---------- 响应式：窄屏先收起日程列，再收起预算 ---------- */
+
+@media (max-width: 1180px) {
+  .tv-table-head {
+    display: none;
+  }
+
+  .travel-page .trip-row {
+    grid-template-columns: minmax(0, 1fr) 180px auto;
+    gap: 16px;
+  }
+
+  .travel-page .tr-open {
+    grid-column: 1 / 2;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .travel-page .tr-open .tr-days {
+    display: none;
+  }
+
+  .travel-page .tr-budget {
+    grid-column: 2 / 3;
+  }
+
+  .travel-page .tr-right {
+    grid-column: 3 / 4;
+  }
+}
+
+@media (max-width: 900px) {
+  .travel-page .dash-greeting h1 {
+    font-size: 24px;
+  }
+
+  .travel-page .trip-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 12px;
+  }
+
+  .travel-page .tr-open {
+    grid-column: 1 / 3;
+  }
+
+  .travel-page .tr-budget {
+    grid-column: 1 / 2;
+  }
+
+  .travel-page .tr-right {
+    grid-column: 2 / 3;
+  }
+
+  .tv-search.ant-input-affix-wrapper {
+    width: 100%;
+  }
+
+  .tv-list {
+    padding: 16px 16px 4px;
+  }
+}

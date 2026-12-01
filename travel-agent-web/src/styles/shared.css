@@ -61,13 +61,84 @@
   letter-spacing: -0.3px;
 }
 
-/* 路由懒加载时的占位：避免切换页面出现空白 */
+/* 路由懒加载占位与路由级错误页：只依赖 CSS，不引 antd Spin/Result */
 
 .route-loading {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 60vh;
+}
+
+.route-loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: route-loading-spin 0.8s linear infinite;
+}
+
+@keyframes route-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-loading-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* 错误边界与登录态恢复失败的兜底页 */
+.route-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 60vh;
+  padding: 48px 24px;
+  text-align: center;
+  justify-content: center;
+}
+
+.route-error-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.route-error-subtitle {
+  max-width: 640px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.route-error-action {
+  height: var(--control-h);
+  margin-top: 12px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.route-error-action:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.route-error-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* 浏览器无法解码的照片（如 HEIC）：用可点击的占位替代空白破图 */
@@ -176,10 +247,13 @@
 /* ---------- 页面标题区（所有页面共用 dash-greeting） ---------- */
 
 .dash-wrap {
+  width: 100%;
+  max-width: var(--content-max);
   margin: 0 auto;
+  padding: var(--page-pad) var(--page-pad) 112px;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--page-gap);
 }
 
 .dash-greeting {
@@ -187,14 +261,15 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .dash-greeting h1 {
-  margin: 0 0 4px;
-  font-size: 24px;
-  font-weight: 680;
-  letter-spacing: -0.01em;
+  margin: 0 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
 }
 
 /* 页面标题图标：统一 Ant Design 图标后，尺寸与基线不再随 Emoji 字体变化 */
@@ -205,8 +280,8 @@
 }
 
 .dash-greeting .dg-date {
-  color: var(--ink-2);
-  font-size: 13px;
+  color: var(--text-2);
+  font-size: 14px;
 }
 
 .dc-head b {
@@ -255,9 +330,15 @@
 /* @media (max-width: 720px)：只有一页用的分组已拆到该页的页面级 CSS，
    留在 global 的这些规则原文未改动 */
 
+@media (max-width: 900px) {
+  .dash-wrap {
+    padding: 20px 16px 96px;
+  }
+}
+
 @media (max-width: 720px) {
   .dash-greeting h1 {
-    font-size: 20px;
+    font-size: 24px;
   }
 }
 

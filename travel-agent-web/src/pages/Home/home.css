@@ -1,370 +1,942 @@
 /* ============================================================
-   首页（总览 Dashboard）
+   首页（/）
    ------------------------------------------------------------
-   首页独占的段落：AI 快捷入口、下一次旅行 / 今天 / 待处理 / 今日概览 /
-   足迹摘要、首页足迹块（浅色卡片）、左列待办与快捷入口，以及 v5 覆盖块
-   与 1080/720px 窄屏里只含首页选择器的分组。
-   由 src/styles/global.css 拆出：随本页路由 chunk 加载，其它页面不再下载这些规则。
-   规则内容与拆分前逐字一致，只调整了归属文件。
+   一屏回答三件事：今天做什么、下一次旅行怎么样、还有什么要处理。
+   信息顺序：问候 → 一句话命令 → 今日时间线 → 行程/待处理 → 指标 → 足迹。
+   设计令牌与基础件见 styles/tokens.css / styles/kit.css。
    ============================================================ */
 
-/* ============================================================
-   以下段落由原 src/styles/pages.css 迁入（只换归属，不改声明）
-   Home 独占：.assistant-quick 基础层 / .footprint-loading / .pending-row / .hg-map
-   ============================================================ */
-
-.assistant-quick {
-  position: relative;
-  border-radius: var(--radius-lg);
-  background: var(--lg-bg);
-  border: 1px solid var(--lg-border);
-  box-shadow: var(--lg-shadow);
-  padding: 16px;
-  overflow: hidden;
+.home-page {
+  gap: 20px;
 }
 
-.footprint-loading {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  color: var(--ink-3);
-  font-size: 13px;
+.home-page .dash-greeting h1 {
+  font-size: 30px;
 }
 
-/* 待处理：整行可点，数字在前，箭头贴右 */
+/* ---------- 一句话命令 ---------- */
 
-.pending-row {
+.hm-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.hm-composer-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  width: 100%;
-  padding: var(--sp-3) 0;
-  border-top: 1px solid var(--border);
-  background: transparent;
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.pending-row:first-of-type,
-.pending-row.as-text {
-  border-top: 0;
-}
-
-.pending-row.as-text {
-  cursor: default;
-}
-
-.pending-row:not(.as-text):hover .pr-label {
-  color: var(--accent);
-}
-
-.pending-row .pr-main {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
+  gap: 12px;
   min-width: 0;
 }
 
-.pending-row .pr-num {
-  font-size: 20px;
-  font-weight: 680;
+.hm-composer-icon {
+  flex: none;
+  font-size: 22px;
   color: var(--text);
-  font-variant-numeric: tabular-nums;
 }
 
-.pending-row .pr-label {
+.hm-composer .ant-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.hm-composer .ant-input::placeholder {
+  color: var(--text-3);
+}
+
+.hm-mic .ant-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  border-color: var(--border);
+  color: var(--text);
+  font-size: 18px;
+}
+
+.hm-send.ant-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  padding: 0;
+  font-size: 18px;
+}
+
+.hm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.hm-chip:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.hm-chip .anticon {
+  font-size: 14px;
+}
+
+/* ---------- 今天要做什么 ---------- */
+
+.hm-today {
+  overflow: hidden;
+}
+
+.hm-today-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 20px 24px 0;
+}
+
+.hm-today-head h2 {
+  margin: 0;
+}
+
+.hm-today-meta {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.hm-today-all {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+/* 横向时间线：站点与转场交替排列，超宽时横向滚动而不是压扁 */
+.hm-timeline {
+  display: flex;
+  align-items: flex-start;
+  padding: 24px 24px 28px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.hm-stop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  width: 150px;
+  min-width: 0;
+  text-align: center;
+}
+
+.hm-stop.is-now {
+  width: 84px;
+}
+
+.hm-stop.is-next {
+  width: 168px;
+}
+
+.hm-stop-time {
+  display: flex;
+  align-items: flex-end;
+  height: 30px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.hm-stop.is-next .hm-stop-time {
+  font-size: 22px;
+  color: var(--text);
+}
+
+.hm-stop.is-done .hm-stop-time {
+  color: var(--text-4);
+}
+
+.hm-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+}
+
+.hm-track-seg {
+  flex: 1;
+  height: 2px;
+  background: var(--ok);
+}
+
+.hm-track-seg.is-done {
+  background: var(--hairline);
+}
+
+.hm-track-seg.is-empty {
+  background: transparent;
+}
+
+.hm-node {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 4px solid var(--ok);
+  border-radius: 50%;
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.hm-node.is-done {
+  border-color: var(--hairline);
+}
+
+.hm-node.is-next {
+  width: 28px;
+  height: 28px;
+  border-width: 6px;
+}
+
+.hm-node.is-now {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--text);
+  display: grid;
+  place-items: center;
+}
+
+.hm-node.is-now::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 2px solid var(--text);
+}
+
+.hm-stop-title {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hm-stop.is-next .hm-stop-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.hm-stop.is-done .hm-stop-title {
+  color: var(--text-4);
+}
+
+.hm-stop-sub {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.hm-stop.is-done .hm-stop-sub {
+  color: var(--text-4);
+}
+
+.hm-leg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  width: 104px;
+}
+
+.hm-leg-distance {
+  display: flex;
+  align-items: flex-end;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.hm-leg-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+}
+
+.hm-leg-track .hm-track-seg {
+  flex: 1;
+}
+
+.hm-leg-mode {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.hm-agenda {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 24px 24px;
+}
+
+.hm-agenda-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.hm-agenda-row:last-child {
+  border-bottom: 0;
+}
+
+.hm-agenda-time {
+  width: 56px;
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hm-agenda-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hm-timeline-empty {
+  padding: 28px 24px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.hm-timeline-empty .k-link {
+  margin-left: 6px;
+}
+
+/* 备忘条：今日安排卡片的页脚 */
+.hm-memos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+}
+
+.hm-memos-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hm-memo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hm-memo input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ok);
+  border-radius: 5px;
+}
+
+.hm-memos .k-link {
+  margin-left: auto;
+}
+
+/* ---------- 行程卡 + 待处理 ---------- */
+
+.hm-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.hm-trip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  overflow: hidden;
+  min-height: 280px;
+}
+
+.hm-trip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  min-width: 0;
+}
+
+.hm-trip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hm-trip-eyebrow {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ok-text);
+}
+
+.hm-trip-title {
+  margin: 4px 0 8px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.hm-trip-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.hm-trip-meta .k-divider-v {
+  height: 12px;
+}
+
+.hm-trip-days {
+  display: flex;
+  align-items: flex-start;
+}
+
+.hm-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.hm-day-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.hm-day-seg {
+  flex: 1;
+  height: 2px;
+  background: var(--ok);
+}
+
+.hm-day-seg.is-done {
+  background: var(--hairline);
+}
+
+.hm-day-seg.is-hidden {
+  visibility: hidden;
+}
+
+.hm-day-node {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 3px solid var(--ok);
+  border-radius: 50%;
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.hm-day-node.is-done {
+  border-color: var(--hairline);
+}
+
+.hm-day-node.is-today {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--text);
+  display: grid;
+  place-items: center;
+}
+
+.hm-day-node.is-today::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 2px solid var(--text);
+}
+
+.hm-day-label {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.hm-day-label.is-today {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hm-trip-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hm-trip-budget-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hm-trip-budget-line b {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hm-trip-budget-line span {
   font-size: 13px;
   color: var(--text-2);
 }
 
-.pending-row .pr-arrow {
-  color: var(--text-3);
-  font-size: 16px;
-}
-
-/* ---------- 首页：左列（足迹 + 待办）与快捷入口 ---------- */
-
-.hero-main {
+.hm-trip-cover {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
-  min-width: 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px;
+  color: #fff;
+  min-height: 100%;
 }
 
-/*
- * 地图区必须给"确定高度"：.fp-canvas/.fp-map 用的是 height:100%，
- * 而百分比高度需要一个确定的父高度。父容器若只有 flex/min-height，
- * 解析结果会退化成 auto，maplibre 容器塌成 0 高、再被 overflow:hidden 裁掉（表现为整块空白）。
- */
+.hm-trip-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(21, 23, 26, 0) 35%, rgba(21, 23, 26, 0.55) 100%);
+  pointer-events: none;
+}
 
-.hg-map {
+.hm-cover-badge {
   position: relative;
-  flex: none;
-  height: 380px;
-  min-height: 300px;
+  z-index: 1;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: none;
 }
 
-.assistant-quick .aq-hint {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-}
-
-.aq-row {
+.hm-cover-text {
   position: relative;
   z-index: 1;
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hm-cover-city {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.hm-cover-sub {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.hm-trip-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  grid-column: 1 / -1;
+  padding: 28px;
+}
+
+/* ---------- 待处理 ---------- */
+
+.hm-pending {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px 8px;
+}
+
+.hm-pending-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hm-pending-head h2 {
+  margin: 0;
+}
+
+.hm-pending-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hm-pending-row:last-child {
+  border-bottom: 0;
+}
+
+.hm-pending-row.is-static {
+  cursor: default;
+}
+
+.hm-pending-num {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+
+.hm-pending-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hm-pending-label {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.hm-pending-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.hm-pending-sub .k-divider-v {
+  height: 11px;
+}
+
+.hm-pending-arrow {
+  color: var(--text-4);
+  font-size: 14px;
+}
+
+.hm-pending-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.hm-pending-detail span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- 今日概览 ---------- */
+
+.hm-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px 28px;
+  padding: 16px 24px;
+}
+
+.hm-stats-items {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.hm-stats .k-stat-num {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.hm-stats .k-stat-num small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.hm-stats-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- 我的足迹 ---------- */
+
+.hm-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 24px 24px;
+}
+
+.hm-foot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hm-foot-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hm-foot-title h2 {
+  margin: 0;
+}
+
+.hm-foot-meta {
+  display: flex;
   align-items: center;
   gap: 10px;
+  font-size: 13px;
+  color: var(--text-2);
 }
 
-.aq-icon {
-  font-size: 20px;
-  flex-shrink: 0;
+.hm-foot-meta .k-divider-v {
+  height: 11px;
 }
 
-.aq-input {
-  flex: 1;
+.hm-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hm-foot-strip {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.hm-fp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+  border: 0;
   background: transparent;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hm-fp-group:hover .hm-fp-city {
+  color: var(--ok-text);
+}
+
+.hm-fp-dots {
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+
+.hm-fp-dot {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 4px solid var(--dot);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.hm-fp-link {
+  width: 22px;
+  height: 2px;
+  flex: none;
+  background: var(--dot);
+}
+
+.hm-fp-gap {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 48px;
+  height: 22px;
+  padding: 0 8px;
+}
+
+.hm-fp-gap::after {
+  content: '';
+  flex: 1;
+  border-top: 2px dashed var(--border-strong);
+}
+
+.hm-fp-city {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hm-fp-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.hm-fp-meta .k-divider-v {
+  height: 10px;
+}
+
+.hm-foot-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 8px 0 4px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.hm-foot-empty-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hm-foot-empty-main b {
   font-size: 15px;
+  color: var(--text);
 }
 
-.hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
-  gap: 14px;
-  align-items: stretch;
-  margin-top: 4px;
-}
+/* ---------- 响应式 ---------- */
 
-@media (max-width: 1100px) {
-  .hero-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 1180px) {
+  .hm-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hm-pending {
+    padding-bottom: 16px;
   }
 }
 
 @media (max-width: 900px) {
-  .hero-globe {
-    min-height: 400px;
+  .home-page .dash-greeting h1 {
+    font-size: 24px;
   }
 
-  .hero-side-stats {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.assistant-quick {
-  padding: var(--sp-3) var(--sp-4);
-}
-
-.assistant-quick .aq-input {
-  font-size: 14px;
-}
-
-/* ---------- 首页（阶段 B 收敛）：下一次旅行 / 今日 / 待处理 / 概览 ---------- */
-.next-trip {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-1);
-  padding: var(--sp-4);
-}
-
-.next-trip .nt-eyebrow {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-3);
-}
-
-.next-trip .nt-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-2);
-}
-
-.next-trip .nt-title {
-  font-size: 20px;
-  font-weight: 680;
-  color: var(--text);
-  overflow-wrap: break-word;
-}
-
-.next-trip .nt-meta {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--text-2);
-  overflow-wrap: break-word;
-}
-
-.next-trip .nt-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-top: var(--sp-3);
-}
-
-.next-trip .nt-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* 今天要做什么：时间 + 标题两列，时间不随标题长度变形 */
-.today-row {
-  display: flex;
-  gap: var(--sp-3);
-  padding: 7px 0;
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.today-row:first-of-type {
-  border-top: 0;
-}
-
-.today-row .today-time {
-  flex-shrink: 0;
-  width: 46px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.today-row .today-title {
-  min-width: 0;
-  color: var(--text);
-  overflow-wrap: break-word;
-}
-
-.hero-grid {
-  gap: var(--sp-4);
-  align-items: start;
-}
-
-.todo-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.todo-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 7px 0;
-  font-size: 13px;
-  border-top: 1px solid var(--border);
-  cursor: pointer;
-}
-
-.todo-item:first-child {
-  border-top: 0;
-}
-
-.todo-item input {
-  accent-color: var(--accent);
-}
-
-.quick-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-2);
-}
-
-.quick-btn {
-  padding: var(--sp-3);
-  font: inherit;
-  font-size: 13px;
-  color: var(--text);
-  text-align: left;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-
-.quick-btn:hover {
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-}
-
-/* 原文在共享的 @media (max-width: 1080px) { 里；这里只搬属于本页的选择器分组 ——
-   规则与声明逐字一致（见规则级 diff），只是不再和别的页面共用同一个媒体块 */
-@media (max-width: 1080px) {
-  .hero-grid,
-  .dash-grid {
+  .hm-trip {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .hero-side {
-    flex-direction: column;
-  }
-}
-
-/* 原文在共享的 @media (max-width: 720px) { 里；这里只搬属于本页的选择器分组 ——
-   规则与声明逐字一致（见规则级 diff），只是不再和别的页面共用同一个媒体块 */
-@media (max-width: 720px) {
-  .hero-side-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .hm-trip-cover {
+    min-height: 150px;
+    order: -1;
   }
 
-  .hero-globe {
-    min-height: 360px;
+  .hm-timeline {
+    padding: 20px 16px 24px;
+  }
+
+  .hm-today-head,
+  .hm-memos,
+  .hm-stats,
+  .hm-foot,
+  .hm-pending {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .hm-stats-actions {
+    margin-left: 0;
   }
 }
-
-/* ---------- P1-G：足迹空态 / 地图失败 / 首屏地图高度 ---------- */
-.aq-hint .suggest-chip .anticon {
-  margin-right: 4px;
-}
-
-.footprint-compact-state {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 6px;
-  min-height: 80px;
-  padding: 4px 0;
-  font-size: 13px;
-  color: var(--text-2);
-}
-
-.footprint-compact-state .fcs-hint {
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.footprint-compact-state .fcs-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* 没有足迹时的空态固定 80–96px，不再让空地图撑满首屏 */
-#home-footprint .empty-state--compact {
-  min-height: 80px;
-  max-height: 96px;
-}
-
-/* 首页地图只是足迹摘要：给确定高度但压低，避免占掉半屏 */
-.hg-map.footprint-slim-map {
-  height: 180px;
-  min-height: 160px;
-}
-
-.footprint-slim-map .fp-canvas {
-  min-height: 0;
-}
-
-/* 地图失败/加载中的紧凑占位 */
-.hg-map .fp-engine-error {
-  background: var(--surface);
+/* 封面色块上的路线示意：不依赖照片资源，也不冒充实拍图 */
+.hm-trip-cover::before {
+  content: '';
+  position: absolute;
+  top: -72px;
+  right: -64px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 26px rgba(255, 255, 255, 0.04);
+  pointer-events: none;
 }

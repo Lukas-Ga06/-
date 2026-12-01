@@ -1,48 +1,45 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { App, Button, Input, Tag } from 'antd';
+import { Fragment, useEffect, useState } from 'react';
+import { App, Button, Input } from 'antd';
 import {
-  CalendarOutlined,
   CloudOutlined,
+  ClockCircleOutlined,
   CompassOutlined,
   EnvironmentOutlined,
-  GlobalOutlined,
-  PlusOutlined,
+  MessageOutlined,
   PlayCircleOutlined,
   ReadOutlined,
   ReloadOutlined,
-  RobotOutlined,
+  RightOutlined,
   SendOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
+import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { getTripsMap } from '../../api/trip';
+import { getItinerary, getRouteLegs, getTripsMap } from '../../api/trip';
 import { getExpenseOverview } from '../../api/expense';
 import { getMemos, toggleMemo } from '../../api/memo';
 import { listSchedule, type ScheduleItem } from '../../api/assistant';
 import { getReminders, type ReminderBoard } from '../../api/reminder';
 import { useAuthStore } from '../../store/authStore';
-import { useThemeStore } from '../../store/themeStore';
 import { useUIStore } from '../../store/uiStore';
+import { cityColor, cityCover } from '../../lib/cityColor';
 import AppShell from '../../components/AppShell';
 import CityDrawer from '../../components/CityDrawer';
 import VoiceButton from '../../components/VoiceButton';
-import CountUp from '../../components/CountUp';
 import Skeleton from '../../components/Skeleton';
 import RunStatus from '../../components/RunStatus';
 import { knownRunState } from '../../lib/runState';
 import {
   footprintStats,
+  orderedFootprints,
   tripDays,
   visitedPoints,
 } from '../../components/FootprintMap/footprintData';
+import type { ItineraryItem, RouteLeg, TripMapPoint } from '../../types/trip';
 import type { ExpenseOverview } from '../../types/expense';
 import type { Memo } from '../../types/memo';
-import type { TripMapPoint } from '../../types/trip';
 import './home.css';
-
-// 首页足迹地图依赖 maplibre-gl（约 1MB），懒加载避免拖慢首屏
-const FootprintMap = lazy(() => import('../../components/FootprintMap'));
 
 /** 各模块中文名：失败时要指名道姓，不能只说「部分内容」 */
 const MODULE_LABELS: Record<string, string> = {
@@ -53,19 +50,69 @@ const MODULE_LABELS: Record<string, string> = {
   reminders: '提醒',
 };
 
-/** 资源不可用的统一档位：地图/列表加载失败 = failed，不是「没有数据」 */
 const LOAD_FAILED_STATE = knownRunState('resource', 'error');
+
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+const ITEM_TYPE_LABELS: Record<string, string> = {
+  attraction: '景点',
+  restaurant: '餐饮',
+  hotel: '住宿',
+  transport: '交通',
+};
+
+type CSSVars = CSSProperties & Record<'--dot', string>;
+
+function money(value: number): string {
+  return `¥${(Math.round(value * 100) / 100).toLocaleString('zh-CN', {
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/** 后端时间可能是 HH:mm、HH:mm:ss 或带日期的 ISO，展示与计算统一取 HH:mm */
+function clockOf(time: string | null | undefined): string {
+  if (!time) return '';
+  const iso = /T(\d{2}:\d{2})/.exec(time);
+  if (iso) return iso[1];
+  const short = /^(\d{2}:\d{2})/.exec(time);
+  if (short) return short[1];
+  return time.slice(0, 5);
+}
+
+function minutesOf(time: string | null): number | null {
+  const clock = clockOf(time);
+  if (!clock) return null;
+  const [hour, minute] = clock.split(':').map(Number);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return null;
+  return hour * 60 + minute;
+}
+
+/** 「小龙坎火锅（春熙路店）」→ 主标题 + 门店/口味补充，标题不再把括号挤成两行 */
+function titleParts(title: string): { main: string; sub: string } {
+  const match = /^(.+?)（(.+)）$/.exec(title);
+  return match ? { main: match[1], sub: match[2] } : { main: title, sub: '' };
+}
+
+function dateRange(start: string | null, end: string | null): string {
+  if (!start) return '日期待定';
+  const startDate = dayjs(start);
+  const endDate = dayjs(end ?? start);
+  const sameYear = startDate.year() === endDate.year();
+  const thisYear = startDate.year() === dayjs().year();
+  const left = thisYear ? startDate.format('M月D日') : startDate.format('YYYY年M月D日');
+  const right = sameYear ? endDate.format('M月D日') : endDate.format('YYYY年M月D日');
+  return `${left} – ${right}`;
+}
 
 /**
  * 首页（方案 §8.2）：只回答三个问题 ——
- * 1) 我下一次旅行是什么；2) 我今天需要做什么；3) 我现在能让 AI 帮我做什么。
- * 诊断类信息（最近 Agent 运行）、完整统计与低优先级卡片已移出首屏。
+ * 1) 我今天需要做什么；2) 我下一次旅行是什么；3) 现在有什么要处理。
+ * 首屏不再放地图与诊断信息：足迹摘要直接给出城市与出行次数。
  */
 export default function Home() {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const themeMode = useThemeStore((s) => s.mode);
 
   const [prompt, setPrompt] = useState('');
   const [mapPoints, setMapPoints] = useState<TripMapPoint[] | null>(null);
@@ -78,10 +125,15 @@ export default function Home() {
   const [failed, setFailed] = useState<string[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
-  const [playSignal, setPlaySignal] = useState(0);
-  /** 地图引擎失败与「没有足迹」是两种状态：前者可重试，后者只给一个主按钮 */
-  const [mapUnavailable, setMapUnavailable] = useState(false);
-  const [mapRetryKey, setMapRetryKey] = useState(0);
+  /**
+   * 今日时间线的数据源：带 tripId 一起存，行程切换后旧数据不会被误用到新行程上。
+   * 失败时保持空数组，由日程/备忘兜底，不把整页打成错误。
+   */
+  const [timeline, setTimeline] = useState<{
+    tripId: number;
+    items: ItineraryItem[];
+    legs: RouteLeg[];
+  } | null>(null);
   const setRemindersOpen = useUIStore((s) => s.setRemindersOpen);
   const openAssistant = useUIStore((s) => s.openAssistant);
   const askAssistant = useUIStore((s) => s.askAssistant);
@@ -89,8 +141,6 @@ export default function Home() {
   const failedModule = (key: string) => failed.includes(key);
   /** 失败模块的中文清单：局部失败要能看出「哪几块」没加载出来 */
   const failedLabels = failed.map((key) => MODULE_LABELS[key] ?? key).join('、');
-  /** 今天要做什么依赖日程与备忘：任一失败时不能把「没加载出来」写成「今天没有安排」 */
-  const todayFailed = failedModule('schedule') || failedModule('memos');
 
   useEffect(() => {
     let alive = true;
@@ -129,6 +179,8 @@ export default function Home() {
   };
 
   const today = dayjs().format('YYYY-MM-DD');
+  const now = dayjs();
+  const currentMinutes = now.hour() * 60 + now.minute();
   const openMemos = memos.filter((m) => !m.done);
   const todaySchedule = schedule
     .filter((s) => s.date === today && !s.done)
@@ -138,6 +190,7 @@ export default function Home() {
   // 足迹只认真实打卡：未来/计划行程绝不能算成「去过」
   const visitedMapPoints = visitedPoints(allPoints);
   const stats = footprintStats(visitedMapPoints);
+  const recentFootprints = orderedFootprints(visitedMapPoints);
 
   /** tripId -> 实际记账金额，用于城市详情里的「计划 vs 实际」 */
   const spendByTrip: Record<number, number> = {};
@@ -158,6 +211,72 @@ export default function Home() {
   const planningTrips = activeTrips
     .filter((p) => p.status === 'PLANNING')
     .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''));
+
+  const nextTripDays = nextTrip?.startDate
+    ? dayjs(nextTrip.startDate).startOf('day').diff(dayjs(today), 'day')
+    : null;
+  const timelineTripId = nextTrip?.tripId ?? null;
+  const todayIndex =
+    nextTrip?.startDate != null
+      ? Math.max(1, dayjs(today).diff(dayjs(nextTrip.startDate).startOf('day'), 'day') + 1)
+      : null;
+  const tripLength = nextTrip ? tripDays(nextTrip) : 0;
+
+  // 今日行程条目：只取当前行程当天、按时间排序的真实安排
+  const tripTimeline =
+    timeline && nextTrip && timeline.tripId === nextTrip.tripId ? timeline : null;
+  const todayItems = (tripTimeline?.items ?? [])
+    .filter((item) => item.dayIndex === todayIndex)
+    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''));
+  const routeLegs = (tripTimeline?.legs ?? []).filter((leg) => leg.dayIndex === todayIndex);
+  const remainingStops = todayItems.filter(
+    (item) => item.status !== 'COMPLETED' && item.status !== 'SKIPPED',
+  ).length;
+  const pendingStops = todayItems.filter(
+    (item) => item.status !== 'COMPLETED' && item.status !== 'SKIPPED',
+  );
+  // 下一站 = 第一个还没到点的待办；都已过点时才退回第一个待办
+  const nextStop =
+    pendingStops.find((item) => (minutesOf(item.startTime) ?? 0) >= currentMinutes) ??
+    pendingStops[0];
+  const minutesToNext = nextStop ? minutesOf(nextStop.startTime) : null;
+  const nextStopIn = minutesToNext == null ? null : Math.round(minutesToNext - currentMinutes);
+  /** 「现在」标记插在第一个尚未开始的站点之前；没有未来站点时放在末尾 */
+  const firstFutureIndex = todayItems.findIndex((item) => {
+    const start = minutesOf(item.startTime);
+    return start != null && start > currentMinutes;
+  });
+  const nowPosition =
+    ongoingTrip != null && todayItems.length > 0
+      ? firstFutureIndex === -1
+        ? todayItems.length
+        : firstFutureIndex
+      : -1;
+
+  const failedExpense = failedModule('expense');
+  const failedReminders = failedModule('reminders');
+  const failedSchedule = failedModule('schedule');
+  const failedFootprint = failedModule('footprint');
+
+  /** 今日安排数量：行程条目优先，没有行程时退回日程 */
+  const todayCount = todayItems.length > 0 ? todayItems.length : todaySchedule.length;
+
+  useEffect(() => {
+    if (!timelineTripId) return;
+    let alive = true;
+    // 路线段属于增强信息：失败只让转场行消失，不阻断时间线
+    Promise.all([
+      getItinerary(timelineTripId).catch(() => [] as ItineraryItem[]),
+      getRouteLegs(timelineTripId).catch(() => [] as RouteLeg[]),
+    ]).then(([items, legs]) => {
+      if (!alive) return;
+      setTimeline({ tripId: timelineTripId, items: items ?? [], legs: legs ?? [] });
+    });
+    return () => {
+      alive = false;
+    };
+    // timelineTripId 已把 nextTrip 收敛成一个稳定值；reloadKey 变化时一并重拉
+  }, [timelineTripId, reloadKey]);
 
   /**
    * 首屏命令输入不再跳独立助手页：打开右侧抽屉并把这句话发出去。
@@ -185,91 +304,66 @@ export default function Home() {
     try {
       const updated = await toggleMemo(memo.id);
       setMemos((prev) => prev.map((m) => (m.id === memo.id ? updated : m)));
-    } catch (e: any) {
-      message.error(e.message);
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '更新备忘失败');
     }
   };
 
-  /** 今日概览：三项指标 + 紧凑命令菜单 */
-  const overviewItems = [
-    {
-      key: 'schedule',
-      label: '今日安排',
-      value: `${todaySchedule.length}`,
-      unit: '项',
-      path: '/travel',
-    },
-    {
-      key: 'expense',
-      label: '本月支出',
-      value: `¥${(overview?.monthSpent ?? 0).toFixed(0)}`,
-      path: '/expenses',
-    },
-    {
-      key: 'reminders',
-      label: '待提醒',
-      value: `${reminderCount}`,
-      unit: '项',
-      action: () => setRemindersOpen(true),
-    },
-  ];
-
-  const nextTripDays = nextTrip?.startDate
-    ? dayjs(nextTrip.startDate).startOf('day').diff(dayjs(today), 'day')
-    : null;
+  const dayList: string[] = [];
+  if (nextTrip?.startDate && tripLength > 0) {
+    const start = dayjs(nextTrip.startDate).startOf('day');
+    const count = Math.min(tripLength, 4);
+    for (let i = 0; i < count; i += 1) {
+      const date = start.add(i, 'day');
+      dayList.push(date.format('M/D'));
+    }
+  }
 
   return (
     <AppShell active="home">
-      <div className="dash-wrap">
+      <div className="dash-wrap home-page">
         <div className="dash-greeting">
           <div>
             <h1>
-              {dayjs().hour() < 12 ? '早上好' : dayjs().hour() < 18 ? '下午好' : '晚上好'}，
+              {now.hour() < 12 ? '早上好' : now.hour() < 18 ? '下午好' : '晚上好'}，
               {user?.nickname ?? user?.username ?? '朋友'}
             </h1>
-            <div className="dg-date">告诉我你想完成什么？</div>
+            <div className="dg-date">
+              {now.format('YYYY年M月D日')} {WEEKDAYS[now.day()]}{' '}
+              {now.hour() < 12 ? '上午' : now.hour() < 18 ? '下午' : '晚上'} {now.hour() % 12 || 12}
+              :{String(now.minute()).padStart(2, '0')}
+            </div>
           </div>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => navigate('/planner')}
-            data-testid="home-new-trip"
-          >
-            新建行程
-          </Button>
         </div>
 
-        {/* ✨ 全局命令输入：首屏唯一的主输入 */}
-        <div className="assistant-quick fade-up">
-          <div className="aq-row">
-            <span className="aq-icon" aria-hidden="true">
-              <RobotOutlined />
-            </span>
+        {/* 全局命令输入：首屏唯一的主输入 */}
+        <div className="k-card hm-composer fade-up">
+          <div className="hm-composer-row">
+            <MessageOutlined className="hm-composer-icon" aria-hidden="true" />
             <Input
-              size="large"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="告诉我你想完成什么……"
               onPressEnter={() => send()}
               variant="borderless"
-              className="aq-input"
               aria-label="告诉 AI 你想完成什么"
             />
-            <VoiceButton onText={(t) => setPrompt(t)} />
+            <div className="hm-mic">
+              <VoiceButton onText={(t) => setPrompt(t)} />
+            </div>
             <Button
+              className="hm-send"
               type="primary"
-              size="large"
-              shape="circle"
               icon={<SendOutlined />}
               onClick={() => send()}
               disabled={!prompt.trim()}
               aria-label="发送给 AI 助手"
             />
           </div>
-          <div className="aq-hint" role="group" aria-label="常用旅行任务">
+          <div className="hm-chips" role="group" aria-label="常用旅行任务">
             <button
               type="button"
-              className="suggest-chip"
+              className="hm-chip"
               onClick={() => navigate('/planner')}
               data-testid="home-quick-plan"
             >
@@ -277,7 +371,7 @@ export default function Home() {
             </button>
             <button
               type="button"
-              className="suggest-chip"
+              className="hm-chip"
               onClick={() => ask('明天下雨，帮我根据天气调整行程安排')}
               data-testid="home-quick-weather"
             >
@@ -285,7 +379,7 @@ export default function Home() {
             </button>
             <button
               type="button"
-              className="suggest-chip"
+              className="hm-chip"
               onClick={() => navigate('/expenses?action=new')}
               data-testid="home-quick-expense"
             >
@@ -293,7 +387,7 @@ export default function Home() {
             </button>
             <button
               type="button"
-              className="suggest-chip"
+              className="hm-chip"
               onClick={() => ask('查询旅行攻略：目的地有什么值得去的地方？')}
               data-testid="home-quick-guide"
             >
@@ -315,63 +409,261 @@ export default function Home() {
           </div>
         )}
 
-        {/* ① 下一次旅行 */}
-        <section className="next-trip fade-up" data-testid="home-next-trip">
-          {statsLoading && !nextTrip ? (
-            <div className="nt-body">
-              <Skeleton.Text width={160} height={20} />
-              <Skeleton.Text width={240} height={14} />
+        {/* ① 今天要做什么 */}
+        <section className="k-card hm-today fade-up" data-testid="home-today">
+          <div className="hm-today-head">
+            {nextTrip && todayItems.length > 0 && (
+              <span className="k-badge k-badge--solid-green">
+                {nextTrip.name ?? nextTrip.destination ?? '行程'}
+              </span>
+            )}
+            <h2 className="k-title-2">今天要做什么</h2>
+            <span className="hm-today-meta">
+              {todayItems.length > 0
+                ? `第 ${todayIndex} 天，还剩 ${remainingStops} 站`
+                : todaySchedule.length > 0
+                  ? `今日日程 ${todaySchedule.length} 项`
+                  : '今天还没有安排'}
+            </span>
+            <button
+              type="button"
+              className="k-link hm-today-all"
+              onClick={() =>
+                nextTrip ? navigate(`/trip/${nextTrip.tripId}`) : navigate('/travel')
+              }
+            >
+              全部日程
+            </button>
+          </div>
+
+          {todayItems.length > 0 ? (
+            <div className="hm-timeline">
+              {todayItems.map((item, index) => {
+                const isDone = item.status === 'COMPLETED' || item.status === 'SKIPPED';
+                const isNext = nextStop != null && item.id === nextStop.id;
+                const leg =
+                  routeLegs.find((entry) => entry.toItemId === item.id) ??
+                  routeLegs.find((entry) => entry.sequence === index);
+                return (
+                  <Fragment key={item.id ?? `${item.title}-${index}`}>
+                    {index > 0 && (
+                      <div className="hm-leg" aria-hidden="true">
+                        <span className="hm-leg-distance">
+                          {leg?.distanceKm != null ? `${leg.distanceKm} km` : ''}
+                        </span>
+                        <span className="hm-leg-track">
+                          <span className={`hm-track-seg ${isDone ? 'is-done' : ''}`} />
+                        </span>
+                        <span className="hm-leg-mode">
+                          {leg?.driveMinutes != null
+                            ? `打车 ${leg.driveMinutes} 分钟`
+                            : leg?.walkMinutes != null
+                              ? `步行 ${leg.walkMinutes} 分钟`
+                              : ''}
+                        </span>
+                      </div>
+                    )}
+                    {nowPosition === index && <NowColumn minute={currentMinutes} />}
+                    <div
+                      className={`hm-stop ${isDone ? 'is-done' : ''} ${isNext ? 'is-next' : ''}`}
+                    >
+                      <span className="hm-stop-time">{clockOf(item.startTime) || '全天'}</span>
+                      <span className="hm-track">
+                        <span className={`hm-track-seg ${isDone ? 'is-done' : ''}`} />
+                        <span
+                          className={`hm-node ${isDone ? 'is-done' : ''} ${isNext ? 'is-next' : ''}`}
+                        />
+                        <span className={`hm-track-seg ${isDone ? 'is-done' : ''}`} />
+                      </span>
+                      <span className="hm-stop-title">{titleParts(item.title).main}</span>
+                      <span className="hm-stop-sub">
+                        {item.description?.trim() ||
+                          titleParts(item.title).sub ||
+                          ITEM_TYPE_LABELS[item.itemType] ||
+                          '行程安排'}
+                      </span>
+                      {isNext && nextStopIn != null && ongoingTrip && (
+                        <span className="k-badge k-badge--green">
+                          {nextStopIn > 0 ? `下一站，${nextStopIn} 分钟后` : '下一站，即将开始'}
+                        </span>
+                      )}
+                    </div>
+                  </Fragment>
+                );
+              })}
+              {nowPosition === todayItems.length && <NowColumn minute={currentMinutes} />}
             </div>
-          ) : nextTrip ? (
-            <div className="nt-body">
-              <div className="nt-head">
-                <span className="nt-eyebrow">{ongoingTrip ? '正在进行' : '下一次旅行'}</span>
-                <Tag color={ongoingTrip ? 'green' : 'blue'} style={{ marginInlineEnd: 0 }}>
-                  {ongoingTrip
-                    ? `第 ${Math.max(
-                        1,
-                        dayjs(today).diff(dayjs(nextTrip.startDate), 'day') + 1,
-                      )} 天`
-                    : nextTripDays === 0
-                      ? '今天出发'
-                      : `${nextTripDays} 天后出发`}
-                </Tag>
-              </div>
-              <div className="nt-title">
-                {nextTrip.name ?? nextTrip.destination ?? '未命名行程'}
-              </div>
-              <div className="nt-meta">
-                {nextTrip.destination ?? '未设置'} · {nextTrip.startDate ?? '日期待定'} -{' '}
-                {nextTrip.endDate ?? '待定'} · {tripDays(nextTrip)} 天
-                {nextTrip.budget != null ? ` · 预算 ¥${nextTrip.budget}` : ''}
-              </div>
-              <div className="nt-actions">
-                <Button
-                  type="primary"
-                  onClick={() => navigate(`/trip/${nextTrip.tripId}`)}
-                  data-testid="home-open-trip"
-                >
-                  查看行程
-                </Button>
-              </div>
-            </div>
-          ) : failedModule('footprint') ? (
-            <div className="nt-body">
-              <RunStatus
-                status={LOAD_FAILED_STATE}
-                text="行程数据加载失败"
-                detail="重试后再看你的下一次旅行。"
-                size="sm"
-                actions={[{ label: '重试', onClick: reload, testId: 'home-next-trip-retry' }]}
-              />
+          ) : todaySchedule.length > 0 ? (
+            <div className="hm-agenda">
+              {todaySchedule.map((entry) => (
+                <div className="hm-agenda-row" key={entry.id}>
+                  <span className="hm-agenda-time">{clockOf(entry.time) || '全天'}</span>
+                  <span className="hm-agenda-title">{entry.title}</span>
+                  <span className="k-badge">日程</span>
+                </div>
+              ))}
             </div>
           ) : (
-            <div className="nt-body">
-              <div className="nt-title">还没有安排中的旅行</div>
-              <div className="nt-meta">
-                说出目的地和天数，AI 会给出路线、预算与风险，再交给你确认。
+            <div className="hm-timeline-empty">
+              今天没有安排。
+              <button type="button" className="k-link" onClick={() => navigate('/travel')}>
+                去规划一次旅行
+              </button>
+            </div>
+          )}
+
+          {openMemos.length > 0 && (
+            <div className="hm-memos">
+              <span className="hm-memos-label">备忘</span>
+              {openMemos.slice(0, 4).map((m) => (
+                <label className="hm-memo" key={m.id}>
+                  <input
+                    type="checkbox"
+                    checked={m.done}
+                    onChange={() => onToggleMemo(m)}
+                    aria-label={`完成备忘：${m.content}`}
+                  />
+                  <span>{m.content}</span>
+                </label>
+              ))}
+              <button type="button" className="k-link" onClick={() => navigate('/memos')}>
+                全部待办
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* ② 下一次旅行 + ③ 待处理 */}
+        <div className="hm-cards">
+          <section className="k-card hm-trip fade-up" data-testid="home-next-trip">
+            {nextTrip ? (
+              <>
+                <div className="hm-trip-body">
+                  <div className="hm-trip-head">
+                    <div>
+                      <span className="hm-trip-eyebrow">
+                        {ongoingTrip ? '正在进行' : '下一次旅行'}
+                      </span>
+                      <h2 className="hm-trip-title">
+                        {nextTrip.name ?? nextTrip.destination ?? '未命名行程'}
+                      </h2>
+                      <div className="hm-trip-meta">
+                        <span>{nextTrip.destination ?? '未设置'}</span>
+                        <span className="k-divider-v" aria-hidden="true" />
+                        <span>{dateRange(nextTrip.startDate, nextTrip.endDate)}</span>
+                        <span className="k-divider-v" aria-hidden="true" />
+                        <span>{tripLength} 天</span>
+                        {ongoingTrip && todayIndex != null && (
+                          <>
+                            <span className="k-divider-v" aria-hidden="true" />
+                            <span>第 {todayIndex} 天</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      type="primary"
+                      onClick={() => navigate(`/trip/${nextTrip.tripId}`)}
+                      data-testid="home-open-trip"
+                    >
+                      查看行程
+                    </Button>
+                  </div>
+
+                  <div className="hm-trip-days" aria-hidden="true">
+                    {dayList.map((label, index) => {
+                      const isToday = ongoingTrip != null && index + 1 === todayIndex;
+                      const done = ongoingTrip != null && index + 1 < (todayIndex ?? 0);
+                      return (
+                        <div className="hm-day" key={label}>
+                          <span className="hm-day-track">
+                            <span className={`hm-day-seg ${done ? 'is-done' : ''}`} />
+                            <span
+                              className={`hm-day-node ${done ? 'is-done' : ''} ${isToday ? 'is-today' : ''}`}
+                            />
+                            <span className={`hm-day-seg ${done ? 'is-done' : ''}`} />
+                          </span>
+                          <span className={`hm-day-label ${isToday ? 'is-today' : ''}`}>
+                            第 {index + 1} 天 · {isToday ? '今天' : label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hm-trip-budget">
+                    <div className="hm-trip-budget-line">
+                      <span>已花</span>
+                      <b>{money(spendByTrip[nextTrip.tripId] ?? 0)}</b>
+                      <span>预算 {money(nextTrip.budget ?? 0)}</span>
+                      <span style={{ marginLeft: 'auto' }}>
+                        剩余{' '}
+                        {money(
+                          Math.max(0, (nextTrip.budget ?? 0) - (spendByTrip[nextTrip.tripId] ?? 0)),
+                        )}
+                      </span>
+                    </div>
+                    <span className="k-progress">
+                      <span
+                        style={{
+                          width: `${
+                            (nextTrip.budget ?? 0) > 0
+                              ? Math.min(
+                                  100,
+                                  ((spendByTrip[nextTrip.tripId] ?? 0) / (nextTrip.budget ?? 1)) *
+                                    100,
+                                )
+                              : 0
+                          }%`,
+                          color: 'var(--ok)',
+                        }}
+                      />
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className="hm-trip-cover"
+                  style={{
+                    background: cityCover(cityColor(nextTrip.destination, nextTrip.tripId)),
+                  }}
+                >
+                  <span className="hm-cover-badge">
+                    {ongoingTrip
+                      ? `正在进行 · 第 ${todayIndex} 天`
+                      : nextTripDays == null
+                        ? '待出发'
+                        : nextTripDays <= 0
+                          ? '今天出发'
+                          : `${nextTripDays} 天后出发`}
+                  </span>
+                  <span className="hm-cover-text">
+                    <span className="hm-cover-city">{nextTrip.destination ?? '旅行'}</span>
+                    <span className="hm-cover-sub">
+                      {nextStop?.title ?? '把下一段行程交给 AI 一起排'}
+                    </span>
+                  </span>
+                </div>
+              </>
+            ) : failedFootprint ? (
+              <div className="hm-trip-empty">
+                <RunStatus
+                  status={LOAD_FAILED_STATE}
+                  text="行程数据加载失败"
+                  detail="重试后再看你的下一次旅行。"
+                  size="sm"
+                  actions={[{ label: '重试', onClick: reload, testId: 'home-next-trip-retry' }]}
+                />
               </div>
-              <div className="nt-actions">
+            ) : (
+              <div className="hm-trip-empty">
+                <div>
+                  <span className="hm-trip-eyebrow">下一次旅行</span>
+                  <h2 className="hm-trip-title">还没有安排中的旅行</h2>
+                  <div className="hm-trip-meta">
+                    说出目的地和天数，AI 会给出路线、预算与风险，再交给你确认。
+                  </div>
+                </div>
                 <Button
                   type="primary"
                   onClick={() => navigate('/planner')}
@@ -380,281 +672,227 @@ export default function Home() {
                   规划第一次旅行
                 </Button>
               </div>
-            </div>
-          )}
-        </section>
-
-        {/* ② 今天要做什么 ③ 待处理 */}
-        <div className="dash-grid">
-          <section className="dash-card">
-            <div className="dc-head">
-              <b>
-                <CalendarOutlined /> 今天要做什么
-              </b>
-              <button type="button" className="dc-link" onClick={() => ask('看看我的日程')}>
-                全部日程 →
-              </button>
-            </div>
-            {todayFailed && (
-              <RunStatus
-                status={LOAD_FAILED_STATE}
-                text="今天的安排没加载出来"
-                detail="重试后再看今天要做什么；已有内容不受影响。"
-                size="sm"
-                actions={[{ label: '重试', onClick: reload, testId: 'home-today-retry' }]}
-              />
-            )}
-            {!todayFailed && todaySchedule.length === 0 && openMemos.length === 0 ? (
-              <div className="hss-note">今天没有安排。说一句「记一下明天办签证」就能加备忘。</div>
-            ) : (
-              <>
-                {todaySchedule.slice(0, 4).map((s) => (
-                  <div key={s.id} className="today-row">
-                    <span className="today-time">{s.time ? s.time.slice(0, 5) : '全天'}</span>
-                    <span className="today-title">{s.title}</span>
-                  </div>
-                ))}
-                {openMemos.length > 0 && (
-                  <div className="todo-list">
-                    {openMemos.slice(0, 5).map((m) => (
-                      <label key={m.id} className="todo-item">
-                        <input
-                          type="checkbox"
-                          checked={m.done}
-                          onChange={() => onToggleMemo(m)}
-                          aria-label={`完成备忘：${m.content}`}
-                        />
-                        <span>{m.content}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            {openMemos.length > 0 && (
-              <button
-                type="button"
-                className="dc-link block-link"
-                onClick={() => navigate('/memos')}
-              >
-                全部待办 →
-              </button>
             )}
           </section>
 
-          <section className="dash-card" data-testid="home-todo">
-            <div className="dc-head">
-              <b>待处理</b>
+          <section className="k-card hm-pending fade-up" data-testid="home-todo">
+            <div className="hm-pending-head">
+              <h2 className="k-title-2">待处理</h2>
+              <button type="button" className="k-link" onClick={() => setRemindersOpen(true)}>
+                全部提醒
+              </button>
             </div>
+
             <button
               type="button"
-              className="pending-row"
+              className="hm-pending-row"
               onClick={() => navigate('/travel')}
               data-testid="pending-plans"
             >
-              <span className="pr-main">
-                <span className="pr-num">
-                  {failedModule('footprint') ? '—' : planningTrips.length}
-                </span>
-                <span className="pr-label">个方案待确认</span>
+              <span className="hm-pending-num">{failedFootprint ? '—' : planningTrips.length}</span>
+              <span className="hm-pending-main">
+                <span className="hm-pending-label">个方案待确认</span>
+                {planningTrips[0] ? (
+                  <span className="hm-pending-sub">
+                    <span className="k-badge k-badge--solid-blue">
+                      {planningTrips[0].name ?? planningTrips[0].destination}
+                    </span>
+                    <span>{dateRange(planningTrips[0].startDate, planningTrips[0].endDate)}</span>
+                  </span>
+                ) : (
+                  <span className="hm-pending-sub">没有等你确认的方案</span>
+                )}
               </span>
-              <span className="pr-arrow" aria-hidden="true">
-                ›
-              </span>
+              <RightOutlined className="hm-pending-arrow" aria-hidden="true" />
             </button>
-            <button type="button" className="pending-row" onClick={() => setRemindersOpen(true)}>
-              <span className="pr-main">
-                <span className="pr-num">{failedModule('reminders') ? '—' : reminderCount}</span>
-                <span className="pr-label">个提醒待处理</span>
+
+            <button type="button" className="hm-pending-row" onClick={() => setRemindersOpen(true)}>
+              <span className="hm-pending-num">{failedReminders ? '—' : reminderCount}</span>
+              <span className="hm-pending-main">
+                <span className="hm-pending-label">个提醒待处理</span>
+                {reminderBoard && reminderBoard.items.length > 0 ? (
+                  <span className="hm-pending-detail">
+                    {reminderBoard.items.slice(0, 2).map((item) => (
+                      <span key={`${item.type}-${item.refId}`}>
+                        <ClockCircleOutlined aria-hidden="true" /> {item.title}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="hm-pending-sub">最近没有需要处理的提醒</span>
+                )}
               </span>
-              <span className="pr-arrow" aria-hidden="true">
-                ›
-              </span>
+              <RightOutlined className="hm-pending-arrow" aria-hidden="true" />
             </button>
-            <div className="pending-row as-text">
-              <span className="pr-main">
-                <span className="pr-label">
-                  {failedModule('footprint')
-                    ? '足迹数据加载失败，重试后可见'
-                    : stats.located < stats.trips
-                      ? `${stats.trips - stats.located} 个行程未定位到坐标`
-                      : '所有行程都已定位到坐标'}
-                </span>
-              </span>
-            </div>
           </section>
         </div>
 
-        {/* ④ 今日概览：一行指标 + 紧凑命令菜单，不再用四张同权重大卡 */}
-        <section className="today-strip fade-up" data-testid="home-overview">
-          <div className="ts-items">
-            {overviewItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className="ts-item"
-                onClick={() => (item.action ? item.action() : navigate(item.path!))}
-              >
-                <span className="ts-value">
-                  {statsLoading ? (
-                    <Skeleton.Text width={46} height={18} />
-                  ) : failedModule(item.key) ? (
-                    '—'
-                  ) : item.value.startsWith('¥') ? (
-                    <CountUp
-                      value={parseFloat(item.value.replace(/[^0-9.]/g, '')) || 0}
-                      prefix="¥"
-                      duration={700}
-                    />
-                  ) : (
-                    item.value
-                  )}
-                </span>
-                <span className="ts-label">
-                  {item.label}
-                  {item.unit ? ` · ${item.unit}` : ''}
-                  {!statsLoading && failedModule(item.key) ? ' · 加载失败' : ''}
-                </span>
-              </button>
-            ))}
+        {/* ④ 今日概览：一行指标 + 紧凑命令菜单 */}
+        <section className="k-card hm-stats fade-up" data-testid="home-overview">
+          <div className="hm-stats-items">
+            <div className="k-stat">
+              <span className="k-stat-num">
+                {statsLoading ? (
+                  <Skeleton.Text width={46} height={18} />
+                ) : failedSchedule ? (
+                  '—'
+                ) : (
+                  todayCount
+                )}
+                <small>项</small>
+              </span>
+              <span className="k-stat-label">今日安排{failedSchedule ? ' · 加载失败' : ''}</span>
+            </div>
+            <span className="k-divider-v" aria-hidden="true" />
+            <div className="k-stat">
+              <span className="k-stat-num">
+                {statsLoading ? (
+                  <Skeleton.Text width={64} height={18} />
+                ) : failedExpense ? (
+                  '—'
+                ) : (
+                  money(overview?.monthSpent ?? 0)
+                )}
+              </span>
+              <span className="k-stat-label">本月支出{failedExpense ? ' · 加载失败' : ''}</span>
+            </div>
+            <span className="k-divider-v" aria-hidden="true" />
+            <div className="k-stat">
+              <span className="k-stat-num">
+                {statsLoading ? (
+                  <Skeleton.Text width={36} height={18} />
+                ) : failedReminders ? (
+                  '—'
+                ) : (
+                  reminderCount
+                )}
+                <small>项</small>
+              </span>
+              <span className="k-stat-label">待提醒{failedReminders ? ' · 加载失败' : ''}</span>
+            </div>
           </div>
-          <div className="ts-actions">
-            <Button icon={<WalletOutlined />} onClick={() => navigate('/expenses?action=new')}>
-              记一笔
-            </Button>
-            <Button
-              icon={<EnvironmentOutlined />}
+          <div className="hm-stats-actions">
+            <button
+              type="button"
+              className="k-btn-outline"
+              onClick={() => navigate('/expenses?action=new')}
+            >
+              <WalletOutlined aria-hidden="true" /> 记一笔
+            </button>
+            <button
+              type="button"
+              className="k-btn-outline"
               onClick={() => navigate('/footprint?action=new')}
             >
-              添加足迹
-            </Button>
-            <Button icon={<CompassOutlined />} onClick={() => navigate('/travel')}>
-              旅行计划
-            </Button>
+              <EnvironmentOutlined aria-hidden="true" /> 添加足迹
+            </button>
+            <button type="button" className="k-btn-outline" onClick={() => navigate('/travel')}>
+              <CompassOutlined aria-hidden="true" /> 旅行计划
+            </button>
           </div>
         </section>
 
-        {/* ⑤ 足迹摘要：没有足迹时只占一行引导，不再用空地图占据首屏 */}
-        <section className="dash-card fade-up" data-testid="home-footprint">
-          <div className="dc-head">
-            <b>
-              <GlobalOutlined aria-hidden="true" /> 我的足迹
-            </b>
-            <button type="button" className="dc-link" onClick={() => navigate('/footprint')}>
-              查看全部
-            </button>
+        {/* ⑤ 足迹摘要：城市出行次数与回放入口，不再用空地图占据首屏 */}
+        <section className="k-card hm-foot fade-up" data-testid="home-footprint">
+          <div className="hm-foot-head">
+            <div className="hm-foot-title">
+              <h2 className="k-title-2">我的足迹</h2>
+              {!failedFootprint && stats.trips > 0 && (
+                <div className="hm-foot-meta">
+                  <span>已打卡 {stats.cities} 座城市</span>
+                  <span className="k-divider-v" aria-hidden="true" />
+                  <span>{stats.trips} 次出行</span>
+                  <span className="k-divider-v" aria-hidden="true" />
+                  <span>{stats.days} 天</span>
+                </div>
+              )}
+            </div>
+            <div className="hm-foot-actions">
+              <button
+                type="button"
+                className="k-btn-outline"
+                onClick={() => navigate('/footprint')}
+              >
+                <PlayCircleOutlined aria-hidden="true" /> 回放足迹
+              </button>
+              <button type="button" className="k-link" onClick={() => navigate('/footprint')}>
+                查看全部
+              </button>
+            </div>
           </div>
-          {failedModule('footprint') ? (
-            <div className="footprint-compact-state" role="alert">
-              <RunStatus
-                status={LOAD_FAILED_STATE}
-                text="足迹数据暂时没加载出来。"
-                detail="重试后再看足迹；行程列表不受影响。"
-                size="sm"
-                actions={[
-                  {
-                    label: '重试',
-                    icon: <ReloadOutlined aria-hidden="true" />,
-                    onClick: reload,
-                    testId: 'home-footprint-retry',
-                  },
-                  { label: '查看行程', onClick: () => navigate('/travel') },
-                ]}
-              />
-            </div>
+
+          {failedFootprint ? (
+            <RunStatus
+              status={LOAD_FAILED_STATE}
+              text="足迹数据暂时没加载出来。"
+              detail="重试后再看足迹；行程列表不受影响。"
+              size="sm"
+              actions={[
+                {
+                  label: '重试',
+                  icon: <ReloadOutlined aria-hidden="true" />,
+                  onClick: reload,
+                  testId: 'home-footprint-retry',
+                },
+                { label: '查看行程', onClick: () => navigate('/travel') },
+              ]}
+            />
           ) : mapPoints === null ? (
-            <div className="footprint-compact-state">
-              <RunStatus status="loading" text="正在定位目的地…" size="sm" />
-            </div>
+            <RunStatus status="loading" text="正在定位目的地…" size="sm" />
           ) : visitedMapPoints.length === 0 ? (
-            <div className="footprint-compact-state">
-              <RunStatus
-                status="empty"
-                text="还没有已打卡的足迹"
-                detail="旅行结束后把地点标记为已到访，足迹会显示在地图上。"
-                size="sm"
-                testId="home-footprint-empty"
-                actions={[
-                  {
-                    label: '规划一次旅行',
-                    onClick: () => navigate('/planner'),
-                    testId: 'home-footprint-empty-plan',
-                  },
-                ]}
-              />
-            </div>
-          ) : stats.located === 0 ? (
-            <div className="footprint-compact-state">
-              <RunStatus
-                status="degraded"
-                text="已打卡的地点还没定位到坐标。"
-                detail="补全地点后才能在地图上显示足迹。"
-                size="sm"
-                actions={[
-                  {
-                    label: '补全地点',
-                    onClick: () =>
-                      navigate(`/trip/${visitedMapPoints[0]?.tripId ?? nextTrip?.tripId ?? ''}`),
-                  },
-                ]}
-              />
-            </div>
-          ) : mapUnavailable ? (
-            <div className="footprint-compact-state" role="alert">
-              <RunStatus
-                status={LOAD_FAILED_STATE}
-                text="地图暂时不可用"
-                detail="行程时间轴仍可正常使用。"
-                size="sm"
-                testId="home-map-error"
-                actions={[
-                  {
-                    label: '重试地图',
-                    icon: <ReloadOutlined aria-hidden="true" />,
-                    onClick: () => {
-                      setMapUnavailable(false);
-                      setMapRetryKey((v) => v + 1);
-                    },
-                    testId: 'home-map-retry',
-                  },
-                  {
-                    label: '查看时间轴',
-                    onClick: () => navigate(nextTrip ? `/trip/${nextTrip.tripId}` : '/travel'),
-                  },
-                ]}
-              />
+            <div className="hm-foot-empty" data-testid="home-footprint-empty">
+              <div className="hm-foot-empty-main">
+                <b>还没有已打卡的足迹</b>
+                <span>旅行结束后把地点标记为已到访，足迹会出现在这里。</span>
+              </div>
+              <Button
+                type="primary"
+                onClick={() => navigate('/planner')}
+                data-testid="home-footprint-empty-plan"
+              >
+                规划第一次旅行
+              </Button>
             </div>
           ) : (
-            <>
-              <div className="footprint-slim">
-                {stats.cities} 城 · {stats.trips} 次出行 · {stats.days} 天
-                <button
-                  type="button"
-                  className="dc-link"
-                  onClick={() => setPlaySignal((v) => v + 1)}
-                >
-                  <PlayCircleOutlined aria-hidden="true" /> 回放足迹
-                </button>
-              </div>
-              <div className="hg-map footprint-slim-map">
-                <Suspense fallback={<div className="footprint-loading">地图加载中…</div>}>
-                  <FootprintMap
-                    key={mapRetryKey}
-                    points={visitedMapPoints}
-                    mode="city"
-                    theme={themeMode}
-                    pitch={60}
-                    bearing={-18}
-                    zoom={2.3}
-                    autoSpin
-                    showControls={false}
-                    playSignal={playSignal}
-                    onCityClick={setSelectedCity}
-                    onErrorChange={setMapUnavailable}
-                  />
-                </Suspense>
-              </div>
-            </>
+            <div className="hm-foot-strip">
+              {recentFootprints.slice(-4).map((point, index) => {
+                const city = (point.destination ?? point.name ?? '未命名').trim() || '未命名';
+                const color = cityColor(city, point.tripId);
+                const dotStyle: CSSVars = { '--dot': color };
+                const days = tripDays(point);
+                const start = point.startDate ? dayjs(point.startDate) : null;
+                return (
+                  <Fragment key={point.tripId}>
+                    {index > 0 && <span className="hm-fp-gap" aria-hidden="true" />}
+                    <button
+                      type="button"
+                      className="hm-fp-group"
+                      onClick={() => setSelectedCity(city)}
+                    >
+                      <span className="hm-fp-dots" style={dotStyle} aria-hidden="true">
+                        {Array.from({ length: Math.min(4, days) }).map((_, dotIndex) => (
+                          <Fragment key={dotIndex}>
+                            {dotIndex > 0 && <span className="hm-fp-link" />}
+                            <span className="hm-fp-dot" />
+                          </Fragment>
+                        ))}
+                      </span>
+                      <span className="hm-fp-city">
+                        {city}
+                        {point.phase === 'ONGOING' && (
+                          <span className="k-badge k-badge--green">进行中</span>
+                        )}
+                      </span>
+                      <span className="hm-fp-meta">
+                        {start ? `${start.format('YYYY年M月')}` : '日期待定'}
+                        <span className="k-divider-v" aria-hidden="true" />
+                        {days} 天
+                      </span>
+                    </button>
+                  </Fragment>
+                );
+              })}
+            </div>
           )}
         </section>
       </div>
@@ -677,5 +915,24 @@ export default function Home() {
         }}
       />
     </AppShell>
+  );
+}
+
+/** 「现在」列：进行中的一天里，用黑色双环标出当前时刻在路线上的位置 */
+function NowColumn({ minute }: { minute: number }) {
+  const hour = Math.floor(minute / 60);
+  const minutePart = String(minute % 60).padStart(2, '0');
+  return (
+    <div className="hm-stop is-now">
+      <span className="hm-stop-time">
+        {String(hour).padStart(2, '0')}:{minutePart}
+      </span>
+      <span className="hm-track">
+        <span className="hm-track-seg" />
+        <span className="hm-node is-now" />
+        <span className="hm-track-seg" />
+      </span>
+      <span className="hm-stop-title">现在</span>
+    </div>
   );
 }
