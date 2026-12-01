@@ -19,13 +19,6 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.security.SecureRandom;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -120,13 +113,7 @@ class MySqlFootprintTransferRoundTripTest {
     private static final String PHOTO_CONTENT_TYPE = "image/jpeg";
     private static final long PHOTO_SIZE_BYTES = 12_345L;
 
-    private static final String HOST = env("MYSQL_IT_HOST", "127.0.0.1");
-    private static final String PORT = env("MYSQL_IT_PORT", "3306");
-    private static final String ADMIN_USER = env("MYSQL_IT_USERNAME", "root");
-    private static final String ADMIN_PASSWORD = env("MYSQL_IT_PASSWORD", "123456");
-
-    private static final DateTimeFormatter DB_NAME_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final MySqlItDatabase.Server SERVER = MySqlItDatabase.Server.fromEnv("3306");
 
     /** 一次性测试库名；在上下文装配阶段（{@link DynamicPropertySource}）确定。 */
     private static volatile String databaseName;
@@ -149,74 +136,8 @@ class MySqlFootprintTransferRoundTripTest {
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
-        createDatabase();
-
-        registry.add("spring.datasource.url", MySqlFootprintTransferRoundTripTest::jdbcUrl);
-        registry.add("spring.datasource.username", () -> ADMIN_USER);
-        registry.add("spring.datasource.password", () -> ADMIN_PASSWORD);
-        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
-
-        // 显式声明本测试依赖的契约，不依赖 profile 继承关系被后人改坏：
-        registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.flyway.locations",
-                () -> "classpath:db/migration,classpath:db/migration-mysql");
-        registry.add("spring.flyway.baseline-on-migrate", () -> "true");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-    }
-
-    /**
-     * 创建唯一的一次性库。失败信息直接带「连不上 / 认证失败 / 权限不足」的事实与环境变量名，
-     * 而不是留一个看不懂的 Hikari 超时。
-     */
-    private static void createDatabase() {
-        String base = "travel_agent_it_" + LocalDateTime.now().format(DB_NAME_TIME);
-        String candidate = base;
-        try (Connection connection = DriverManager.getConnection(serverUrl(), ADMIN_USER, ADMIN_PASSWORD)) {
-            // 同一秒并发跑两次时避免互相砸库：只追加后缀，绝不 DROP 别人的库
-            for (int attempt = 0; attempt < 5 && schemaExists(connection, candidate); attempt++) {
-                candidate = base + "_" + String.format("%04x", RANDOM.nextInt(0x10000));
-            }
-            if (schemaExists(connection, candidate)) {
-                throw new IllegalStateException("无法获得唯一的一次性库名（连续 5 次重名）: " + candidate);
-            }
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE `" + candidate + "` "
-                        + "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-            }
-            databaseName = candidate;
-        } catch (SQLException e) {
-            throw new IllegalStateException(
-                    "无法在 MySQL 实例 " + HOST + ":" + PORT + " 上创建一次性库。"
-                            + "请确认实例已启动、MYSQL_IT_HOST/MYSQL_IT_PORT 正确、"
-                            + "MYSQL_IT_USERNAME（" + ADMIN_USER + "）具备 CREATE DATABASE 权限。"
-                            + "原始错误: " + e.getMessage(), e);
-        }
-    }
-
-    private static boolean schemaExists(Connection connection, String schema) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement(
-                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?")) {
-            ps.setString(1, schema);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
-        }
-    }
-
-    private static String serverUrl() {
-        return "jdbc:mysql://" + HOST + ":" + PORT + "/mysql"
-                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
-                + "&useSSL=false&allowPublicKeyRetrieval=true";
-    }
-
-    private static String jdbcUrl() {
-        String name = databaseName;
-        if (name == null) {
-            throw new IllegalStateException("一次性库尚未创建：@DynamicPropertySource 未执行？");
-        }
-        return "jdbc:mysql://" + HOST + ":" + PORT + "/" + name
-                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
-                + "&useSSL=false&allowPublicKeyRetrieval=true";
+        databaseName = MySqlItDatabase.create(SERVER);
+        MySqlItDatabase.registerDataSource(registry, SERVER, databaseName);
     }
 
     // ------------------------------------------------------------------
@@ -542,36 +463,14 @@ class MySqlFootprintTransferRoundTripTest {
         return String.format(Locale.ROOT, "%.1fs", millis / 1000.0);
     }
 
-    private static String env(String name, String fallback) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? fallback : value.trim();
-    }
-
     /** 城市 → 省份映射：province 必须是 Footprint.PROVINCES 的 34 选一。 */
     private record City(String name, String province) {
     }
 
-    // ------------------------------------------------------------------
-    // 清理：只 DROP 本类创建的一次性库；失败只 warn，不掩盖测试结论
-    // ------------------------------------------------------------------
-
     @AfterAll
     static void dropDatabase() {
-        String schema = databaseName;
-        if (schema == null) {
-            return;
-        }
-        if (!schema.matches("^travel_agent_it_\\d{14}(_[0-9a-f]{4})?$")) {
-            System.out.println("[mysql-it] WARN 拒绝 DROP 非本测试命名的库: " + schema);
-            return;
-        }
-        try (Connection connection = DriverManager.getConnection(serverUrl(), ADMIN_USER, ADMIN_PASSWORD);
-             Statement statement = connection.createStatement()) {
-            statement.execute("DROP DATABASE IF EXISTS `" + schema + "`");
-            System.out.println("[mysql-it] 已 DROP 一次性库 " + schema + "（往返测试用后 DROP，不留证据库）");
-        } catch (SQLException e) {
-            System.out.println("[mysql-it] WARN 无法 DROP 一次性库 " + schema + "：" + e.getMessage()
-                    + "（不影响测试结论；可手工执行 DROP DATABASE `" + schema + "`）");
+        if (databaseName != null) {
+            MySqlItDatabase.drop(SERVER, databaseName);
         }
     }
 }

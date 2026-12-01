@@ -12,15 +12,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import javax.sql.DataSource;
-import java.security.SecureRandom;
 import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -43,13 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("mysql")
 class MySqlLegacyOperationHistoryMigrationTest {
 
-    private static final String HOST = env("MYSQL_IT_HOST", "127.0.0.1");
-    private static final String PORT = env("MYSQL_IT_PORT", "3307");
-    private static final String ADMIN_USER = env("MYSQL_IT_USERNAME", "root");
-    private static final String ADMIN_PASSWORD = env("MYSQL_IT_PASSWORD", "123456");
-
-    private static final DateTimeFormatter DB_NAME_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final MySqlItDatabase.Server SERVER = MySqlItDatabase.Server.fromEnv("3307");
     private static volatile String legacyDatabaseName;
 
     @Autowired
@@ -61,16 +49,7 @@ class MySqlLegacyOperationHistoryMigrationTest {
     @DynamicPropertySource
     static void legacyMysqlProperties(DynamicPropertyRegistry registry) {
         createLegacyDatabaseWithJsonSnapshots();
-
-        registry.add("spring.datasource.url", MySqlLegacyOperationHistoryMigrationTest::jdbcUrl);
-        registry.add("spring.datasource.username", () -> ADMIN_USER);
-        registry.add("spring.datasource.password", () -> ADMIN_PASSWORD);
-        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
-        registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.flyway.locations",
-                () -> "classpath:db/migration,classpath:db/migration-mysql");
-        registry.add("spring.flyway.baseline-on-migrate", () -> "true");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        MySqlItDatabase.registerDataSource(registry, SERVER, legacyDatabaseName);
     }
 
     @Test
@@ -132,24 +111,13 @@ class MySqlLegacyOperationHistoryMigrationTest {
     }
 
     private static void createLegacyDatabaseWithJsonSnapshots() {
-        String base = "travel_agent_it_" + LocalDateTime.now().format(DB_NAME_TIME);
-        String candidate = base;
-        try (Connection connection = DriverManager.getConnection(serverUrl(), ADMIN_USER, ADMIN_PASSWORD)) {
-            for (int attempt = 0; attempt < 5 && schemaExists(connection, candidate); attempt++) {
-                candidate = base + "_" + String.format("%04x", RANDOM.nextInt(0x10000));
-            }
-            assertThat(schemaExists(connection, candidate))
-                    .as("无法获得唯一的一次性旧库名").isFalse();
-            legacyDatabaseName = candidate;
+        try (Connection connection = MySqlItDatabase.openAdminConnection(SERVER)) {
+            legacyDatabaseName = MySqlItDatabase.create(connection);
 
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE `" + candidate + "` "
-                        + "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-            }
-
-            // 1) 用发布链本身建到 V36；这是 V37 尚未存在时的真实最新状态。
+            // 1) 用发布链本身建到 V36；这是 V37 尚不存在时的真实最新状态。
             Flyway.configure()
-                    .dataSource(jdbcUrl(), ADMIN_USER, ADMIN_PASSWORD)
+                    .dataSource(MySqlItDatabase.jdbcUrl(SERVER, legacyDatabaseName),
+                            SERVER.user(), SERVER.password())
                     .locations("classpath:db/migration", "classpath:db/migration-mysql")
                     .baselineOnMigrate(false)
                     .target("36")
@@ -158,7 +126,7 @@ class MySqlLegacyOperationHistoryMigrationTest {
 
             // 2) 把目标列回退到历史 init.sql 时期的 JSON 类型，并写入迁移后必须保留的数据。
             try (Statement statement = connection.createStatement()) {
-                statement.execute("USE `" + candidate + "`");
+                statement.execute("USE `" + legacyDatabaseName + "`");
                 statement.execute("ALTER TABLE operation_history MODIFY COLUMN before_state JSON");
                 statement.execute("ALTER TABLE operation_history MODIFY COLUMN after_state JSON");
                 statement.execute("""
@@ -173,37 +141,5 @@ class MySqlLegacyOperationHistoryMigrationTest {
         } catch (SQLException e) {
             throw new IllegalStateException("无法创建含 JSON 快照列的一次性旧库: " + e.getMessage(), e);
         }
-    }
-
-    private static boolean schemaExists(Connection connection, String schema) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement(
-                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?")) {
-            ps.setString(1, schema);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
-        }
-    }
-
-    private static String serverUrl() {
-        // allowMultiQueries 只用于测试管理员连接执行历史 init.sql；业务数据源不开启。
-        return "jdbc:mysql://" + HOST + ":" + PORT + "/mysql"
-                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
-                + "&useSSL=false&allowPublicKeyRetrieval=true&allowMultiQueries=true";
-    }
-
-    private static String jdbcUrl() {
-        String name = legacyDatabaseName;
-        if (name == null) {
-            throw new IllegalStateException("一次性旧库尚未创建");
-        }
-        return "jdbc:mysql://" + HOST + ":" + PORT + "/" + name
-                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
-                + "&useSSL=false&allowPublicKeyRetrieval=true";
-    }
-
-    private static String env(String name, String fallback) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? fallback : value;
     }
 }
