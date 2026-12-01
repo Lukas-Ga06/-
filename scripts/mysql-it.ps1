@@ -66,7 +66,7 @@ function Find-MysqlClient {
         }
         return (Resolve-Path -LiteralPath $ExplicitPath).Path
     }
-    $bundled = Join-Path $Root ".tools\mysql8410-3307\mysql-8.4.10-winx64\bin\mysql.exe"
+    $bundled = Join-Path $Root ".tools\mysql84\mysql-8.4.10-winx64\bin\mysql.exe"
     if (Test-Path -LiteralPath $bundled) {
         return $bundled
     }
