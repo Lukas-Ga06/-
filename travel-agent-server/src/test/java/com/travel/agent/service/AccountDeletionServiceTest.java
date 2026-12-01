@@ -42,6 +42,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *   <li>A 的照片文件在事务提交后被删除，B 的仍在。</li>
  * </ul>
  * 另覆盖「无数据账号可注销」与「重复注销返回 401 而不是 500」。
+ *
+ * <p>本类的 seed 是手工清单，证明不了「schema 里每张表都删了」——逐表覆盖由
+ * {@link AbstractAccountDeletionResidueTest}（H2）与其 MySQL 孪生以 schema 为准保证。
  */
 @SpringBootTest
 @ActiveProfiles("test")

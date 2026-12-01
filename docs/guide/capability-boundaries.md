@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-01 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -207,6 +207,16 @@
 | 移动端 / Linux 视觉基线 | 移动端布局与模拟套件已移除（2026-11-27）：只承诺桌面布局，手机浏览器仅保证不横向溢出；Linux 视觉基线 2026-11-29 已按当前 UI 重建（9 张，CI `visual` job 为硬门禁） | 移动端 ❌ 不在承诺范围；Linux 基线 ✅ |
 
 **因此：CI 全绿只能证明「离线可回归」，不能证明「真实世界可用」。** 上线分级（内部演示 / 受控灰度 / 公网 v1）以 P0 执行快照 §5 为准。
+
+### 5.1 账号注销逐表残留：缺陷、修复与真实 MySQL 复核（2026-12-01）
+
+- **缺陷**：`AccountDeletionService` 漏删 `agent_run_spend`（V29 每轮花费快照，带 `user_id`）与 `trip_budget`（V34 分类预算，带 `trip_id`），注销后各残留 1 行。此前的 `AccountDeletionServiceTest` 以手工行清单做 seed，V29/V34 上线时没进清单，漏删因此没被发现。
+- **修复**：`agent_run_spend` 按 `user_id = ? OR run_id IN (本人的 agent_run)` 删——快照的 `user_id` 只是冗余列（ctx 无用户时为空，归属只能从 run 推），`user_id` 分支兜住 run 已被 14 天保留期清走、快照落单的行；`trip_budget` 按 `trip_id IN (本人的 trip)` 删。两者都在父表之前执行；`DeletionResult.deletedRows` 多出这两个键。
+- **回归形态**：`service.AbstractAccountDeletionResidueTest` 是 H2 / MySQL 共用基类，`AccountDeletionResidueTest`（H2，普通 `mvn test`）与 `migration.MySqlAccountDeletionResidueTest`（MySQL 孪生，`MYSQL_IT=true`，一次性库用后 DROP；随 `scripts/mysql-it.ps1` 与 CI `mysql-migration` job 执行）只是给出各自的豁免清单。四道断言：覆盖守卫（schema 里每张表要么进 seed、要么被豁免，集合相等）、逐表残留（按注销前记下的行键计数，A 必须为 0）、删除报告（`deletedRows` 覆盖每张 seed 表）、隔离（B 逐行保留）。新增实体表不再依赖人工维护清单：多一张表，守卫直接红。
+- **真实 MySQL 复核读数**：修复前 `schema=42 seeded=35 residue={agent_run_spend=1, trip_budget=1}`，修复后 `residue={}`；H2 同红同绿（`schema=35`）。完整读数与一次性库名见 [ACCEPTANCE](../ACCEPTANCE.md) §5。
+- **注销仍不覆盖的范围**（边界，不是缺陷）：
+  - **6 张退役表**（`daily_report` / `mail_item` / `meeting_minutes` / `invoice` / `learning_artifact` / `health_record`，办公 / 学习 / 健康产品线）：V1 基线建的，没有实体与接口，Flyway 永远不会删它们。注销 API 不碰；H2 测试库（create-drop）里根本不存在，只有 Flyway 管理的真实库才有，孪生用例把它们显式豁免。历史库若仍有某用户的数据，按 `scripts/cleanup-legacy-tables.sql` 先只读盘点、备份后手工删（runbook 附录 D）。
+  - **账号级导出 `AccountExportService` 的范围落后于注销**：目前只导出 trip / itinerary_item / expense / memo / schedule_item / 会话 / 个人知识库文档（`rag_document`）/ 行程照片清单。注销会删、但导出**没有**的用户数据：足迹与足迹照片（`footprint` / `footprint_photo`）、标签（`tag` / `footprint_tag`）、日记与日记照片（`travel_diary` / `travel_diary_photo`）、心愿单（`wishlist`）、行程城市与地点（`trip_city` / `trip_place`）、分类预算（`trip_budget`）、行程事件（`trip_event`）、个人资料 V41（`users.bio` / `avatar_key`）、知识库版本与分块（`rag_document_version` / `rag_chunk`）。类注释写的是「范围与 AccountDeletionService 对齐，避免能导出但注销不删或反过来」，当前「注销删了但导不出」这一侧不成立——用户注销前拿不回这部分数据。
 
 ## 6. 对外表述守则
 
