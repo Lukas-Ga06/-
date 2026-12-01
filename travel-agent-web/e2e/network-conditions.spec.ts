@@ -37,7 +37,7 @@ test.describe('弱网与离线（Chromium + CDP）', () => {
 
     // 首屏之外，样式也真的到了（不是「白底黑字先出来」）：侧栏/卡片有实际盒模型
     const painted = await page.evaluate(() => {
-      const card = document.querySelector('.dash-card');
+      const card = document.querySelector('.k-card');
       const sidebar = document.querySelector('aside.app-sidebar');
       const s = card ? getComputedStyle(card) : null;
       return {
