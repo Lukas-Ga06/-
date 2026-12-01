@@ -283,4 +283,11 @@ public class AgentContext {
             }
         }
     }
+
+    /** 只拼定位用标量：message/history 等大对象与 budget（无 toString 的组合对象）不进默认 toString */
+    @Override
+    public String toString() {
+        return "AgentContext{userId=" + userId + ", tripId=" + tripId + ", sessionId=" + sessionId
+                + ", runId=" + runId + ", state=" + state + "}";
+    }
 }

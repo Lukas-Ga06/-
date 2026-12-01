@@ -348,19 +348,26 @@ public IntentResult detect(AgentContext ctx, Trip trip) {
 | `extras` | `Map<String,Object>` | 规则路径放 `hotelName`/`total`/`days`；修改路径放 `weather`/`replacements`/`day` |
 
 ```java
-// PlanOperation.java:16-24
+// PlanOperation.java:18-41
 public static final String ADD = "ADD_ITEM";
 public static final String REMOVE = "REMOVE_ITEM";
 public static final String MODIFY = "MODIFY_ITEM";
+/** 删除一条日程（批量清空日程；日程不属于任何行程） */
+public static final String REMOVE_SCHEDULE = "REMOVE_SCHEDULE";
+/** 记一笔账单（发票报销）：无行程、不改行程预算，确认后落 expense */
+public static final String ADD_EXPENSE = "ADD_EXPENSE";
 
 private String type;
 private Long targetItemId;      // REMOVE / MODIFY 用
 private ItineraryItem draft;    // ADD / MODIFY 的新值（尚未入库）
 private ItineraryItem original; // REMOVE / MODIFY 的原值（用于 Diff）
 private String detail;          // 人类可读描述
+private Long targetScheduleId;           // REMOVE_SCHEDULE：要删除的日程 id
+private ScheduleSnapshot scheduleOriginal; // REMOVE_SCHEDULE：日程原值（Diff 与撤销快照）
+private ExpenseDraft expenseDraft;       // ADD_EXPENSE：待落库的账单草稿
 ```
 
-> **与 README 的差异**：README 称操作项是「ADD / MODIFY / REMOVE」，源码常量实际值是 `ADD_ITEM` / `MODIFY_ITEM` / `REMOVE_ITEM`——`ItineraryService.applyOperations` 的 switch 直接匹配这三个字面量（`:105-133`）。
+> **与 README 的差异**：README 称操作项是「ADD / MODIFY / REMOVE」，源码常量实际值是 `ADD_ITEM` / `MODIFY_ITEM` / `REMOVE_ITEM`——`ItineraryService.applyOperations` 的 switch 直接匹配这三个字面量（`:105-133`）。行程类方案只用这三个字面量；`REMOVE_SCHEDULE`（批量清空日程）与 `ADD_EXPENSE`（发票记账）是**无行程方案**，由 `ExecutorAgent.commit` 的日程清空 / 账单分支处理——行程类 switch 混入它们会整单失败，所以改已有行程的 commit 路径会先把 `REMOVE_SCHEDULE` 过滤掉再调 `applyOperations`。
 
 ### 4.2 Diff 如何生成
 
@@ -381,7 +388,7 @@ AgentDtos.PlanDiff diff = AgentDtos.PlanDiff.builder()
         .changes(changes).budgetBefore(before).budgetAfter(after).build();
 ```
 
-> **注意**：`MODIFY_ITEM` 在预算上只做加法（旧值不扣减），而 `applyOperations` 对 MODIFY 是**原地覆盖** `cost`。当前没有任何 Planner 路径产出 `MODIFY_ITEM`（`PlannerAgent` 用 REMOVE + ADD 表达替换），该口径差异不会现实触发；新增 MODIFY 路径时需在此补 `removed += original.cost`。`preview` 返回的 `status` 恒为 `STATUS_NEED_CONFIRMATION`，并带 `confirmation`（`planId` / `summary` / `riskLevel`）。
+> **注意**：`MODIFY_ITEM` 在预算上只做加法（旧值不扣减），而 `applyOperations` 对 MODIFY 是**原地覆盖** `cost`。当前没有任何 Planner 路径产出 `MODIFY_ITEM`（`PlannerAgent` 用 REMOVE + ADD 表达替换），该口径差异不会现实触发；新增 MODIFY 路径时需在此补 `removed += original.cost`。`REMOVE_SCHEDULE` / `ADD_EXPENSE` 两类 Diff 不参与预算加减：日程删除没有金额，账单不进行程预算（`cost` 不设，`budgetBefore/After` 保持原值）。`preview` 返回的 `status` 恒为 `STATUS_NEED_CONFIRMATION`，并带 `confirmation`（`planId` / `summary` / `riskLevel`）。
 
 ---
 

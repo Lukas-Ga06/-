@@ -39,4 +39,11 @@ public class PlanOperation {
 
     /** ADD_EXPENSE：待落库的账单草稿（确认后转 ExpenseService.add） */
     private ExpenseDraft expenseDraft;
+
+    /** 只拼标量字段：draft/original 是实体，默认 toString 对排障没有意义 */
+    @Override
+    public String toString() {
+        return "PlanOperation{type=" + type + ", targetItemId=" + targetItemId
+                + ", targetScheduleId=" + targetScheduleId + ", detail=" + detail + "}";
+    }
 }

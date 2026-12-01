@@ -12,4 +12,12 @@ public class VectorSearchResult {
     private RagChunk chunk;
     private RagDocument document;
     private double score;
+
+    /** 只拼 id 等安全字段：chunk/document 是实体，默认 toString 对排障没有意义 */
+    @Override
+    public String toString() {
+        return "VectorSearchResult{chunkId=" + (chunk == null ? null : chunk.getId())
+                + ", documentId=" + (document == null ? null : document.getId())
+                + ", score=" + score + "}";
+    }
 }
