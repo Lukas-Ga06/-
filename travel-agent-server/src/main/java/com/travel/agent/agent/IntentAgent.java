@@ -67,7 +67,7 @@ public class IntentAgent {
         AgentBudget budget = ctx.getBudget();
         if (llmClient.available() && budget.allowsLlmCall(AgentBudget.MIN_LLM_CALL_MS)) {
             IntentResult result = llmDetect(ctx, trip, message, budget);
-            if (result != null && plausible(result, message)) {
+            if (result != null && plausible(result)) {
                 return result;
             }
         } else if (llmClient.available()) {
@@ -88,7 +88,7 @@ public class IntentAgent {
      * 模型越界分类的兜底：只认「已注册」且属于可调用白名单（{@code mcp_*} 或
      * {@link #BUILTIN_INVOKABLE_TOOLS}）的工具；模型编造工具名时交回规则引擎。
      */
-    private boolean plausible(IntentResult result, String message) {
+    private boolean plausible(IntentResult result) {
         if (IntentResult.INVOKE_TOOL.equals(result.getIntent())) {
             String toolName = result.getToolName();
             AgentTool tool = toolName == null || toolName.isBlank() ? null : toolRegistry.get(toolName);

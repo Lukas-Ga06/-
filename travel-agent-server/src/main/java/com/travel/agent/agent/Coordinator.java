@@ -193,7 +193,7 @@ public class Coordinator {
         if (ctx == null || ctx.getRunId() == null) {
             List<Receipt<?>> serial = new ArrayList<>();
             for (ParallelTask<?> task : tasks) {
-                serial.add(dispatchSerialOnly(ctx, task));
+                serial.add(dispatchSerialOnly(task));
             }
             return serial;
         }
@@ -244,7 +244,7 @@ public class Coordinator {
             Future<Receipt<?>> future = futures.get(i);
             if (future == null) {
                 // 该分支追踪不可用：串行执行，保持声明顺序
-                receipts.add(dispatchSerialOnly(ctx, tasks.get(i)));
+                receipts.add(dispatchSerialOnly(tasks.get(i)));
                 continue;
             }
             try {
@@ -279,7 +279,7 @@ public class Coordinator {
 
     /** 追踪不可用时的退化路径：直接执行，不落库不发事件 */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private Receipt<?> dispatchSerialOnly(AgentContext ctx, ParallelTask task) {
+    private Receipt<?> dispatchSerialOnly(ParallelTask task) {
         Object value = task.body().get();
         return new Receipt<>(new TaskHandle(null, task.spec().receiver(), task.spec().taskType()), value);
     }

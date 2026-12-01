@@ -28,7 +28,7 @@ public class SafetyInterceptor {
     }
 
     /** 行程变更计划的风险评估：超预算 → HIGH（需显式确认），普通修改 → MEDIUM，只读 → LOW */
-    public RiskLevel evaluatePlanChange(boolean readOnly, java.math.BigDecimal budgetBefore, java.math.BigDecimal budgetAfter, java.math.BigDecimal tripBudget) {
+    public RiskLevel evaluatePlanChange(boolean readOnly, java.math.BigDecimal budgetAfter, java.math.BigDecimal tripBudget) {
         if (readOnly) {
             return RiskLevel.LOW;
         }

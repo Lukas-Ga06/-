@@ -202,8 +202,12 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=1.11.7
-          curl -sSfL "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz" \
-            | tar -xz oasdiff
+          # release-assets CDN 对 runner 出口 IP 偶发 6xx（2026-12-01 两次 618，本地直连 200）：
+          # curl 内建重试 5 次、间隔 15s，--retry-all-errors 让 22（URL 错误）也参与重试
+          curl -sSfL --retry 5 --retry-delay 15 --retry-all-errors \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz" \
+            -o /tmp/oasdiff.tar.gz
+          tar -xzf /tmp/oasdiff.tar.gz oasdiff
           sudo mv oasdiff /usr/local/bin/oasdiff
           oasdiff --version
 

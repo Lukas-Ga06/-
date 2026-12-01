@@ -204,20 +204,29 @@ public class AccountExportService {
         for (ExportDtos.Conversation conversation : conversations) {
             byId.put(conversation.getConversationId(), conversation);
         }
+        // 消息先按会话攒进局部列表，再一次性 set：getMessages 返回的是只读副本，不能直接 add
+        Map<String, List<ExportDtos.Message>> messagesByConversation = new LinkedHashMap<>();
         jdbcTemplate.query(MESSAGES_SQL, rs -> {
-            ExportDtos.Conversation conversation = byId.get(rs.getString("conversation_id"));
-            if (conversation == null) {
+            String conversationId = rs.getString("conversation_id");
+            if (!byId.containsKey(conversationId)) {
                 return;
             }
-            conversation.getMessages().add(ExportDtos.Message.builder()
-                    .role(rs.getString("role"))
-                    .content(rs.getString("content"))
-                    .intent(rs.getString("intent"))
-                    .scope(rs.getString("scope"))
-                    .turnSeq(nullableLong(rs.getObject("turn_seq")))
-                    .createdAt(text(rs.getObject("created_at")))
-                    .build());
+            messagesByConversation.computeIfAbsent(conversationId, k -> new ArrayList<>())
+                    .add(ExportDtos.Message.builder()
+                            .role(rs.getString("role"))
+                            .content(rs.getString("content"))
+                            .intent(rs.getString("intent"))
+                            .scope(rs.getString("scope"))
+                            .turnSeq(nullableLong(rs.getObject("turn_seq")))
+                            .createdAt(text(rs.getObject("created_at")))
+                            .build());
         }, userId);
+        for (ExportDtos.Conversation conversation : conversations) {
+            List<ExportDtos.Message> messages = messagesByConversation.get(conversation.getConversationId());
+            if (messages != null) {
+                conversation.setMessages(messages);
+            }
+        }
         return conversations;
     }
 
@@ -296,6 +305,10 @@ public class AccountExportService {
         if (value instanceof Number number) {
             return number.longValue();
         }
-        return Long.valueOf(value.toString());
+        try {
+            return Long.valueOf(value.toString());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("导出列无法解析为数字: " + value, e);
+        }
     }
 }

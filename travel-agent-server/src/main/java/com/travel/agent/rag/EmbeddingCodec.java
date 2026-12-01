@@ -25,7 +25,12 @@ public class EmbeddingCodec {
         String[] parts = body.split(",");
         float[] vector = new float[parts.length];
         for (int i = 0; i < parts.length; i++) {
-            vector[i] = Float.parseFloat(parts[i].trim());
+            try {
+                vector[i] = Float.parseFloat(parts[i].trim());
+            } catch (NumberFormatException e) {
+                // 坏向量 fail loud：带上分量下标，调用方（入库/检索）能直接定位脏数据
+                throw new IllegalArgumentException("Invalid embedding value at index " + i, e);
+            }
         }
         return vector;
     }

@@ -105,9 +105,9 @@ public class InvoiceCommandHandler {
                 .focus(AgentDtos.AgentFocus.builder().type("budget").tripId(candidates.tripId()).build())
                 .build();
         // 记住被识别的照片：排查「同一张发票被重复报销」时能直接回查（不新增存储）
-        plan.getExtras().put("invoicePhotoId", lookup.photoId());
+        plan.putExtra("invoicePhotoId", lookup.photoId());
 
-        AgentDtos.AgentResult preview = executorAgent.preview(ctx, plan, null);
+        AgentDtos.AgentResult preview = executorAgent.preview(plan, null);
         preview.setMessage(successText(fields, merchant, category, spentAt, candidates));
         // 本方案没有行程/日程范围：revision 为 null，确认门只靠 contentHash 单指纹（R4 允许的退化）
         String revision = planRevisionService.revision(plan, null, ctx.getUserId());
