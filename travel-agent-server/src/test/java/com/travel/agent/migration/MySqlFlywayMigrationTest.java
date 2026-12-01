@@ -18,16 +18,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -110,14 +103,9 @@ class MySqlFlywayMigrationTest {
     /** 迁移脚本必须建出的关键索引（表 -> 索引名）。 */
     private static final Map<String, List<String>> REQUIRED_INDEXES = requiredIndexes();
 
-    private static final String HOST = env("MYSQL_IT_HOST", "127.0.0.1");
-    private static final String PORT = env("MYSQL_IT_PORT", "3307");
-    private static final String ADMIN_USER = env("MYSQL_IT_USERNAME", "root");
-    private static final String ADMIN_PASSWORD = env("MYSQL_IT_PASSWORD", "123456");
+    private static final MySqlItDatabase.Server SERVER = MySqlItDatabase.Server.fromEnv("3307");
 
-    private static final DateTimeFormatter DB_NAME_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Pattern MIGRATION_FILE = Pattern.compile("^V(\\d+(?:\\.\\d+)*)__.+\\.sql$");
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     /** 上下文（含 Flyway migrate）开始前的墙钟，用于报告启动 + 迁移总耗时。 */
     private static final long START_NANOS = System.nanoTime();
@@ -140,74 +128,8 @@ class MySqlFlywayMigrationTest {
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
-        createDatabase();
-
-        registry.add("spring.datasource.url", MySqlFlywayMigrationTest::jdbcUrl);
-        registry.add("spring.datasource.username", () -> ADMIN_USER);
-        registry.add("spring.datasource.password", () -> ADMIN_PASSWORD);
-        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
-
-        // 显式声明本测试依赖的契约，不依赖 profile 继承关系被后人改坏：
-        registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.flyway.locations",
-                () -> "classpath:db/migration,classpath:db/migration-mysql");
-        registry.add("spring.flyway.baseline-on-migrate", () -> "true");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-    }
-
-    /**
-     * 创建一个唯一的一次性库。库创建失败时直接把「连不上 / 认证失败 / 权限不足」的事实
-     * 带环境变量名抛出，而不是留一个看不懂的 Hikari 超时。
-     */
-    private static void createDatabase() {
-        String base = "travel_agent_it_" + LocalDateTime.now().format(DB_NAME_TIME);
-        String candidate = base;
-        try (Connection connection = DriverManager.getConnection(serverUrl(), ADMIN_USER, ADMIN_PASSWORD)) {
-            // 同一秒并发跑两次时避免互相砸库：只追加后缀，绝不 DROP 别人的库
-            for (int attempt = 0; attempt < 5 && schemaExists(connection, candidate); attempt++) {
-                candidate = base + "_" + String.format("%04x", RANDOM.nextInt(0x10000));
-            }
-            if (schemaExists(connection, candidate)) {
-                throw new IllegalStateException("无法获得唯一的一次性库名（连续 5 次重名）: " + candidate);
-            }
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE `" + candidate + "` "
-                        + "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-            }
-            databaseName = candidate;
-        } catch (SQLException e) {
-            throw new IllegalStateException(
-                    "无法在 MySQL 实例 " + HOST + ":" + PORT + " 上创建一次性库。"
-                            + "请确认实例已启动、MYSQL_IT_HOST/MYSQL_IT_PORT 正确、"
-                            + "MYSQL_IT_USERNAME（" + ADMIN_USER + "）具备 CREATE DATABASE 权限。"
-                            + "原始错误: " + e.getMessage(), e);
-        }
-    }
-
-    private static boolean schemaExists(Connection connection, String schema) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement(
-                "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?")) {
-            ps.setString(1, schema);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
-        }
-    }
-
-    private static String serverUrl() {
-        return "jdbc:mysql://" + HOST + ":" + PORT + "/mysql"
-                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
-                + "&useSSL=false&allowPublicKeyRetrieval=true";
-    }
-
-    private static String jdbcUrl() {
-        String name = databaseName;
-        if (name == null) {
-            throw new IllegalStateException("一次性库尚未创建：@DynamicPropertySource 未执行？");
-        }
-        return "jdbc:mysql://" + HOST + ":" + PORT + "/" + name
-                + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
-                + "&useSSL=false&allowPublicKeyRetrieval=true";
+        databaseName = MySqlItDatabase.create(SERVER);
+        MySqlItDatabase.registerDataSource(registry, SERVER, databaseName);
     }
 
     // ------------------------------------------------------------------
@@ -583,11 +505,6 @@ class MySqlFlywayMigrationTest {
     /** 同名表分多条迁移补列/补索引时累加，而不是后写覆盖前写。 */
     private static void addRequired(Map<String, List<String>> target, String table, String... names) {
         target.computeIfAbsent(table, ignored -> new ArrayList<>()).addAll(List.of(names));
-    }
-
-    private static String env(String name, String defaultValue) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? defaultValue : value.trim();
     }
 
     /** flyway_schema_history 的一行（只取本测试关心的列）。 */
