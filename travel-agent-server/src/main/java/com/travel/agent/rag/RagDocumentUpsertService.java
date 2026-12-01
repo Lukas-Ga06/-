@@ -79,7 +79,10 @@ public class RagDocumentUpsertService {
     public Outcome upsert(Long userId, String title, String city, String category, String content, String source) {
         String docKey = RagDocumentKeys.of(userId, title, city);
         synchronized (LOCKS[Math.floorMod(docKey.hashCode(), LOCK_STRIPES)]) {
-            for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            // 每一轮要么成功 return，要么在最后一次撞键时抛出：循环只经 return/throw 退出，
+            // 所以用 while (true) 而不是带计数的 for（后者守卫恒真，CodeQL 会判为常量比较）。
+            int attempt = 1;
+            while (true) {
                 try {
                     return Objects.requireNonNull(transactionTemplate.execute(status ->
                             doUpsert(userId, docKey, title, city, category, content, source)));
@@ -92,9 +95,9 @@ public class RagDocumentUpsertService {
                     }
                     log.info("知识库文档并发首建撞唯一键，回读后重试（第 {}/{} 次）：docKey={}",
                             attempt, MAX_ATTEMPTS, docKey);
+                    attempt++;
                 }
             }
-            throw new IllegalStateException("unreachable");
         }
     }
 

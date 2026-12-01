@@ -9,6 +9,7 @@ import com.travel.agent.tool.AgentTool;
 import com.travel.agent.tool.ToolRegistry;
 import com.travel.agent.util.CoordinateTransform;
 import com.travel.agent.util.ErrorSummary;
+import com.travel.agent.util.LogText;
 import com.travel.agent.util.PolylineSimplify;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -181,7 +182,7 @@ public class AmapDataService {
             return parsePois(resp, max);
         } catch (Exception e) {
             log.info("高德 REST POI 搜索失败（已降级）: {} - {}",
-                    keywords, ErrorSummary.describe(e, amap.getKey()));
+                    LogText.line(keywords), ErrorSummary.describe(e, amap.getKey()));
             return List.of();
         }
     }
@@ -275,45 +276,62 @@ public class AmapDataService {
     private AmapRoute restDirection(String restPath, String origin, String destination) {
         String uri = REST_BASE + restPath + "?key=" + enc(amap.getKey())
                 + "&origin=" + origin + "&destination=" + destination;
-        for (int attempt = 0; attempt <= 1; attempt++) {
-            JsonNode resp;
-            try {
-                resp = restClient.get().uri(URI.create(uri)).retrieve().body(JsonNode.class);
-            } catch (Exception e) {
-                String reason = ErrorSummary.describe(e, amap.getKey());
-                log.warn("高德 REST 路径不可用（{}），已降级估算", reason);
-                markRouteCallFailed(reason);
+        JsonNode resp = fetchRouteResp(uri);
+        if (isQpsLimitedFailure(resp)) {
+            long delay = nextQpsRetryDelayMs();
+            log.warn("高德路径被 QPS 限流（infocode=10021 CUQPS_HAS_EXCEEDED_THE_LIMIT），{}ms 后重试一次", delay);
+            if (!sleepQuietly(delay)) {
+                markRouteCallFailed("infocode=10021（重试等待被中断）");
                 return null;
             }
-            if (resp != null && "1".equals(resp.path("status").asText())) {
-                AmapRoute route = parseRoute(resp);
-                if (route != null) {
-                    markRouteCallSucceeded();
-                    return route;
-                }
-                String reason = "status=1 但 route.paths[0] 缺少 distance/duration";
-                log.warn("高德 REST 路径异常（{}），已降级估算", reason);
-                markRouteCallFailed(reason);
-                return null;
-            }
-            String infocode = resp == null ? "" : resp.path("infocode").asText("");
-            String info = resp == null ? "" : resp.path("info").asText("");
-            if (INFOCODE_QPS_LIMIT.equals(infocode) && attempt == 0) {
-                long delay = nextQpsRetryDelayMs();
-                log.warn("高德路径被 QPS 限流（infocode=10021 CUQPS_HAS_EXCEEDED_THE_LIMIT），{}ms 后重试一次", delay);
-                if (!sleepQuietly(delay)) {
-                    String reason = "infocode=10021（重试等待被中断）";
-                    markRouteCallFailed(reason);
-                    return null;
-                }
-                continue;
-            }
-            String reason = "infocode=" + dash(infocode) + ", info=" + dash(info);
-            log.warn("高德路径调用失败（{}），已降级估算", reason);
+            resp = fetchRouteResp(uri);
+        }
+        return resolveRouteOutcome(resp);
+    }
+
+    /** 响应是否为「这一秒被限流」（status!=1 且 infocode=10021）：只对它做退避重试 */
+    private static boolean isQpsLimitedFailure(JsonNode resp) {
+        return resp != null && !"1".equals(resp.path("status").asText())
+                && INFOCODE_QPS_LIMIT.equals(resp.path("infocode").asText(""));
+    }
+
+    /** 拉一次高德路径响应；传输失败时已记日志并留痕降级，返回 null */
+    private JsonNode fetchRouteResp(String uri) {
+        try {
+            return restClient.get().uri(URI.create(uri)).retrieve().body(JsonNode.class);
+        } catch (Exception e) {
+            String reason = ErrorSummary.describe(e, amap.getKey());
+            log.warn("高德 REST 路径不可用（{}），已降级估算", reason);
             markRouteCallFailed(reason);
             return null;
         }
-        return null; // 理论不可达：循环内每条分支都会 return
+    }
+
+    /**
+     * 解析路径响应：成功返回路线；resp 为 null（{@link #fetchRouteResp} 已留痕）或
+     * status!=1 / 缺少 distance/duration 统一按降级处理。
+     */
+    private AmapRoute resolveRouteOutcome(JsonNode resp) {
+        if (resp == null) {
+            return null;
+        }
+        if ("1".equals(resp.path("status").asText())) {
+            AmapRoute route = parseRoute(resp);
+            if (route != null) {
+                markRouteCallSucceeded();
+                return route;
+            }
+            String reason = "status=1 但 route.paths[0] 缺少 distance/duration";
+            log.warn("高德 REST 路径异常（{}），已降级估算", reason);
+            markRouteCallFailed(reason);
+            return null;
+        }
+        String infocode = resp.path("infocode").asText("");
+        String info = resp.path("info").asText("");
+        String reason = "infocode=" + dash(infocode) + ", info=" + dash(info);
+        log.warn("高德路径调用失败（{}），已降级估算", reason);
+        markRouteCallFailed(reason);
+        return null;
     }
 
     /** 扫描已注册的 mcp_*_{suffix} 工具（server 名任意），未接入返回 null */

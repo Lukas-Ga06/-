@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.travel.agent.util.CityNames;
 import com.travel.agent.util.CoordinateTransform;
 import com.travel.agent.util.ExternalDegradationMetrics;
+import com.travel.agent.util.LogText;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -101,7 +102,7 @@ class AmapGeocodeClient {
             return firstLocation(resp, verifyCity ? address : null);
         } catch (Exception e) {
             ExternalDegradationMetrics.record(meterRegistry, ExternalDegradationMetrics.PROVIDER_AMAP, e);
-            log.info("高德定位失败: {} - {}", address, e.getMessage());
+            log.info("高德定位失败: {} - {}", LogText.line(address), e.getMessage());
             return null;
         }
     }
@@ -182,9 +183,10 @@ class AmapGeocodeClient {
             JsonNode first = geocodes.get(0);
             if (expectedQuery != null && !expectedQuery.isBlank() && !geoResultMatchesCity(expectedQuery, first)) {
                 log.warn("在线地理编码结果与查询城市不符，按定位失败处理: 查询={} 返回 province={} city={} district={}",
-                        expectedQuery,
-                        textValue(first.path("province")), textValue(first.path("city")),
-                        textValue(first.path("district")));
+                        LogText.line(expectedQuery),
+                        LogText.line(textValue(first.path("province"))),
+                        LogText.line(textValue(first.path("city"))),
+                        LogText.line(textValue(first.path("district"))));
                 return null;
             }
             return CoordinateTransform.parseGcj02Location(first.path("location").asText(""));
