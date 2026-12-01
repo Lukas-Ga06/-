@@ -40,6 +40,10 @@ export interface Footprint {
   transportMode?: TransportMode | string | null;
   /** 人均花费；合计 = perCapitaCost × (companions + 1) */
   perCapitaCost?: number | null;
+  /** 标签名（V39；后端按名称升序返回，最多 10 个） */
+  tags?: string[];
+  /** 列表封面缩略图地址（第一张照片的 thumb）；没有照片时为空 */
+  coverThumbUrl?: string | null;
 }
 
 export interface FootprintPayload {
@@ -58,6 +62,15 @@ export interface FootprintPayload {
   transportMode?: TransportMode | null;
   /** 人均花费；合计 = perCapitaCost × (companions + 1) */
   perCapitaCost?: number | null;
+  /** 标签名列表：修改时不传 = 保持原样；传空数组 = 清空；单条最多 10 个 */
+  tags?: string[] | null;
+}
+
+/** 标签联想候选（GET /api/tags）：usageCount = 绑定足迹次数，按它降序排序 */
+export interface TagSuggestion {
+  id: number;
+  name: string;
+  usageCount: number;
 }
 
 /** 年度足迹数量（GET /api/footprints/years） */
@@ -107,4 +120,60 @@ export interface TravelDiaryPhoto {
   sortOrder?: number | null;
   createdAt?: string | null;
   url: string;
+}
+
+/** 省份分布（GET /api/footprints/stats） */
+export interface FootprintProvinceStat {
+  province: string;
+  footprintCount: number;
+  cityCount: number;
+}
+
+/** 年度聚合：cost 为估算合计，missingCostCount 为未填人均的条数 */
+export interface FootprintYearStat {
+  year: number;
+  footprintCount: number;
+  cost: number;
+  missingCostCount: number;
+}
+
+/** 交通方式占比：transportMode 为 unset 表示未填（不静默丢样本） */
+export interface FootprintTransportStat {
+  transportMode: string;
+  count: number;
+}
+
+/** 足迹统计聚合：里程与花费均为估算，口径见 capability-boundaries §1.6 */
+export interface FootprintStatsData {
+  footprintCount: number;
+  cityCount: number;
+  provinceCount: number;
+  /** 无坐标、未计入里程的足迹条数 */
+  excludedCount: number;
+  totalMileageKm: number;
+  totalCost: number;
+  missingCostCount: number;
+  byProvince: FootprintProvinceStat[];
+  byYear: FootprintYearStat[];
+  byTransport: FootprintTransportStat[];
+}
+
+/** 导入方式：dryrun 只预览不写库；skip 跳过重复、逐行容错；overwrite 覆盖重复、失败整体回滚 */
+export type ImportMode = 'dryrun' | 'skip' | 'overwrite';
+
+/** 导入报告的逐行错误：row 对 JSON 是数组下标 + 1，对 xlsx 是表头算第 1 行 */
+export interface ImportError {
+  row: number;
+  message: string;
+}
+
+/** POST /api/footprints/import 的返回：total 为文件内总条数，其余为本次处理计数 */
+export interface ImportReport {
+  mode: ImportMode;
+  dryRun: boolean;
+  total: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: ImportError[];
 }

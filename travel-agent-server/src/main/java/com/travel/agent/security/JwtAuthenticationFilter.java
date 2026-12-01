@@ -24,9 +24,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** 票据唯一允许的三类只读路径（精确匹配，不做前缀/后缀放宽） */
     private static final String SSE_URI = "/api/agent/stream";
     private static final Pattern SSE_RESUME_URI = Pattern.compile("^/api/agent/runs/[A-Za-z0-9_-]{1,64}/events$");
-    /** 三个照片通道的原图地址（行程 / 足迹 / 日记），都要能用 media-read 票据给 &lt;img&gt; 兜底 */
-    private static final Pattern MEDIA_RAW_URI =
-            Pattern.compile("^/api/(photos|footprint-photos|diary-photos)/\\d+/raw$");
+    /**
+     * 四个图片通道的原图地址（行程 / 足迹 / 日记 / 用户头像），都要能用 media-read 票据给
+     * &lt;img&gt; 兜底；头像按用户 id 而不是图片 id。
+     */
+    private static final Pattern MEDIA_RAW_URI = Pattern.compile(
+            "^/api/(photos|footprint-photos|diary-photos)/\\d+/raw$|^/api/users/\\d+/avatar/raw$");
 
     private final JwtService jwtService;
     private final AccessTicketService accessTicketService;

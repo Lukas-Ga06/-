@@ -155,13 +155,18 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 当前口径：**机器契约以 `docs/api/openapi.json` 为准；业务语义直接读 Controller / DTO 源码**，
 其中错误语义（400/401/403/404/409/500）是测试契约，权威在 `src/test` 的断言里。
 
-足迹接口的当前契约（V38 起，取值与校验口径见 [能力边界](capability-boundaries.md) §1.3）：
+足迹接口的当前契约（V38 / V39 起，取值与校验口径见 [能力边界](capability-boundaries.md) §1.3）：
 
-- `GET /api/footprints` 新增可选 `province`：省级行政区全称的**等值筛选**，可与 `tripId` / `city` / `year` / `keyword` 组合，分页参数不变；
+- `GET /api/footprints` 新增可选 `province`（省级全称等值）与 `tag`（本人标签名，忽略大小写等值；本人词表里没有的名字返回空页），可与 `tripId` / `city` / `year` / `keyword` 组合，分页参数不变；
 - 新增 `GET /api/footprints/years`：按当前登录用户聚合，返回 `data: [{ year, count }]`，年份倒序、只含有数据的年份；
-- `FootprintRequest` / `FootprintResponse` 各新增 6 个可空字段：`province` / `district` / `stayDays` / `companions` / `transportMode` / `perCapitaCost`（PUT 语义仍是「null 保持原值、空串清空」）。
+- `FootprintRequest` / `FootprintResponse` 各新增 6 个可空字段：`province` / `district` / `stayDays` / `companions` / `transportMode` / `perCapitaCost`（PUT 语义仍是「null 保持原值、空串清空」）；
+- V39 标签：`FootprintRequest.tags`（`null` = 保持原样、`[]` = 清空、单条最多 10 个、单名最多 20 字），`FootprintResponse.tags`（名称升序）与 `coverThumbUrl`（第一张照片的缩略图地址，无照片为 `null`）；新增 `GET /api/tags?keyword=`（≤10 条，按绑定足迹数降序、同频按名称升序）与 `DELETE /api/tags/{id}`（只解绑、不删足迹；非本人一律 404）。
+- V40 心愿单：`GET /api/wishlist?status=`（`pending` / `fulfilled` / `archived`，缺省全部，创建时间倒序）、`POST /api/wishlist`、`PUT /api/wishlist/{id}`、`DELETE /api/wishlist/{id}`；`POST /api/wishlist/{id}/fulfill`（body 可空，字段同 `FootprintRequest`；缺省地点名 = 标题、城市 = 目的地、备注 = 心愿备注；同一事务生成手工足迹并回写，重复 / 已归档 409）与 `POST /api/wishlist/{id}/archive`（仅 `pending` 可归档）。
+- V41 个人资料：`GET /api/auth/me` 增加 `bio` / `avatarUrl`，`PUT /api/auth/me` 更新昵称 / 简介（null = 保持、空串 = 清空），`POST /api/auth/me/avatar`（multipart，≤2MB，不计照片配额）、`DELETE /api/auth/me/avatar`；头像读取 `GET /api/users/{id}/avatar/raw`（登录态或 media-read 票据，未设置 / 用户不存在 404，响应头同照片通道）。
+- M3 足迹统计：`GET /api/footprints/stats` 一次返回指标卡、`byProvince`（省份 → 足迹数/城市数）、`byYear`（年 → 足迹数/花费估算）、`byTransport`（交通方式占比，未填归 `unset`）与 `totalMileageKm`；无坐标足迹不计里程但计入总数，条数在 `excludedCount`。里程与花费均为估算，口径见 `capability-boundaries` §1.6。
+- M5 足迹导入导出：`GET /api/footprints/export?format=json|xlsx` 返回附件（JSON 快照含 V38 全字段 + 标签 + 照片元数据，不含二进制；xlsx 是中文表头模板）。`POST /api/footprints/import`（multipart `file` + `mode=dryrun|skip|overwrite`）返回 `{mode,dryRun,total,created,updated,skipped,errors[{row,message}]}`；dryrun 不写库、skip 逐行容错、overwrite 先整体校验任何失败不写；JSON 的 `username` 与当前账号不一致 403，跨用户 tripId 逐行 400。文件限 10MB / 5000 行，口径见 `capability-boundaries` §1.7。
 
-这三处只改在 Java 代码里，所以**快照与前端类型必须重新生成**：按第 3 节两条命令重建
+这些字段只改在 Java 代码里，所以**快照与前端类型必须重新生成**：按第 3 节两条命令重建
 （`mvn -B -Dtest=OpenApiSnapshotTest -Dopenapi.update=true test` → `npm run api:generate`），
 随后跑第 4 节的 `npm run api:check`；手写 `src/types/api-contract.ts` 若声明了这些字段，一并同步。
 第 2 节的快照规模数字（`paths` / `components.schemas`）以实际生成为准，不手改。

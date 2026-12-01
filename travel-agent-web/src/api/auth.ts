@@ -1,7 +1,7 @@
 import { request } from './client';
 import type { components } from './generated/schema';
 import { useAuthStore } from '../store/authStore';
-import type { AuthResp } from '../types/trip';
+import type { AuthResp, ProfileResp } from '../types/trip';
 
 /** 账号级数据导出的响应体（字段由后端契约生成，见 docs/api/openapi.json） */
 export type AccountExport = components['schemas']['AccountExport'];
@@ -25,6 +25,26 @@ export function registerApi(
 /** 凭 httpOnly Cookie 恢复登录态（页面刷新后内存里的 user 已丢失） */
 export function meApi(): Promise<AuthResp> {
   return request<AuthResp>({ url: '/auth/me' });
+}
+
+/** 更新昵称 / 简介（V41）：字段为 null 表示不改，空串表示清空 */
+export function updateProfileApi(payload: {
+  nickname?: string | null;
+  bio?: string | null;
+}): Promise<ProfileResp> {
+  return request<ProfileResp>({ url: '/auth/me', method: 'put', data: payload });
+}
+
+/** 上传头像（V41）：前端裁剪后以 JPEG 提交，服务端限制 2MB、不计照片配额 */
+export function uploadAvatarApi(file: File): Promise<ProfileResp> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<ProfileResp>({ url: '/auth/me/avatar', method: 'post', data: form });
+}
+
+/** 删除头像（V41）：清 avatar_key 并在事务提交后删对象，幂等 */
+export function deleteAvatarApi(): Promise<ProfileResp> {
+  return request<ProfileResp>({ url: '/auth/me/avatar', method: 'delete' });
 }
 
 /**

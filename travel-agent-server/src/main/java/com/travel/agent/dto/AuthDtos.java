@@ -47,6 +47,44 @@ public class AuthDtos {
         private String password;
     }
 
+    /**
+     * 资料更新（V41）：nickname / bio 都可空，null = 保持原值，空白串 = 清空。
+     * 用户名不在这里改：登录标识的变更涉及 token 版本，走独立入口。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProfileUpdateRequest {
+        @Size(max = 100, message = "昵称不能超过 100 个字符")
+        private String nickname;
+        @Size(max = 500, message = "简介不能超过 500 个字符")
+        private String bio;
+    }
+
+    /** 资料响应（V41）：只含公开资料，不含 token / password / tokenVersion */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProfileResponse {
+        private Long id;
+        private String username;
+        private String nickname;
+        private String bio;
+        /** 未设置头像时为 null；读取需带 media-read 票据或登录态 */
+        private String avatarUrl;
+
+        public static ProfileResponse from(com.travel.agent.entity.User user) {
+            return ProfileResponse.builder()
+                    .id(user.getId())
+                    .username(user.getUsername())
+                    .nickname(user.getNickname())
+                    .bio(user.getBio())
+                    .avatarUrl(avatarUrlOf(user))
+                    .build();
+        }
+    }
+
     @Data
     @Builder
     @NoArgsConstructor
@@ -56,6 +94,9 @@ public class AuthDtos {
         private Long id;
         private String username;
         private String nickname;
+        /** V41：简介与头像地址；未设置时为 null */
+        private String bio;
+        private String avatarUrl;
 
         public static AuthResponse of(String token, com.travel.agent.entity.User user) {
             return AuthResponse.builder()
@@ -63,7 +104,16 @@ public class AuthDtos {
                     .id(user.getId())
                     .username(user.getUsername())
                     .nickname(user.getNickname())
+                    .bio(user.getBio())
+                    .avatarUrl(avatarUrlOf(user))
                     .build();
         }
+    }
+
+    /** 头像地址（V41）：只存对象 key，对外只在有头像时给读取地址 */
+    private static String avatarUrlOf(com.travel.agent.entity.User user) {
+        return user.getAvatarKey() == null
+                ? null
+                : "/api/users/" + user.getId() + "/avatar/raw";
     }
 }

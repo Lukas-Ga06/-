@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input, Select, Tag } from 'antd';
-import type { FootprintYearCount } from '../../types/footprint';
+import { listTags } from '../../api/footprint';
+import type { FootprintYearCount, TagSuggestion } from '../../types/footprint';
 import { PROVINCES } from './provinces';
 
 export interface FootprintFilterValues {
@@ -9,6 +10,7 @@ export interface FootprintFilterValues {
   province?: string;
   city?: string;
   tripId?: number;
+  tag?: string;
 }
 
 interface Props {
@@ -33,7 +35,23 @@ const KEYWORD_DEBOUNCE_MS = 300;
 export default function FootprintFilters({ values, years, onChange }: Props) {
   const [keywordDraft, setKeywordDraft] = useState(values.keyword ?? '');
   const [cityDraft, setCityDraft] = useState(values.city ?? '');
+  const [tagOptions, setTagOptions] = useState<TagSuggestion[]>([]);
   const keywordTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listTags()
+      .then((rows) => {
+        if (!cancelled) setTagOptions(rows);
+      })
+      .catch(() => {
+        // 联想只是筛选辅助：加载失败时保留手填 URL 的能力，不弹全局错误
+        console.warn('[footprint] 标签联想加载失败，筛选栏暂不展示候选');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const next = values.keyword ?? '';
@@ -104,6 +122,21 @@ export default function FootprintFilters({ values, years, onChange }: Props) {
         value={values.province}
         options={PROVINCE_OPTIONS}
         onChange={(value?: string) => onChange({ province: value })}
+      />
+
+      <Select
+        className="fpr-filter-tag"
+        aria-label="按标签筛选"
+        placeholder="全部标签"
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        value={values.tag}
+        options={tagOptions.map((tag) => ({
+          value: tag.name,
+          label: tag.usageCount > 0 ? `${tag.name}（${tag.usageCount}）` : tag.name,
+        }))}
+        onChange={(value?: string) => onChange({ tag: value })}
       />
 
       <Input.Search

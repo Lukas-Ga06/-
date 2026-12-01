@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   listDiaries: vi.fn(),
   createFootprint: vi.fn(),
   deleteFootprint: vi.fn(),
+  listTags: vi.fn(),
   listFootprintPhotos: vi.fn(),
   uploadFootprintPhoto: vi.fn(),
   deleteFootprintPhoto: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock('../../api/footprint', () => ({
   listDiaries: api.listDiaries,
   createFootprint: api.createFootprint,
   deleteFootprint: api.deleteFootprint,
+  listTags: api.listTags,
   listFootprintPhotos: api.listFootprintPhotos,
   uploadFootprintPhoto: api.uploadFootprintPhoto,
   deleteFootprintPhoto: api.deleteFootprintPhoto,
@@ -146,6 +148,7 @@ beforeEach(() => {
   api.listPhotos.mockResolvedValue([]);
   api.listFootprints.mockResolvedValue({ items: [], pagination: null });
   api.listDiaries.mockResolvedValue({ items: [], pagination: null });
+  api.listTags.mockResolvedValue([]);
 });
 
 afterEach(() => {

@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 足迹（P1-1）请求与响应。
@@ -62,6 +63,12 @@ public class FootprintDtos {
         /** 人均花费（≥0），可空；Jackson 输出为数字 */
         @DecimalMin(value = "0.00", message = "不能为负数")
         private BigDecimal perCapitaCost;
+        /**
+         * 标签名列表（V39）：null / 缺省 = 修改时不动现有标签；空数组 = 清空；
+         * 名称由服务层 trim、忽略大小写去重并按用户词表复用，单条足迹最多 10 个。
+         */
+        @Size(max = 10, message = "每条足迹最多 10 个标签")
+        private List<@Size(max = 20, message = "标签名不能超过 20 个字符") String> tags;
     }
 
     @Data
@@ -89,8 +96,13 @@ public class FootprintDtos {
         private Integer companions;
         private String transportMode;
         private BigDecimal perCapitaCost;
+        /** 标签名（按名称升序，前端直接渲染成 Tag 列表） */
+        private List<String> tags;
+        /** 列表封面缩略图地址（第一张照片的 thumb）；没有照片时为 null */
+        private String coverThumbUrl;
 
-        public static FootprintResponse from(Footprint footprint, long photoCount) {
+        public static FootprintResponse from(Footprint footprint, long photoCount, List<String> tags,
+                                             String coverThumbUrl) {
             return FootprintResponse.builder()
                     .id(footprint.getId())
                     .tripId(footprint.getTripId())
@@ -110,8 +122,21 @@ public class FootprintDtos {
                     .companions(footprint.getCompanions())
                     .transportMode(footprint.getTransportMode())
                     .perCapitaCost(footprint.getPerCapitaCost())
+                    .tags(tags == null ? List.of() : List.copyOf(tags))
+                    .coverThumbUrl(coverThumbUrl)
                     .build();
         }
+    }
+
+    /** 标签联想候选（GET /api/tags）：usageCount 用于按使用频次排序与展示 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TagResponse {
+        private Long id;
+        private String name;
+        private long usageCount;
     }
 
     /** 年度足迹计数（GET /api/footprints/years）：year = 到访年份，count = 当年足迹条数 */
@@ -154,5 +179,68 @@ public class FootprintDtos {
                     .thumbUrl("/api/footprint-photos/" + photo.getId() + "/raw?variant=thumb")
                     .build();
         }
+    }
+
+    /**
+     * 足迹统计（GET /api/footprints/stats）：一次聚合给全，地图与统计页共用省份维度。
+     *
+     * <p>口径：花费是按 `per_capita_cost × (companions + 1)` 的**估算**（companions 缺失按独自计），
+     * 里程是按到访顺序的相邻城市坐标直线距离**估算**；无坐标足迹不计里程但计入总数，
+     * 条数单独放在 {@code excludedCount}，不静默丢数据。
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FootprintStatsResponse {
+        private long footprintCount;
+        /** 去重后的城市数（cityName 非空） */
+        private long cityCount;
+        /** 去重后的省份数（province 非空） */
+        private long provinceCount;
+        /** 无坐标、未计入里程的足迹条数 */
+        private long excludedCount;
+        /** 相邻有效坐标的球面直线距离合计（km，估算，保留 1 位小数） */
+        private double totalMileageKm;
+        /** 花费合计（估算） */
+        private BigDecimal totalCost;
+        /** 未填人均花费的条数 */
+        private long missingCostCount;
+        private List<ProvinceStat> byProvince;
+        private List<YearStat> byYear;
+        private List<TransportStat> byTransport;
+    }
+
+    /** 省份分布：footprintCount = 该省足迹数，cityCount = 该省去重城市数 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProvinceStat {
+        private String province;
+        private long footprintCount;
+        private long cityCount;
+    }
+
+    /** 年度聚合：cost 为估算合计，missingCostCount 为未填人均花费的条数 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class YearStat {
+        private int year;
+        private long footprintCount;
+        private BigDecimal cost;
+        private long missingCostCount;
+    }
+
+    /** 交通方式占比：transportMode 为 null 时归入 unset（不静默丢样本） */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TransportStat {
+        private String transportMode;
+        private long count;
     }
 }

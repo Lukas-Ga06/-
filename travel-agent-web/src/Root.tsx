@@ -7,26 +7,32 @@ import { applyTheme, useThemeStore } from './store/themeStore';
 /** antd 与自定义样式共用同一套色值：改色板时两处一起改 */
 const PALETTE = {
   light: {
-    colorBgLayout: '#f6f7f9',
+    colorBgLayout: '#f5f6f8',
     colorBgContainer: '#ffffff',
-    colorText: '#111827',
-    colorTextSecondary: '#5b6472',
-    // AA：原 #8b93a1 在白底只有 3.09:1（登录条款、次要说明会不达标）
+    colorText: '#15171a',
+    colorTextSecondary: '#626a75',
+    // AA：辅助文本在白底 4.83:1，用于登录条款、次要说明
     colorTextTertiary: '#6b7280',
-    colorBorder: '#e4e6eb',
-    colorBorderSecondary: '#eef0f4',
-    // AA：白字落在主色上 4.63:1，压暗一档后 5.85:1（选中 Tab / 主按钮同源）
-    colorPrimary: '#1a5fd0',
+    colorBorder: '#e3e6ea',
+    colorBorderSecondary: '#eef0f3',
+    // 主操作是近黑；白字落在 #15171a 上对比度 17:1
+    colorPrimary: '#15171a',
+    colorTextLightSolid: '#ffffff',
+    colorLink: '#15171a',
+    colorLinkHover: '#157a4b',
   },
   dark: {
     colorBgLayout: '#0f1115',
     colorBgContainer: '#161920',
     colorText: '#e8eaee',
-    colorTextSecondary: '#a0a7b4',
-    colorTextTertiary: '#6f7885',
+    colorTextSecondary: '#aeb6c3',
+    colorTextTertiary: '#8992a3',
     colorBorder: '#262b35',
     colorBorderSecondary: '#1f242d',
-    colorPrimary: '#5b9bff',
+    colorPrimary: '#e8eaee',
+    colorTextLightSolid: '#15171a',
+    colorLink: '#e8eaee',
+    colorLinkHover: '#7ee0a3',
   },
 };
 
@@ -47,13 +53,11 @@ export default function Root() {
         algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
           ...PALETTE[mode],
-          colorInfo: PALETTE[mode].colorPrimary,
-          // AA：Tag/成功文本用 colorSuccess，原 #16a34a 在 #f6ffed 上只有 3.3:1
-          colorSuccess: dark ? '#4ade80' : '#16803c',
+          colorInfo: dark ? '#7cb0ff' : '#2f6fd6',
+          colorSuccess: dark ? '#4ade80' : '#1e9e62',
           colorWarning: dark ? '#fbbf24' : '#b45309',
-          colorError: dark ? '#f87171' : '#c62828',
-          // 控件圆角 6px（P1-G 令牌）；卡片 8、弹窗/抽屉 10 在 components 里单独给
-          borderRadius: 6,
+          colorError: dark ? '#f87171' : '#c9362b',
+          borderRadius: 8,
           fontSize: 14,
           controlHeight: 36,
           controlHeightSM: 32,
@@ -66,13 +70,13 @@ export default function Root() {
         },
         components: {
           Button: { fontWeight: 600, primaryShadow: 'none', defaultShadow: 'none' },
-          Card: { borderRadiusLG: 8 },
-          Modal: { borderRadiusLG: 10 },
-          Drawer: { borderRadiusLG: 10 },
+          Card: { borderRadiusLG: 12 },
+          Modal: { borderRadiusLG: 16 },
+          Drawer: { borderRadiusLG: 16 },
           Segmented: { itemSelectedBg: PALETTE[mode].colorBgContainer },
-          Progress: { defaultColor: PALETTE[mode].colorPrimary },
+          Progress: { defaultColor: dark ? '#4ade80' : '#1e9e62' },
           Tooltip: {
-            colorBgSpotlight: dark ? 'rgba(232, 234, 238, 0.92)' : 'rgba(17, 24, 39, 0.92)',
+            colorBgSpotlight: dark ? 'rgba(232, 234, 238, 0.92)' : 'rgba(21, 23, 26, 0.92)',
           },
           Table: { headerBg: PALETTE[mode].colorBgLayout },
         },

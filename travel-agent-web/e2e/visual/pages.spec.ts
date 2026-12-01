@@ -116,3 +116,22 @@ test('足迹记录墙（瀑布流）', async ({ page }) => {
   await primeLazyImages(page);
   await expect(page).toHaveScreenshot('13-records.png', { fullPage: true });
 });
+
+test('心愿单（待实现）', async ({ page }) => {
+  await page.goto('/footprint/wishlist');
+  await expect(page.getByTestId('wishlist-page')).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot('14-wishlist.png', { fullPage: true });
+});
+
+test('足迹统计（指标卡 + 四张图）', async ({ page }) => {
+  await page.goto('/footprint/stats');
+  await expect(page.getByTestId('stats-cards')).toBeVisible();
+  // 等四张图的 canvas 都挂上再截图，避免截到半渲染
+  await expect(page.getByTestId('stats-chart-cost').locator('canvas')).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveScreenshot('15-stats.png', {
+    fullPage: true,
+    animations: 'disabled',
+  });
+});

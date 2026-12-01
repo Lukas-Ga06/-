@@ -282,7 +282,8 @@ claim（PENDING→CONFIRMING）语义与 TTL 30 分钟都不许动。
 
 **令牌**：`travel-agent-web/src/styles/tokens.css` 顶部的 `:root` 是唯一来源。
 新名字（`--bg` / `--surface` / `--border` / `--text` / `--text-2` / `--text-3` / `--accent` /
-`--ok` / `--warn` / `--danger` / `--r-*` / `--sp-*`）是主用名；
+`--ok` / `--warn` / `--danger` / `--city-*` / `--track` / `--hairline` / `--r-*` / `--sp-*`）是主用名；
+主操作使用近黑 `--accent: #15171a`，绿色 `--ok` 只表达进行中与进度，不再用品牌蓝当按钮；
 旧名字（`--ink` / `--line` / `--blue` / `--lg-bg` / `--lg-border` / `--lg-blur` / `--lg-shadow` /
 `--radius-*` / `--shadow-*`）保留为**别名**，指向同一批值——所以 2000+ 行历史样式能一次性换肤。
 新增样式请用新名字。
@@ -303,12 +304,12 @@ claim（PENDING→CONFIRMING）语义与 TTL 30 分钟都不许动。
 已在文件末尾的新媒体查询里逐条覆盖（`position` / `flex-direction` / `align-items` / `.sb-*` 都要显式重置）。
 **新增窄屏规则请写在文件末尾**，否则会被旧规则抢先生效。
 
-**antd**：`main.tsx` 的 `ConfigProvider` token 与上面是同一套色值（主色 `#1f6feb`、圆角 8、边框 `#e4e6eb`）。
-改色板时两处要一起改，避免 antd 组件与自定义样式出现两种蓝。
+**antd**：`Root.tsx` 的 `ConfigProvider` token 与上面是同一套色值（主色 `#15171a`、圆角 8、边框 `#e3e6ea`）。
+改色板时两处要一起改，避免 antd 组件与自定义样式出现两种主色。
 
 **暗色主题**：`[data-theme='dark']` 只覆盖新令牌这一层，`html` 上的属性由 `store/themeStore.ts` 切换
 （默认跟随系统，用户手动切换后写 localStorage），`index.html` 在首帧前预置属性避免闪白。
-antd 侧同步切 `darkAlgorithm`（`main.tsx` 的 `PALETTE`）。
+antd 侧同步切 `darkAlgorithm`（`Root.tsx` 的 `PALETTE`）。
 **新增硬编码颜色前先想一下暗色**：`echarts` 这类画在 canvas 上的图表读不到 CSS 变量，需要按主题给两套色值（见 `BudgetChart` 与 `chartTheme`）。
 
 **可观测性**：

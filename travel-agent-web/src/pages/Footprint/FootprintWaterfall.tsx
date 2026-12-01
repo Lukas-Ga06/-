@@ -1,13 +1,9 @@
-import { useEffect, useState } from 'react';
 import { Button, Tag } from 'antd';
 import dayjs from 'dayjs';
-import { footprintPhotoSrc, listFootprintPhotos } from '../../api/footprint';
+import { footprintPhotoSrc } from '../../api/footprint';
 import { useAccessTicket } from '../../api/ticket';
 import { TRANSPORT_MODES } from '../../types/footprint';
-import type { Footprint, FootprintPhoto } from '../../types/footprint';
-
-/** 卡片最多取三张缩略图：再多也看不出差别，却要多打接口 */
-const MAX_CARD_PHOTOS = 3;
+import type { Footprint } from '../../types/footprint';
 
 function transportLabel(mode: Footprint['transportMode']): string | null {
   const value = mode?.trim();
@@ -36,44 +32,26 @@ function regionLabel(item: Footprint): string | null {
 }
 
 function WaterfallCard({ item, ticket }: { item: Footprint; ticket: string | null }) {
-  const [photos, setPhotos] = useState<FootprintPhoto[]>([]);
-  const photoCount = item.photoCount ?? 0;
-
-  useEffect(() => {
-    if (photoCount <= 0) return;
-    let alive = true;
-    listFootprintPhotos(item.id)
-      .then((rows) => {
-        if (alive) setPhotos(rows.slice(0, MAX_CARD_PHOTOS));
-      })
-      .catch(() => {
-        // 照片只是列表装饰：失败就少一块照片区，不阻断卡片、不弹全局错误
-        if (alive) console.warn(`[footprint] 足迹 ${item.id} 的照片加载失败，卡片不展示照片区`);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [item.id, photoCount]);
-
+  // 列表响应已带第一张照片的 thumb，卡片不再逐卡请求照片列表（M1 消掉的 N+1）
+  const cover = item.coverThumbUrl?.trim();
   const province = item.province?.trim();
   const region = regionLabel(item);
   const transport = transportLabel(item.transportMode);
   const companions = companionsLabel(item.companions);
   const note = item.note?.trim();
+  const tags = item.tags ?? [];
 
   return (
     <article className="fpw-card" data-testid="records-card">
-      {photos.length > 0 ? (
-        <div className={photos.length === 1 ? 'fpw-photos is-single' : 'fpw-photos'}>
-          {photos.map((photo) => (
-            <span className="fpw-photo" key={photo.id}>
-              <img
-                src={footprintPhotoSrc({ url: photo.thumbUrl ?? photo.url }, ticket)}
-                alt={`${item.placeName} 的照片`}
-                loading="lazy"
-              />
-            </span>
-          ))}
+      {cover ? (
+        <div className="fpw-photos is-single">
+          <span className="fpw-photo">
+            <img
+              src={footprintPhotoSrc({ url: cover }, ticket)}
+              alt={`${item.placeName} 的封面照片`}
+              loading="lazy"
+            />
+          </span>
         </div>
       ) : null}
 
@@ -92,6 +70,15 @@ function WaterfallCard({ item, ticket }: { item: Footprint; ticket: string | nul
             {costLabel(item.perCapitaCost)}
           </span>
         </div>
+        {tags.length > 0 ? (
+          <div className="fpw-tags">
+            {tags.map((tag) => (
+              <Tag key={tag} className="fpw-tag">
+                {tag}
+              </Tag>
+            ))}
+          </div>
+        ) : null}
         {note ? <p className="fpw-note">{note}</p> : null}
       </div>
     </article>
@@ -105,7 +92,7 @@ interface Props {
   onLoadMore: () => void;
 }
 
-/** 瀑布流卡片墙：CSS columns 分栏，卡片 break-inside 避免被拆到两栏；照片走 media-read 票据 */
+/** 瀑布流卡片墙：CSS columns 分栏，卡片 break-inside 避免被拆到两栏；封面走 media-read 票据 */
 export default function FootprintWaterfall({ items, loadingMore, hasMore, onLoadMore }: Props) {
   const ticket = useAccessTicket('media-read');
 

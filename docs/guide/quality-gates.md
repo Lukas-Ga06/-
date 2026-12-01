@@ -1,6 +1,6 @@
 # 质量门禁（后端发布前必须通过）
 
-> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-11-25 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
+> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
 
 一句话导读：`mvn -B verify` 是后端唯一的发布门禁——单元/集成测试 + JaCoCo 覆盖率门槛 + Checkstyle + SpotBugs，任一不过即 BUILD FAILURE；真实 MySQL 迁移规则见 [data-model.md](data-model.md)，前端门禁命令见 AGENTS.md §3，CI 编排见 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)。
 
@@ -17,7 +17,11 @@
 | SpotBugs | verify（check） | `mvn -B spotbugs:check` | effort=**Max** / threshold=**High**，421 个类，**0 findings，0 errors** |
 | UTF-8（JVM + 日志） | 全程 | `mvn -B test`（见第 5 节证据） | 测试 JVM、控制台日志、surefire 输出统一 UTF-8 |
 
-- 3 条 skip 是 2 个真实 MCP 用例 + 1 个真实 MySQL 迁移用例（`migration.MySqlFlywayMigrationTest`，无 Docker/MySQL 时按设计跳过），真实迁移验证走 `scripts/mysql-it.ps1`。
+- 9 条 skip 全部是需要真实外部依赖、按设计默认跳过的用例：2 个真实 MCP + 2 个真实 Embedding
+  + 2 个真实 OCR + 3 个真实 MySQL（`migration.MySqlFlywayMigrationTest` 全量迁移、
+  `migration.MySqlLegacyOperationHistoryMigrationTest` 旧库 JSON 演进、
+  `migration.MySqlFootprintTransferRoundTripTest` 5000 行导入导出往返）；真实 MySQL 验证走
+  `scripts/mysql-it.ps1`（一次跑迁移 + 5000 行往返双测试）。
 - **P0 发布验收独立成命名步骤**：`ReleaseAcceptanceTest`（`@Tag("release-acceptance")`）已包含在 `mvn verify` 里，
   CI 仍在 verify 之后单独跑一次，失败时直接指向「哪条可靠性承诺被打破」，而不是淹没在整轮用例里。
   该套件**不替代**完整 verify，也不以通过条数当发布结论；结果以 CI 日志为准。
@@ -98,4 +102,4 @@
 - SpotBugs threshold 从 High ratchet 到 Medium：按包分批消化 `EI_EXPOSE_REP*`（第 4 节）。
 - Checkstyle suppressions 里的 star import / LineLength 条目随重构逐条删除，只减不增。
 - JaCoCo 阈值随基线稳定后上调（每次上调 ≥ 2 个点，且必须同一次提交里更新第 1 节表格）。
-- 本机无 Docker 时 MySQL 迁移集成测试固定 skip；CI 的 `mysql-migration` job 负责这条链路，不要在本地门禁里假装覆盖。
+- 本机无 Docker 时 MySQL 集成测试（Flyway 全量迁移 + 5000 行导入导出往返）固定 skip；CI 的 `mysql-migration` job 负责这条链路，不要在本地门禁里假装覆盖。

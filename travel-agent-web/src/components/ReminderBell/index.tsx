@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { App, Badge, Button, Drawer, Empty, Tag } from 'antd';
+import { App, Button, Drawer, Empty, Tag } from 'antd';
 import { BellOutlined, CalendarOutlined, CarryOutOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -122,14 +122,16 @@ export default function ReminderBell() {
   return (
     <>
       <button
-        className="sb-link"
+        type="button"
+        className="sb-link sb-reminder"
         onClick={() => setOpen(true)}
         title={`提醒${count ? `（${count}）` : ''}`}
       >
-        <Badge count={count} size="small">
+        <span className="sb-icon" aria-hidden="true">
           <BellOutlined />
-        </Badge>
+        </span>
         <span className="sb-label">提醒</span>
+        {count > 0 && <span className="sb-count">{count > 99 ? '99+' : count}</span>}
       </button>
 
       <Drawer

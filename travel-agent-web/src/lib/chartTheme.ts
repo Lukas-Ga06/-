@@ -32,6 +32,11 @@ export interface ChartPalette {
   /** 系列强调色（柱/折线） */
   bar: string;
   line: string;
+  /** 地图底色 / 省界 / 悬停省份 / 无数据省份（M4） */
+  mapArea: string;
+  mapBorder: string;
+  mapEmphasis: string;
+  mapNoData: string;
 }
 
 export const CHART_PALETTES: Record<ThemeMode, ChartPalette> = {
@@ -47,6 +52,10 @@ export const CHART_PALETTES: Record<ThemeMode, ChartPalette> = {
     pieBorder: '#ffffff',
     bar: '#1f6feb',
     line: '#16a34a',
+    mapArea: '#eef2f7',
+    mapBorder: '#d5dce6',
+    mapEmphasis: '#1f6feb',
+    mapNoData: '#e8edf4',
   },
   dark: {
     text: '#e8eaee',
@@ -60,6 +69,10 @@ export const CHART_PALETTES: Record<ThemeMode, ChartPalette> = {
     pieBorder: '#161920',
     bar: '#5b9bff',
     line: '#4ade80',
+    mapArea: '#232a36',
+    mapBorder: '#3a4352',
+    mapEmphasis: '#5b9bff',
+    mapNoData: '#1d232e',
   },
 };
 

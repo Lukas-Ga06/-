@@ -74,7 +74,7 @@
 
 .undo-bar .ub-action:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--surface);
 }
 
 .undo-bar .ub-action:focus-visible,

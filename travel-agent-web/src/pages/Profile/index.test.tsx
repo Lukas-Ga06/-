@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
-import Profile from './index';
+import Profile from './ProfilePage';
 import { useAuthStore } from '../../store/authStore';
 import { useTripStore } from '../../store/tripStore';
 import { ApiError } from '../../api/client';
@@ -13,6 +13,9 @@ const api = vi.hoisted(() => ({
   deleteAccountApi: vi.fn(),
   exportAccountDataApi: vi.fn(),
   signOut: vi.fn(),
+  updateProfileApi: vi.fn(),
+  uploadAvatarApi: vi.fn(),
+  deleteAvatarApi: vi.fn(),
 }));
 
 vi.mock('../../api/assistant', () => ({ systemStatus: api.systemStatus }));
@@ -20,6 +23,14 @@ vi.mock('../../api/auth', () => ({
   deleteAccountApi: api.deleteAccountApi,
   exportAccountDataApi: api.exportAccountDataApi,
   signOut: api.signOut,
+  updateProfileApi: api.updateProfileApi,
+  uploadAvatarApi: api.uploadAvatarApi,
+  deleteAvatarApi: api.deleteAvatarApi,
+}));
+
+vi.mock('../../api/ticket', () => ({
+  useAccessTicket: () => 'media-ticket',
+  clearAccessTicketCache: vi.fn(),
 }));
 
 vi.mock('../../components/AppShell', () => ({
@@ -89,6 +100,55 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe('Profile · V41 资料与头像', () => {
+  it('保存资料：提交昵称/简介并回填 store', async () => {
+    api.updateProfileApi.mockResolvedValue({
+      id: 1,
+      username: 'demo',
+      nickname: '新昵称',
+      bio: '新简介',
+      avatarUrl: null,
+    });
+    renderPage();
+
+    fireEvent.change(screen.getByPlaceholderText('显示名称'), {
+      target: { value: '新昵称' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('一句话介绍自己'), {
+      target: { value: '新简介' },
+    });
+    fireEvent.click(screen.getByTestId('profile-save'));
+
+    await waitFor(() =>
+      expect(api.updateProfileApi).toHaveBeenCalledWith({ nickname: '新昵称', bio: '新简介' }),
+    );
+    await waitFor(() => expect(useAuthStore.getState().user?.nickname).toBe('新昵称'));
+    expect(useAuthStore.getState().user?.bio).toBe('新简介');
+  });
+
+  it('删除头像：调用接口并把 store 里的 avatarUrl 清空', async () => {
+    useAuthStore.setState({
+      token: 'token-1',
+      user: { ...USER, avatarUrl: '/api/users/1/avatar/raw' },
+      authChecked: true,
+      sessionError: null,
+    });
+    api.deleteAvatarApi.mockResolvedValue({
+      id: 1,
+      username: 'demo',
+      nickname: '演示用户',
+      bio: null,
+      avatarUrl: null,
+    });
+    renderPage();
+
+    fireEvent.click(await screen.findByTestId('avatar-remove'));
+
+    await waitFor(() => expect(api.deleteAvatarApi).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(useAuthStore.getState().user?.avatarUrl).toBeNull());
+  });
 });
 
 describe('Profile · 导出数据（数据可携带）', () => {

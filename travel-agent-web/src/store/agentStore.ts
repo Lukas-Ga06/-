@@ -17,6 +17,7 @@ import type {
 import type { ConversationMessageView } from '../api/agent';
 import { stageText, type ActivityEvent } from './stageText';
 import { TRIP_CONFLICT_MESSAGE, isTripConflict } from '../lib/tripConflict';
+import { registerSessionCleanup } from './sessionCleanup';
 
 export interface SendPayload {
   message: string;
@@ -624,3 +625,7 @@ export const useAgentStore = create<AgentState>()(
     },
   ),
 );
+
+// 登出清理：登记给 sessionCleanup 统一触发。若改成被它静态 import，
+// 首屏会为了「登出时清对话」把整个会话层（SSE/接口/持久化）拉进主包。
+registerSessionCleanup(() => useAgentStore.getState().clearSession());

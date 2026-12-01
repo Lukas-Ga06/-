@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { SelectedElement } from '../types/agent';
+import { registerSessionCleanup } from './sessionCleanup';
 
 /** 全局 AI 抽屉的上下文：由所在页面/路由注入，不新建第二套对话状态 */
 export interface AssistantContext {
@@ -81,3 +82,6 @@ export const useUIStore = create<UIState>()((set, get) => ({
     set(INITIAL);
   },
 }));
+
+// 登出清理：登记给 sessionCleanup 统一触发（首屏不静态依赖选中上下文）。
+registerSessionCleanup(() => useUIStore.getState().reset());

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   App,
   Button,
@@ -21,10 +21,16 @@ import {
   deleteFootprint,
   deleteFootprintPhoto,
   listFootprintPhotos,
+  listTags,
   uploadFootprintPhoto,
 } from '../../api/footprint';
 import { TRANSPORT_MODES } from '../../types/footprint';
-import type { Footprint, FootprintPhoto, TransportMode } from '../../types/footprint';
+import type {
+  Footprint,
+  FootprintPhoto,
+  TagSuggestion,
+  TransportMode,
+} from '../../types/footprint';
 import PhotoWall from './PhotoWall';
 import { PROVINCES } from './provinces';
 
@@ -62,6 +68,7 @@ interface FootprintFormValues {
   companions?: number | null;
   transportMode?: TransportMode;
   perCapitaCost?: number | null;
+  tags?: string[];
 }
 
 /** 足迹记录：手工新增/删除 + 每个足迹的照片墙；自动足迹标注来源，删除后可在行程页重新打卡恢复 */
@@ -74,6 +81,22 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
   const [photos, setPhotos] = useState<FootprintPhoto[]>([]);
   const [photosLoading, setPhotosLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [tagOptions, setTagOptions] = useState<TagSuggestion[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listTags()
+      .then((rows) => {
+        if (!cancelled) setTagOptions(rows);
+      })
+      .catch(() => {
+        // 联想失败不阻断手工输入：antd 的 tags 模式仍可自由填
+        console.warn('[footprint] 标签联想加载失败，添加足迹时暂不展示候选');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openAdd = () => {
     form.resetFields();
@@ -88,6 +111,7 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
       companions: null,
       transportMode: undefined,
       perCapitaCost: null,
+      tags: [],
     });
     setAddOpen(true);
   };
@@ -109,6 +133,7 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
         companions: values.companions ?? null,
         transportMode: values.transportMode ?? null,
         perCapitaCost: values.perCapitaCost ?? null,
+        tags: values.tags ?? [],
       });
       setAddOpen(false);
       message.success('已添加足迹');
@@ -251,6 +276,11 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
                         ) : null}
                         {transport ? <Tag className="fp-record-transport">{transport}</Tag> : null}
                         <span className="fp-record-cost">{perCapitaLabel(item.perCapitaCost)}</span>
+                        {(item.tags ?? []).map((tag) => (
+                          <Tag key={tag} className="fp-record-tag">
+                            {tag}
+                          </Tag>
+                        ))}
                       </div>
                     </div>
                   }
@@ -322,6 +352,15 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
               <InputNumber min={0} precision={2} step={10} placeholder="例如 800" />
             </Form.Item>
           </div>
+          <Form.Item name="tags" label="标签">
+            <Select
+              mode="tags"
+              maxCount={10}
+              tokenSeparators={[',', '，']}
+              placeholder="例如 蜜月、带娃、出差顺路（最多 10 个）"
+              options={tagOptions.map((tag) => ({ value: tag.name, label: tag.name }))}
+            />
+          </Form.Item>
           <div style={{ display: 'flex', gap: 8 }}>
             <Form.Item name="latitude" label="纬度（可选）" style={{ flex: 1 }}>
               <InputNumber min={-90} max={90} step={0.000001} style={{ width: '100%' }} />

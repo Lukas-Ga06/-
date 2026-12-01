@@ -9,6 +9,7 @@ import com.travel.agent.security.AuthCookieService;
 import com.travel.agent.service.AccountDeletionService;
 import com.travel.agent.service.AccountExportService;
 import com.travel.agent.service.AuthService;
+import com.travel.agent.service.ProfileService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,9 +18,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final ProfileService profileService;
     private final AuthCookieService authCookieService;
     private final AccountDeletionService accountDeletionService;
     private final AccountExportService accountExportService;
@@ -55,11 +60,36 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<AuthDtos.AuthResponse> me(Authentication authentication) {
         User user = authService.requireUser(authentication.getName());
-        return ApiResponse.ok(AuthDtos.AuthResponse.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .nickname(user.getNickname())
-                .build());
+        return ApiResponse.ok(AuthDtos.AuthResponse.of(null, user));
+    }
+
+    /**
+     * 更新个人资料（V41）：昵称 / 简介，null = 保持原值、空白串 = 清空。
+     * 返回公开资料（不含 token）；前端只回填 user，不动登录 token。
+     */
+    @PutMapping("/me")
+    public ApiResponse<AuthDtos.ProfileResponse> updateMe(
+            @Valid @RequestBody AuthDtos.ProfileUpdateRequest request, Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        return ApiResponse.ok(AuthDtos.ProfileResponse.from(
+                profileService.updateProfile(user.getId(), request)));
+    }
+
+    /** 上传头像（V41）：multipart file；类型由文件头校验，单张 ≤2MB，不计照片配额 */
+    @PostMapping("/me/avatar")
+    public ApiResponse<AuthDtos.ProfileResponse> uploadAvatar(
+            @RequestParam("file") MultipartFile file, Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        return ApiResponse.ok(AuthDtos.ProfileResponse.from(
+                profileService.uploadAvatar(user.getId(), file)));
+    }
+
+    /** 删除头像（V41）：清 avatar_key 并在事务提交后删对象；幂等 */
+    @DeleteMapping("/me/avatar")
+    public ApiResponse<AuthDtos.ProfileResponse> deleteAvatar(Authentication authentication) {
+        User user = authService.requireUser(authentication.getName());
+        return ApiResponse.ok(AuthDtos.ProfileResponse.from(
+                profileService.deleteAvatar(user.getId())));
     }
 
     /**

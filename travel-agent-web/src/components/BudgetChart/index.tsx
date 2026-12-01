@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import LinearGradient from 'zrender/lib/graphic/LinearGradient';
 import { echarts, type EChartsType } from '../../lib/echarts';
 import { Empty } from 'antd';
 import type { ItineraryItem } from '../../types/trip';
@@ -120,7 +121,7 @@ export default function BudgetChart({ items, budget }: Props) {
           type: 'bar',
           data: dayKeys.map((d) => Number((byDay[d] ?? 0).toFixed(2))),
           itemStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            color: new LinearGradient(0, 0, 0, 1, [
               { offset: 0, color: '#1f6feb' },
               { offset: 1, color: '#5ac8fa' },
             ]),

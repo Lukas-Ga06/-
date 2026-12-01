@@ -14,9 +14,11 @@ const api = vi.hoisted(() => ({
   getTrip: vi.fn(),
   getItinerary: vi.fn(),
   getRouteLegs: vi.fn(),
+  getExpenseOverview: vi.fn(),
 }));
 
 vi.mock('../../api/trip', () => api);
+vi.mock('../../api/expense', () => ({ getExpenseOverview: api.getExpenseOverview }));
 
 // 壳层不是被测对象：只验证行程列表的语义与状态分支
 vi.mock('../../components/AppShell', () => ({
@@ -59,6 +61,15 @@ beforeEach(() => {
     routeLegs: [],
   });
   Object.values(api).forEach((fn) => fn.mockReset());
+  api.getExpenseOverview.mockResolvedValue({
+    totalSpent: 0,
+    monthSpent: 0,
+    count: 0,
+    byPaymentMethod: {},
+    byCategory: {},
+    byTrip: [],
+    recent: [],
+  });
 });
 
 afterEach(() => {
@@ -133,7 +144,7 @@ describe('Travel · 行程行的可访问语义（P0-05）', () => {
 
     const { container } = renderPage();
 
-    expect(await screen.findByText('¥5000')).toBeTruthy();
+    expect(await screen.findByText('¥5,000')).toBeTruthy();
     // 行内动作按钮常驻可见（不靠 hover 才出现），文字是「取消」
     const actionBtn = container.querySelector('.trip-row .tr-right .ant-btn') as HTMLElement;
     expect(actionBtn).toBeTruthy();

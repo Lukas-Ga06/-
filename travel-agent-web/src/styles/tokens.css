@@ -1,10 +1,10 @@
 /* ============================================================
    AI 智能旅行助手 · 设计令牌与全局基础
    ------------------------------------------------------------
-   视觉北极星：旅行工作台。
-   - 中性浅灰背景 + 白色内容面，信息密度适中；
-   - 一个页面一个主动作，状态可扫描，地图和 AI 服务于行程；
-   - 圆角：控件 6px / 卡片 8px / 弹窗与抽屉 10px；
+   视觉北极星：安静的中性底 + 白色内容面 + 近黑主操作。
+   - 页面底 #f5f6f8，卡片纯白、1px #e3e6ea 描边、12px 圆角；
+   - 主操作统一近黑 #15171a，颜色只服务状态与行程身份；
+   - 文字三级：主文本 / 次要 / 辅助，均过 WCAG AA；
    - 焦点环 2px 高对比，不能只靠阴影。
    页面与组件只使用这里的变量，不要另起第二套设计系统。
    ============================================================ */
@@ -13,45 +13,63 @@
   color-scheme: light;
 
   /* ---------- 表面与描边 ---------- */
-  --bg: #f6f7f9;
+  --bg: #f5f6f8;
   --surface: #ffffff;
-  --surface-2: #f9fafb;
-  --surface-3: #f1f3f6;
-  --border: #e4e6eb;
-  --border-strong: #d3d7de;
+  --surface-2: #f7f8fa;
+  --surface-3: #eef0f3;
+  --border: #e3e6ea;
+  --border-strong: #d5d9df;
+  /* 时间轴、分隔线、进度槽：比描边更轻的一档 */
+  --track: #eef0f3;
+  --hairline: #d5d9df;
+  --line-soft: #eef0f3;
 
   /* ---------- 文本（--text-3 是辅助信息主色，需过 WCAG AA 4.5:1） ---------- */
-  --text: #111827;
-  --text-2: #4b5563;
+  --text: #15171a;
+  --text-2: #626a75;
   --text-3: #6b7280;
+  --text-4: #a3a9b2;
+  --muted: #9aa1ab;
 
-  /* ---------- 强调与语义 ---------- */
-  --accent: #1f6feb;
-  --accent-hover: #1a5fd0;
-  /*
-   * 强调色用作文字时必须更深：--accent 在纯白上 4.63:1，
-   * 在 --surface-3 上只有 4.17:1，小字不达标。填充/描边继续用 --accent。
-   */
-  --accent-text: #1a5fd0;
-  --accent-weak: #eaf1fd;
-  --focus: var(--accent);
+  /* ---------- 主操作与强调 ----------
+     主操作是近黑，不是品牌蓝：截图里的「开始规划 / 回放足迹 / 查看行程」都是黑底白字。
+     颜色只用于状态（进行中 / 待确认 / 超支）与行程身份（城市色）。 */
+  --accent: #15171a;
+  --accent-hover: #000000;
+  --accent-text: #15171a;
+  --accent-weak: #eef0f3;
+  --focus: #15171a;
 
-  --ok: #16803c;
-  --ok-weak: #e8f6ed;
+  --ok: #1e9e62;
+  --ok-text: #157a4b;
+  --ok-solid: #157a4b;
+  --ok-weak: #e6f4ec;
   --warn: #b45309;
-  --warn-weak: #fdf3e5;
-  --danger: #c62828;
+  --warn-text: #8a4b00;
+  --warn-weak: #fff4e5;
+  --danger: #c9362b;
   --danger-weak: #fdecec;
+  --info: #2f6fd6;
+  --info-text: #1f5bb8;
+  --info-solid: #2f6fd6;
+  --info-weak: #eaf0ff;
+
+  /* 行程身份色：同一行程在列表、时间线、地图上保持同一色 */
+  --city-green: #1e9e62;
+  --city-blue: #2f6fd6;
+  --city-purple: #8e44ad;
+  --city-orange: #f08c00;
+  --city-red: #c9362b;
 
   /* 语义别名：新代码优先用 success / warning / danger */
   --success: var(--ok);
   --warning: var(--warn);
   --danger-strong: var(--danger);
 
-  /* ---------- 圆角（控件 6 / 卡片 8 / 弹窗 10） ---------- */
-  --radius-control: 6px;
-  --radius-card: 8px;
-  --radius-dialog: 10px;
+  /* ---------- 圆角（控件 8 / 卡片 12 / 弹窗 16） ---------- */
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-dialog: 16px;
   --r-sm: var(--radius-control);
   --r-md: var(--radius-card);
   --r-lg: var(--radius-card);
@@ -86,13 +104,13 @@
   --sp-6: 24px;
   --sp-8: 32px;
   --page-gap: 24px;
-  --page-pad: 24px;
+  --page-pad: 32px;
   --page-pad-sm: 16px;
 
   /* ---------- 布局 ---------- */
   --sidebar: 232px;
   --sidebar-rail: 76px;
-  --content-max: 1180px;
+  --content-max: 1280px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
   /* ---------- 兼容别名：旧变量名 → 新令牌 ---------- */
@@ -111,10 +129,10 @@
   /* 点缀色（图表/头像用）：保留色相，整体降饱和以贴合中性底 */
   --yellow: #d9a600;
   --pink: #d6457a;
-  --purple: #7c5cd6;
+  --purple: var(--city-purple);
   --teal: #2f9fb8;
   --indigo: #4f5bd5;
-  --mint: #17a08a;
+  --mint: var(--city-green);
 
   /* ---------- 材质：平面，不再使用玻璃与渐变 ---------- */
   --lg-bg: var(--surface);
@@ -123,7 +141,7 @@
   --lg-shadow: var(--shadow-1);
   --bg-grouped: var(--bg);
   --grad-card: var(--surface);
-  --grad-primary: linear-gradient(135deg, var(--accent), #5b9bff);
+  --grad-primary: var(--accent);
 }
 
 /* ============================================================
@@ -138,22 +156,35 @@
   --surface-3: #222732;
   --border: #262b35;
   --border-strong: #333a46;
+  --track: #222732;
+  --hairline: #333a46;
+  --line-soft: #222732;
 
   --text: #e8eaee;
   --text-2: #aeb6c3;
   --text-3: #8992a3;
+  --text-4: #6f7885;
+  --muted: #7d8794;
 
-  --accent: #5b9bff;
-  --accent-hover: #7cb0ff;
-  --accent-text: #7cb0ff;
-  --accent-weak: #16233a;
-  --focus: #7cb0ff;
+  --accent: #e8eaee;
+  --accent-hover: #ffffff;
+  --accent-text: #e8eaee;
+  --accent-weak: #222732;
+  --focus: #e8eaee;
+
   --ok: #4ade80;
+  --ok-text: #7ee0a3;
+  --ok-solid: #1a6a44;
   --ok-weak: #12261a;
   --warn: #fbbf24;
+  --warn-text: #fbbf24;
   --warn-weak: #2a2010;
   --danger: #f87171;
   --danger-weak: #2b1616;
+  --info: #7cb0ff;
+  --info-text: #9cc4ff;
+  --info-solid: #2a62bd;
+  --info-weak: #16233a;
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.45);
@@ -174,7 +205,7 @@
 }
 
 [data-theme='dark'] ::placeholder {
-  color: var(--text-3);
+  color: var(--text-4);
 }
 
 /* ============================================================
@@ -201,13 +232,11 @@ body {
   background: var(--bg);
 }
 
-/* 标题最多两行：长行程名不把页头撑成多行 */
 h1,
-h2 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
@@ -237,7 +266,7 @@ h2 {
 }
 
 ::selection {
-  background: rgba(31, 111, 235, 0.22);
+  background: rgba(30, 158, 98, 0.18);
 }
 
 @keyframes fadeUp {
@@ -268,7 +297,7 @@ h2 {
 }
 
 /* ============================================================
-   Ant Design 基础对齐（色彩与圆角由 main.tsx 的 ConfigProvider 提供，
+   Ant Design 基础对齐（色彩与圆角由 Root.tsx 的 ConfigProvider 提供，
    这里只补 CSS 层必须与令牌一致的部分）
    ============================================================ */
 .ant-btn {
@@ -286,7 +315,7 @@ h2 {
 
 /* AA 修正：antd 默认绿 Tag / 选中 Tab / secondary 文本 */
 .ant-tag.ant-tag-green {
-  color: #237804;
+  color: #157a4b;
 }
 
 .ant-tabs-tab-active .ant-tabs-tab-btn {
