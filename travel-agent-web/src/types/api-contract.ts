@@ -24,6 +24,7 @@ import type {
   ConversationSummary,
 } from '../api/agent';
 import type { AddItemPayload, ItineraryItem, ItineraryPrice, Trip } from './trip';
+import type { ProviderStatus, TransportCompareResult, TransportOption } from './transport';
 
 /** 按 schema 名取生成类型，例如 `ApiSchema<'TripResponse'>`。 */
 export type ApiSchema<Name extends keyof components['schemas']> = components['schemas'][Name];
@@ -137,4 +138,30 @@ export type AgentStreamRouteExists = Assert<PathMethodExists<'/api/agent/stream'
  */
 export type AddItemPayloadFieldsExist = Assert<
   [keyof AddItemPayload] extends [keyof ApiSchema<'AddItemRequest'>] ? true : false
+>;
+
+// ==================== 交通对比（plan_update / confirmation 载荷） ====================
+
+/**
+ * 交通对比是 SSE 事件里的结构化数据：后端改字段（改名/改类型/删字段）时，
+ * 对比卡会静默渲染成空行，因此这里在编译期锁住形状。
+ * `TransportOption.type` 与 `ProviderStatus.status` 是前端收窄的字面量联合，单独做子集断言。
+ */
+type ApiTransportOption = ApiSchema<'TransportOption'>;
+type ApiTransportCompare = ApiSchema<'TransportCompareResult'>;
+
+export type TransportOptionShapeMatchesSchema = Assert<
+  SameShape<Omit<TransportOption, 'type'>, Omit<ApiTransportOption, 'type'>>
+>;
+export type TransportTypeIsNarrowedFromApi = Assert<
+  IsSubset<TransportOption['type'], ApiTransportOption['type']>
+>;
+export type TransportOptionsAreOptionArray = Assert<
+  SameShape<TransportCompareResult['options'], TransportOption[]>
+>;
+export type TransportCompareShapeMatchesSchema = Assert<
+  SameShape<Omit<TransportCompareResult, 'options'>, Omit<ApiTransportCompare, 'options'>>
+>;
+export type ProviderStatusShapeMatchesSchema = Assert<
+  SameShape<ProviderStatus, ApiSchema<'ProviderStatus'>>
 >;

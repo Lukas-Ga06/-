@@ -717,3 +717,87 @@ describe('agentStore · 结构化结果消息（阶段 C）', () => {
     expect(last.content).toContain('模型超时');
   });
 });
+
+describe('agentStore · 交通对比（plan_update / confirmation 载荷）', () => {
+  const transport = {
+    departure: '太原',
+    destination: '北京',
+    travelDate: '2026-12-20',
+    passengers: 2,
+    options: [],
+    train: { provider: 'train', status: 'available' },
+    driving: { provider: 'driving', status: 'not_configured', hint: '未配置高德数据源' },
+    queriedAt: '2026-12-02T21:00:00Z',
+  };
+
+  beforeEach(() => {
+    useAgentStore.getState().reset();
+    useAgentStore.setState({ scope: 'assistant', conversations: {}, conversationId: null });
+    handlersRef.current = null;
+  });
+
+  it('plan_update 带 transport 时写入 previewTransport，供流式阶段先展示对比', () => {
+    useAgentStore.getState().send({ message: '太原到北京，12月20日出发' });
+    handlersRef.current?.onEvent?.('plan_update', {
+      diff: { changes: [], budgetBefore: 0, budgetAfter: 1200 },
+      transport,
+    });
+
+    const state = useAgentStore.getState();
+    expect(state.previewTransport).toMatchObject({ departure: '太原', destination: '北京' });
+    expect(state.streaming).toBe(true);
+  });
+
+  it('plan_update 没带对比时由随后的 confirmation 事件补上（同一份数据）', () => {
+    useAgentStore.getState().send({ message: '太原到北京，12月20日出发' });
+    handlersRef.current?.onEvent?.('plan_update', { diff: { changes: [] } });
+    expect(useAgentStore.getState().previewTransport).toBeNull();
+
+    handlersRef.current?.onEvent?.('confirmation', { planId: 'plan-1', transport });
+    expect(useAgentStore.getState().previewTransport).toMatchObject({ travelDate: '2026-12-20' });
+  });
+
+  it('半截 payload 不覆盖已有对比，也不把状态写成「已查询」', () => {
+    useAgentStore.getState().send({ message: '再规划一次' });
+    handlersRef.current?.onEvent?.('plan_update', { transport });
+    handlersRef.current?.onEvent?.('confirmation', { transport: { options: [] } });
+
+    expect(useAgentStore.getState().previewTransport).toMatchObject({ destination: '北京' });
+  });
+
+  it('complete 收尾后清掉流式预览，改由结果自带的 confirmation.transport 接管', () => {
+    useAgentStore.getState().send({ message: '太原到北京，12月20日出发' });
+    handlersRef.current?.onEvent?.('plan_update', { transport });
+    handlersRef.current?.onComplete?.(
+      completedResult({
+        status: 'NEED_CONFIRMATION',
+        confirmation: { planId: 'plan-1', summary: '新增 3 项', transport },
+      }),
+    );
+
+    const state = useAgentStore.getState();
+    expect(state.previewTransport).toBeNull();
+    expect(state.pendingConfirm?.confirmation?.transport).toMatchObject({ departure: '太原' });
+  });
+
+  it('abort 与新一轮 send 都会清掉上一轮预览，避免旧对比串进新对话', () => {
+    useAgentStore.getState().send({ message: '第一轮' });
+    handlersRef.current?.onEvent?.('plan_update', { transport });
+    expect(useAgentStore.getState().previewTransport).not.toBeNull();
+
+    useAgentStore.getState().abort();
+    expect(useAgentStore.getState().previewTransport).toBeNull();
+
+    useAgentStore.setState({
+      streaming: false,
+      previewTransport: {
+        departure: '上海',
+        destination: '杭州',
+        travelDate: '2026-12-25',
+        options: [],
+      },
+    });
+    useAgentStore.getState().send({ message: '第二轮' });
+    expect(useAgentStore.getState().previewTransport).toBeNull();
+  });
+});

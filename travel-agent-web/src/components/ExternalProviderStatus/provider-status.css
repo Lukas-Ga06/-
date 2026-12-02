@@ -1,0 +1,99 @@
+/* 外部数据源状态：附在交通对比卡底部，按后端字段逐行显示来源与状态 */
+
+.provider-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border, #e3e6ea);
+}
+
+.ps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ps-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2, #626a75);
+}
+
+.ps-time {
+  font-size: 12px;
+  color: var(--text-3, #6b7280);
+}
+
+.ps-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ps-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.ps-name {
+  flex: none;
+  font-weight: 600;
+  color: var(--text, #15171a);
+}
+
+.ps-badge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: var(--r-full, 999px);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ps-badge--ok {
+  color: var(--ok-text, #157a4b);
+  background: var(--ok-weak, #e6f4ec);
+}
+
+.ps-badge--info {
+  color: var(--info-text, #1f5bb8);
+  background: var(--info-weak, #eaf0ff);
+}
+
+.ps-badge--warn {
+  color: var(--warn-text, #8a4b00);
+  background: var(--warn-weak, #fff4e5);
+}
+
+.ps-badge--danger {
+  color: var(--danger, #c9362b);
+  background: var(--danger-weak, #fdecec);
+}
+
+.ps-badge--muted {
+  color: var(--text-2, #626a75);
+  background: var(--surface-3, #eef0f3);
+}
+
+.ps-hint {
+  min-width: 0;
+  color: var(--text-3, #6b7280);
+  overflow-wrap: anywhere;
+}
+
+.ps-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-3, #6b7280);
+  line-height: 1.5;
+}
