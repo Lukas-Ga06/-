@@ -13,6 +13,7 @@
 | `AMAP_KEY` | 可选 | 后端城市 POI 走「大模型生成坐标 + OSM Nominatim」兜底路径，速度较慢；类型为高德「Web 服务」Key |
 | `VITE_AMAP_KEY` / `VITE_AMAP_SECURITY_CODE` | 行程地图必需 | 高德「Web 端(JS API)」Key 与配套安全密钥，写入 `travel-agent-web/.env.local`；未配置时行程地图显示配置提示 |
 | `MCP_ENABLED` / `MCP_12306_ENABLED` | 可选 | 外部 MCP 工具默认不接入；12306 车次走本机 stdio（`npx 12306-mcp`），开启前需本机能访问 `kyfw.12306.cn`，未开启时只用内置工具（详见下文「MCP 外部工具」） |
+| `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` | 可选（已设默认） | 自驾油费估算参数（默认 7.5L/100km、8.0 元/L）；只影响交通对比里的估算展示，不接实时油价，必须随费用一起展示参数 |
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
 

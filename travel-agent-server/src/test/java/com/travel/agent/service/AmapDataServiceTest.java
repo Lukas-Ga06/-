@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
@@ -238,6 +239,33 @@ class AmapDataServiceTest {
         assertEquals(1800.0, route.durationSeconds(), 1e-6);
         assertTrue(svc.routeAvailable());
         assertTrue(svc.routeVerified());
+        holder[0].verify();
+    }
+
+    @Test
+    void drivingRestParsesTolls() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        AmapDataService svc = restService("test-key", holder);
+        holder[0].expect(requestTo(containsString("/v3/direction/driving")))
+                .andRespond(withSuccess("{\"status\":\"1\",\"route\":{\"paths\":["
+                        + "{\"distance\":\"12345\",\"duration\":\"1800\",\"tolls\":\"100\"}]}}",
+                        MediaType.APPLICATION_JSON));
+
+        AmapRoute route = svc.driving(31.222771, 121.490317, 31.24, 121.50);
+        assertEquals(new BigDecimal("100"), route.tolls());
+        holder[0].verify();
+    }
+
+    @Test
+    void drivingWithoutTollsFieldKeepsNull() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        AmapDataService svc = restService("test-key", holder);
+        holder[0].expect(requestTo(containsString("/v3/direction/driving")))
+                .andRespond(withSuccess(DRIVE_JSON, MediaType.APPLICATION_JSON));
+
+        AmapRoute route = svc.driving(31.222771, 121.490317, 31.24, 121.50);
+        // 没有 tolls 字段是「不知道」，不是「不收费」——费用展示不能把两者混为一谈
+        assertNull(route.tolls());
         holder[0].verify();
     }
 

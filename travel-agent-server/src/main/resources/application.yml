@@ -107,6 +107,10 @@ travel:
     max-per-trip: ${PHOTO_MAX_PER_TRIP:200}
     # 单用户照片总容量上限（字节，默认 500MB）
     max-bytes-per-user: ${PHOTO_MAX_BYTES_PER_USER:524288000}
+  transport:
+    # 自驾费用估算参数（不是实时结算）：这两个值必须随费用一起展示，别把估算当报价
+    fuel-consumption-per-100km: ${TRANSPORT_FUEL_CONSUMPTION:7.5}
+    fuel-price-per-liter: ${TRANSPORT_FUEL_PRICE:8.0}
   rate-limit:
     # 简单限流：登录/注册按 IP，Agent 与上传按用户，窗口内超过阈值返回 429
     enabled: ${RATE_LIMIT_ENABLED:true}
