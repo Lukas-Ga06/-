@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 出发地抽取：显式「出发地：X」与「从X出发」句式（FR-01 槽位的 origin 来源）。
+ * 出发地抽取：结构化表单的显式行、口语的「从X出发」「X出发的」，以及交通对比依赖的「X到Y」。
  * 剥取口径（stripOriginClause 不误吞目的地）由 guessCityName 的既有用例覆盖。
  */
 class MessageParserOriginTest {
@@ -33,19 +33,31 @@ class MessageParserOriginTest {
     }
 
     @Test
+    @DisplayName("「X到Y」补出出发地（交通对比最常见的说法）")
+    void parsesOriginFromDestinationPattern() {
+        assertThat(MessageParser.extractOrigin("太原到北京，12月20日出发")).isEqualTo("太原");
+        assertThat(MessageParser.extractOrigin("从上海到西安，周末两天")).isEqualTo("上海");
+        assertThat(MessageParser.extractOrigin("太原出发去北京玩三天")).isEqualTo("太原");
+    }
+
+    @Test
     @DisplayName("没有出发信息返回 null")
     void returnsNullWithoutOriginClause() {
         assertThat(MessageParser.extractOrigin("帮我规划杭州三日游，2个人")).isNull();
         assertThat(MessageParser.extractOrigin("我在广州，想去成都")).isNull();
+        assertThat(MessageParser.extractOrigin("去北京三日游")).isNull();
+        assertThat(MessageParser.extractOrigin("北京三日游，2人")).isNull();
         assertThat(MessageParser.extractOrigin(null)).isNull();
         assertThat(MessageParser.extractOrigin("   ")).isNull();
     }
 
     @Test
-    @DisplayName("误报防护：时间词/停用词/动宾短语不是出发地")
+    @DisplayName("误报防护：时间词/停用词/动宾短语不是出发地；出发地等于目的地时不对比")
     void rejectsNonCityOrigins() {
         assertThat(MessageParser.extractOrigin("从明天开始规划杭州行程")).isNull();
         assertThat(MessageParser.extractOrigin("从两人出发去杭州")).isNull();
         assertThat(MessageParser.extractOrigin("从大家的角度出发考虑一下")).isNull();
+        assertThat(MessageParser.extractOrigin("明天到北京")).isNull();
+        assertThat(MessageParser.extractOrigin("太原到太原南")).isNull();
     }
 }

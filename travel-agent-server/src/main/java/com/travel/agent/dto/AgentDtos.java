@@ -1,5 +1,6 @@
 package com.travel.agent.dto;
 
+import com.travel.agent.model.TransportCompareResult;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -165,6 +166,11 @@ public class AgentDtos {
          * 用户确认的必须就是他看到的那份内容。旧前端不传时退化为既有校验。
          */
         private String contentHash;
+        /**
+         * 交通对比（火车 vs 自驾）：结构化数据，确认弹窗据此渲染对比；
+         * null 表示本轮没有对比（比如没给出出发地，或不是新行程规划）。
+         */
+        private TransportCompareResult transport;
     }
 
     /**

@@ -1,4 +1,4 @@
-package com.travel.agent.service.transport;
+package com.travel.agent.model;
 
 import java.math.BigDecimal;
 import java.time.Instant;

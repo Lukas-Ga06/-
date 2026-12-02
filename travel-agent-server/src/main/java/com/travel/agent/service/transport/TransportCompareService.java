@@ -2,6 +2,10 @@ package com.travel.agent.service.transport;
 
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.model.AmapRoute;
+import com.travel.agent.model.ProviderState;
+import com.travel.agent.model.ProviderStatus;
+import com.travel.agent.model.TransportCompareResult;
+import com.travel.agent.model.TransportOption;
 import com.travel.agent.service.AmapDataService;
 import com.travel.agent.service.CityGeoLocator;
 import com.travel.agent.util.ErrorSummary;

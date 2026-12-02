@@ -1,4 +1,4 @@
-package com.travel.agent.service.transport;
+package com.travel.agent.model;
 
 /**
  * 外部数据源在一次交通对比里的状态。

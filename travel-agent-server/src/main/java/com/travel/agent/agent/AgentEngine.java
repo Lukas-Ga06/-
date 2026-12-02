@@ -6,6 +6,7 @@ import com.travel.agent.entity.ConversationMessage;
 import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.entity.Trip;
 import com.travel.agent.exception.BusinessException;
+import com.travel.agent.model.TransportCompareResult;
 import com.travel.agent.model.WeatherInfo;
 import com.travel.agent.observability.TravelMetrics;
 import com.travel.agent.service.AgentCommandIdempotency;
@@ -763,7 +764,15 @@ public class AgentEngine {
                 planRevision, null, java.time.Instant.now()));
 
         if (preview.getDiff() != null) {
-            ctx.emit("plan_update", Map.of("diff", preview.getDiff(), "budget", preview.getBudget()));
+            // 结构化交通对比随 plan_update 一起下发：前端据此渲染对比卡，不必再发一次请求
+            Map<String, Object> update = new java.util.LinkedHashMap<>();
+            update.put("diff", preview.getDiff());
+            update.put("budget", preview.getBudget());
+            Object transport = planned.getExtras().get(TransportCompareResult.EXTRA_KEY);
+            if (transport != null) {
+                update.put("transport", transport);
+            }
+            ctx.emit("plan_update", update);
         }
         if (preview.getFocus() != null) {
             ctx.emit("focus", preview.getFocus());
@@ -921,7 +930,9 @@ public class AgentEngine {
             long restaurants = added.stream().filter(i -> ItineraryItem.TYPE_RESTAURANT.equals(i.getItemType())).count();
             boolean hasHotel = added.stream().anyMatch(i -> ItineraryItem.TYPE_HOTEL.equals(i.getItemType()));
             BigDecimal total = plan.getExtras().get("total") instanceof BigDecimal t ? t : BigDecimal.ZERO;
-            return MessageTemplates.planTrip(plan.getTripDraft(), (int) attractions, (int) restaurants, hasHotel, total);
+            return appendTransport(
+                    MessageTemplates.planTrip(plan.getTripDraft(), (int) attractions, (int) restaurants, hasHotel, total),
+                    plan);
         }
         if (IntentResult.MODIFY_ITINERARY.equals(plan.getIntent())) {
             WeatherInfo weather = plan.getExtras().get("weather") instanceof WeatherInfo w ? w : null;
@@ -933,6 +944,19 @@ public class AgentEngine {
                     : MessageTemplates.modify(weather, replacements);
         }
         return plan.getReasoning();
+    }
+
+    /**
+     * 交通对比摘要追加在模板文案之后：润色模型看到的是真实数字与口径，只能解释、不能另编。
+     * 没有对比（未给出发地或服务全不可用）时不追加任何文字。
+     */
+    private static String appendTransport(String message, AgentPlan plan) {
+        Object raw = plan.getExtras().get(TransportCompareResult.EXTRA_KEY);
+        if (!(raw instanceof TransportCompareResult transport)) {
+            return message;
+        }
+        String summary = MessageTemplates.transportSummary(transport);
+        return summary.isEmpty() ? message : message + "\n" + summary;
     }
 
     /**

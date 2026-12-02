@@ -1,4 +1,4 @@
-package com.travel.agent.service.transport;
+package com.travel.agent.model;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,6 +20,9 @@ public record TransportCompareResult(
         ProviderStatus driving,
         Instant queriedAt
 ) {
+    /** AgentPlan.extras 里交通对比的键：规划、确认与 SSE 三处共用这一个字符串 */
+    public static final String EXTRA_KEY = "transport";
+
     public TransportCompareResult {
         options = options == null ? List.of() : List.copyOf(options);
     }

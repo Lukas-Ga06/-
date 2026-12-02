@@ -1,4 +1,4 @@
-package com.travel.agent.service.transport;
+package com.travel.agent.model;
 
 /**
  * 单个 provider 的状态行。

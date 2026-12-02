@@ -3,6 +3,8 @@ package com.travel.agent.service.transport;
 import com.travel.agent.config.TransportProperties;
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.model.AmapRoute;
+import com.travel.agent.model.TransportCompareResult;
+import com.travel.agent.model.TransportOption;
 import com.travel.agent.service.AmapDataService;
 import com.travel.agent.service.CityGeoLocator;
 import org.junit.jupiter.api.DisplayName;
