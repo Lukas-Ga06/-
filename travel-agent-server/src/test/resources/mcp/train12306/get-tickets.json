@@ -1,0 +1,258 @@
+[
+  {
+    "train_no": "27000G251202",
+    "start_date": "2026-12-10",
+    "arrive_date": "2026-12-10",
+    "start_train_code": "G2512",
+    "start_time": "06:38",
+    "arrive_time": "10:25",
+    "lishi": "03:47",
+    "from_station": "太原南",
+    "to_station": "清河",
+    "from_station_telecode": "TNV",
+    "to_station_telecode": "QIP",
+    "prices": [
+      {
+        "seat_name": "商务座",
+        "short": "swz",
+        "seat_type_code": "9",
+        "num": "2",
+        "price": 873,
+        "discount": 95
+      },
+      {
+        "seat_name": "一等座",
+        "short": "zy",
+        "seat_type_code": "M",
+        "num": "9",
+        "price": 449,
+        "discount": 95
+      },
+      {
+        "seat_name": "二等座",
+        "short": "ze",
+        "seat_type_code": "O",
+        "num": "有",
+        "price": 280,
+        "discount": 95
+      },
+      {
+        "seat_name": "无座",
+        "short": "wz",
+        "seat_type_code": "W",
+        "num": "无",
+        "price": 280,
+        "discount": 95
+      }
+    ],
+    "dw_flag": [
+      "智能动车组",
+      "复兴号",
+      "静音车厢"
+    ]
+  },
+  {
+    "train_no": "27000G251202",
+    "start_date": "2026-12-10",
+    "arrive_date": "2026-12-10",
+    "start_train_code": "G2512",
+    "start_time": "06:38",
+    "arrive_time": "10:43",
+    "lishi": "04:05",
+    "from_station": "太原南",
+    "to_station": "北京北",
+    "from_station_telecode": "TNV",
+    "to_station_telecode": "VAP",
+    "prices": [
+      {
+        "seat_name": "商务座",
+        "short": "swz",
+        "seat_type_code": "9",
+        "num": "5",
+        "price": 892,
+        "discount": 95
+      },
+      {
+        "seat_name": "一等座",
+        "short": "zy",
+        "seat_type_code": "M",
+        "num": "14",
+        "price": 459,
+        "discount": 95
+      },
+      {
+        "seat_name": "二等座",
+        "short": "ze",
+        "seat_type_code": "O",
+        "num": "有",
+        "price": 286,
+        "discount": 95
+      },
+      {
+        "seat_name": "无座",
+        "short": "wz",
+        "seat_type_code": "W",
+        "num": "有",
+        "price": 286,
+        "discount": 95
+      }
+    ],
+    "dw_flag": [
+      "智能动车组",
+      "复兴号",
+      "静音车厢"
+    ]
+  },
+  {
+    "train_no": "270000G60250",
+    "start_date": "2026-12-10",
+    "arrive_date": "2026-12-10",
+    "start_train_code": "G602",
+    "start_time": "06:40",
+    "arrive_time": "09:42",
+    "lishi": "03:02",
+    "from_station": "太原南",
+    "to_station": "北京丰台",
+    "from_station_telecode": "TNV",
+    "to_station_telecode": "FTP",
+    "prices": [
+      {
+        "seat_name": "商务座",
+        "short": "swz",
+        "seat_type_code": "9",
+        "num": "5",
+        "price": 648,
+        "discount": 79
+      },
+      {
+        "seat_name": "一等座",
+        "short": "zy",
+        "seat_type_code": "M",
+        "num": "有",
+        "price": 321,
+        "discount": 85
+      },
+      {
+        "seat_name": "二等座",
+        "short": "ze",
+        "seat_type_code": "O",
+        "num": "有",
+        "price": 201,
+        "discount": 85
+      },
+      {
+        "seat_name": "无座",
+        "short": "wz",
+        "seat_type_code": "W",
+        "num": "有",
+        "price": 201,
+        "discount": 85
+      }
+    ],
+    "dw_flag": [
+      "静音车厢",
+      "老年优惠"
+    ]
+  },
+  {
+    "train_no": "270000G60420",
+    "start_date": "2026-12-10",
+    "arrive_date": "2026-12-10",
+    "start_train_code": "G604",
+    "start_time": "07:00",
+    "arrive_time": "09:57",
+    "lishi": "02:57",
+    "from_station": "太原南",
+    "to_station": "北京丰台",
+    "from_station_telecode": "TNV",
+    "to_station_telecode": "FTP",
+    "prices": [
+      {
+        "seat_name": "商务座",
+        "short": "swz",
+        "seat_type_code": "9",
+        "num": "3",
+        "price": 618,
+        "discount": 75
+      },
+      {
+        "seat_name": "一等座",
+        "short": "zy",
+        "seat_type_code": "M",
+        "num": "有",
+        "price": 296,
+        "discount": 79
+      },
+      {
+        "seat_name": "二等座",
+        "short": "ze",
+        "seat_type_code": "O",
+        "num": "有",
+        "price": 186,
+        "discount": 79
+      },
+      {
+        "seat_name": "无座",
+        "short": "wz",
+        "seat_type_code": "W",
+        "num": "有",
+        "price": 186,
+        "discount": 79
+      }
+    ],
+    "dw_flag": [
+      "静音车厢"
+    ]
+  },
+  {
+    "train_no": "270000G79201",
+    "start_date": "2026-12-10",
+    "arrive_date": "2026-12-10",
+    "start_train_code": "G792",
+    "start_time": "07:57",
+    "arrive_time": "11:03",
+    "lishi": "03:06",
+    "from_station": "太原南",
+    "to_station": "北京丰台",
+    "from_station_telecode": "TNV",
+    "to_station_telecode": "FTP",
+    "prices": [
+      {
+        "seat_name": "商务座",
+        "short": "swz",
+        "seat_type_code": "9",
+        "num": "9",
+        "price": 663,
+        "discount": 81
+      },
+      {
+        "seat_name": "一等座",
+        "short": "zy",
+        "seat_type_code": "M",
+        "num": "有",
+        "price": 316,
+        "discount": 84
+      },
+      {
+        "seat_name": "二等座",
+        "short": "ze",
+        "seat_type_code": "O",
+        "num": "有",
+        "price": 198,
+        "discount": 84
+      },
+      {
+        "seat_name": "无座",
+        "short": "wz",
+        "seat_type_code": "W",
+        "num": "有",
+        "price": 198,
+        "discount": 84
+      }
+    ],
+    "dw_flag": [
+      "静音车厢",
+      "老年优惠"
+    ]
+  }
+]

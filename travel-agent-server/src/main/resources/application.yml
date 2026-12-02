@@ -209,18 +209,18 @@ travel:
         failure-threshold: ${MCP_AMAP_FAILURE_THRESHOLD:0}          # 连续失败打开熔断；0 = 关闭
         cooldown-ms: ${MCP_AMAP_COOLDOWN_MS:60000}                  # 熔断冷却；结束后放行一次半开探测
 
-      # 12306 车次查询（streamable HTTP，ModelScope 上的第三方托管镜像）：默认关闭。
-      # 没配 URL/Token 时不接入，避免启动期一次必然失败的外部连接；开启方式见 docs/DEVELOPMENT.md。
-      # 注意：这是第三方镜像不是 12306 官方 API，结果可能滞后，服务不可用是常态而非异常
-      # （能力边界见 docs/guide/capability-boundaries.md）。
+      # 12306 车次查询（stdio，npm 包 12306-mcp）：默认关闭。
+      # 为什么不用 ModelScope 上那个托管镜像：它的启动初始化需要解析 kyfw.12306.cn/otn/lcQuery/init
+      # 里的 lc_search_url，该地址现在 302 跳登录页，服务启动即退出（2026-12-02 实测 12306-mcp-server@1.0.1）。
+      # 上游 12306-mcp 仍在维护（0.3.10），契约已用真实探针验证（见 src/test/resources/mcp/train12306/）。
+      # 开启前需本机能访问 kyfw.12306.cn；npx 首启会下载包，timeout-ms 给到 40s。
       - name: train12306
         enabled: ${MCP_12306_ENABLED:false}
-        url: ${MCP_12306_URL:}
+        command: ["npx", "-y", "12306-mcp@0.3.10"]
         read-only: true
-        timeout-ms: ${MCP_12306_TIMEOUT_MS:20000}
-        headers:
-          # Header 名以契约探针结论为准；值为空时传输层直接丢弃（不会发出空的 Authorization）
-          Authorization: ${MCP_12306_AUTHORIZATION:}
+        timeout-ms: ${MCP_12306_TIMEOUT_MS:40000}
+        # 只放行车次查询与相对日期：中转/经停/站码工具当前没有消费方，不开白名单外的大门
+        allow-tools: ${MCP_12306_ALLOW_TOOLS:get-tickets,get-current-date}
         # 一次规划可能触发多次车次查询，且配额窗口跨 run：30/分钟起步，上线后按实测调整
         max-calls-per-minute: ${MCP_12306_MAX_CALLS_PER_MINUTE:30}
         failure-threshold: ${MCP_12306_FAILURE_THRESHOLD:3}         # 连续 3 次失败即打开熔断，快速失败不白等超时

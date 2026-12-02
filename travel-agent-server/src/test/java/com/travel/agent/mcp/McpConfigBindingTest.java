@@ -216,34 +216,36 @@ class McpConfigBindingTest {
     }
 
     @Test
-    @DisplayName("12306：默认禁用且不携带空 Authorization；打开开关后 url/headers/治理值全部生效")
-    void trainServerIsDisabledByDefaultAndBindsHeadersFromEnvironment() {
+    @DisplayName("12306：默认禁用；开启后 stdio 命令/白名单/治理值与 application.yml 一致")
+    void trainServerIsDisabledByDefaultAndBindsStdioConfig() {
         McpProperties defaults = bind(Map.of());
         McpProperties.Server off = server(defaults, "train12306");
 
-        assertFalse(off.isEnabled(), "默认不接入：没有 Token 时不应产生一次必然失败的外部连接");
-        assertEquals("", off.getUrl(), "占位符未配置时绑定为空串");
-        assertEquals("", off.getHeaders().get("Authorization"),
-                "空占位符解析为空串；传输层会丢弃空值，不会发出空 Authorization");
+        assertFalse(off.isEnabled(), "默认不接入：没有网络/依赖时不产生一次必然失败的子进程");
+        assertEquals(List.of("npx", "-y", "12306-mcp@0.3.10"), off.getCommand());
+        assertEquals(List.of("get-tickets", "get-current-date"), off.getAllowTools(),
+                "白名单只放行有消费方的工具");
         assertTrue(off.isReadOnly());
+        assertEquals(40_000L, off.getTimeoutMs(), "npx 首启要下载包，超时比 amap 更宽");
+        assertEquals(30, off.getMaxCallsPerMinute());
+        assertEquals(3, off.getFailureThreshold());
+        assertEquals(60_000L, off.getCooldownMs());
+        assertTrue(off.getEnv().isEmpty(), "stdio 车次服务不需要 Token");
         assertTrue(server(defaults, "amap").getHeaders().isEmpty(), "新增的 headers 字段不影响既有 amap 元素");
 
         McpProperties configured = bind(Map.of(
                 "MCP_12306_ENABLED", "true",
-                "MCP_12306_URL", "https://mcp.example.com/train12306",
-                "MCP_12306_AUTHORIZATION", "Bearer test-token",
-                "MCP_12306_MAX_CALLS_PER_MINUTE", "30"));
+                "MCP_12306_ALLOW_TOOLS", "get-tickets",
+                "MCP_12306_MAX_CALLS_PER_MINUTE", "12"));
         McpProperties.Server train = server(configured, "train12306");
 
         assertTrue(train.isEnabled());
-        assertEquals("https://mcp.example.com/train12306", train.getUrl());
-        assertEquals("Bearer test-token", train.getHeaders().get("Authorization"),
-                "鉴权 Header 走环境变量占位注入，不落仓库");
-        assertNull(train.getCommand(), "HTTP 传输没有 stdio 命令");
-        assertTrue(train.getEnv().isEmpty());
-        assertEquals(20_000L, train.getTimeoutMs());
-        assertEquals(30, train.getMaxCallsPerMinute());
-        assertEquals(3, train.getFailureThreshold());
-        assertEquals(60_000L, train.getCooldownMs());
+        assertEquals(List.of("get-tickets"), train.getAllowTools(), "白名单可用扁平环境变量收窄");
+        assertEquals(12, train.getMaxCallsPerMinute());
+
+        // 绑定值必须真的进入闸门：白名单外既不注册也不放行
+        McpGovernor governor = new McpGovernor("train12306", train, () -> 1_000_000L);
+        assertTrue(governor.permitsTool("get-tickets"));
+        assertFalse(governor.permitsTool("get-interline-tickets"));
     }
 }
