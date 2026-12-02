@@ -59,7 +59,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>同一行程项重复同步仍然只有一条（唯一键 + upsert）；</li>
  *   <li>所有读写按登录用户隔离，别人的足迹/照片一律 404；</li>
  *   <li>六个扩展字段全部可空：NULL = 未填，0 是合法值（独自出行的 {@code companions=0}）；
- *       行程同步只写 {@code companions}（partySize - 1，不含本人），其余五项等用户补记；</li>
+ *       行程同步写 {@code companions}（partySize - 1，不含本人），并按城市白名单补空着的
+ *       province；用户填过的 province 在重新同步后必须保留；</li>
+ *   <li>手工新增未传 province 时同样按城市白名单补（显式合法值优先）；修改接口不补——
+ *       用户把省份清空就是明确表示「不知道」；</li>
  *   <li>province / transportMode 的成员资格在服务层校验：非法取值 400 且不落库；
  *       存量行（六个新字段全 NULL）照常可读，但不被任何省份筛选命中。</li>
  * </ul>
@@ -489,8 +492,8 @@ class FootprintApiTest extends IntegrationTestSupport {
         long xiamen = createFull(account, """
                 {"placeName":"鼓浪屿","cityName":"厦门","visitedAt":"2025-10-02T09:00:00","province":"福建省"}
                 """).path("id").asLong();
-        // 没有 province 的存量式记录：任何省份筛选都不该命中它
-        createManual(account, null, "老地方", "杭州", "2025-05-01T09:00:00");
+        // 没有 province 的存量式记录（城市不在白名单，补不出省份）：任何省份筛选都不该命中它
+        createManual(account, null, "老地方", "古镇", "2025-05-01T09:00:00");
 
         // 省份等值命中：浙江两条，按到访时间倒序
         mockMvc.perform(get("/api/footprints").param("province", "浙江省")
@@ -534,8 +537,8 @@ class FootprintApiTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("行程同步只写 companions（partySize-1，不含本人）：其余五项为 null；独自出行写 0")
-    void itinerarySyncWritesCompanionsOnly() throws Exception {
+    @DisplayName("行程同步写 companions（partySize-1，不含本人）并按城市补空省份：其余四项为 null；独自出行写 0")
+    void itinerarySyncWritesCompanionsAndProvinceOnly() throws Exception {
         Account account = registerNew();
         long tripId = createTrip(account, "成都", LocalDate.now(), 2, 3);
         long itemId = addItem(account, tripId, "宽窄巷子");
@@ -544,7 +547,7 @@ class FootprintApiTest extends IntegrationTestSupport {
         JsonNode group = footprintByPlace(account, "宽窄巷子");
         assertThat(group.path("source").asText()).isEqualTo("itinerary");
         assertThat(group.path("companions").asInt()).isEqualTo(2);
-        assertThat(group.path("province").isNull()).isTrue();
+        assertThat(group.path("province").asText()).isEqualTo("四川省");
         assertThat(group.path("district").isNull()).isTrue();
         assertThat(group.path("stayDays").isNull()).isTrue();
         assertThat(group.path("transportMode").isNull()).isTrue();
@@ -558,6 +561,66 @@ class FootprintApiTest extends IntegrationTestSupport {
         JsonNode alone = footprintByPlace(solo, "平江路");
         assertThat(alone.path("companions").isNull()).isFalse();
         assertThat(alone.path("companions").asInt()).isZero();
+        assertThat(alone.path("province").asText()).isEqualTo("江苏省");
+    }
+
+    @Test
+    @DisplayName("用户补录的 province 优先：重新同步行程项不会把省份覆盖成白名单值")
+    void itineraryResyncKeepsUserProvince() throws Exception {
+        Account account = registerNew();
+        long tripId = createTrip(account, "成都", LocalDate.now(), 2);
+        long itemId = addItem(account, tripId, "宽窄巷子");
+        setStatus(account, itemId, "COMPLETED");
+        long footprintId = footprintByPlace(account, "宽窄巷子").path("id").asLong();
+
+        mockMvc.perform(put("/api/footprints/" + footprintId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"province\":\"云南省\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.province").value("云南省"));
+
+        // 重新同步（如再次打卡）：用户填的省份必须保留，不能被白名单的「四川省」覆盖
+        mockMvc.perform(post("/api/footprints/from-itinerary/" + itemId)
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(footprintId))
+                .andExpect(jsonPath("$.data.province").value("云南省"));
+    }
+
+    @Test
+    @DisplayName("手工新增：未传 province 按城市补、显式值优先、未知城市保持 null；PUT 清空后不被补回")
+    void manualCreateAutoFillsProvinceAndUpdateNeverDoes() throws Exception {
+        Account account = registerNew();
+        long beijing = createFull(account, """
+                {"placeName":"故宫","cityName":"北京","visitedAt":"2026-05-01T09:00:00"}
+                """).path("id").asLong();
+        mockMvc.perform(get("/api/footprints/" + beijing).header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.data.province").value("北京市"));
+
+        // 显式合法值优先：城市可解析也照用户传的存
+        createFull(account, """
+                {"placeName":"西湖","cityName":"杭州","province":"浙江省","visitedAt":"2026-05-02"}
+                """);
+        mockMvc.perform(get("/api/footprints").param("province", "浙江省")
+                        .header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.pagination.total").value(1));
+
+        // 未知城市补不出省份：保持 null（不是猜一个）
+        JsonNode unknown = createFull(account, """
+                {"placeName":"某个古镇","cityName":"古镇","visitedAt":"2026-05-03"}
+                """);
+        assertThat(unknown.path("province").isNull()).isTrue();
+
+        // PUT 清空是用户显式动作：保持 null，不能又被白名单补回来
+        mockMvc.perform(put("/api/footprints/" + beijing)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"province\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.province").value(nullValue()));
+        mockMvc.perform(get("/api/footprints/" + beijing).header("Authorization", account.bearer()))
+                .andExpect(jsonPath("$.data.province").value(nullValue()));
     }
 
     @Test
