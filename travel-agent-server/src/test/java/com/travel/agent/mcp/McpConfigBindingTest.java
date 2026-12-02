@@ -59,8 +59,19 @@ class McpConfigBindingTest {
         }
     }
 
-    private static McpProperties.Server onlyAmapServer(McpProperties properties) {
-        assertEquals(1, properties.getServers().size(), "application.yml 应有且只有一个 amap server");
+    /** 按名字取 server：application.yml 现在有 amap 与 train12306 两个元素，位置不作为契约 */
+    private static McpProperties.Server server(McpProperties properties, String name) {
+        return properties.getServers().stream()
+                .filter(candidate -> name.equals(candidate.getName()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("application.yml 缺少 server: " + name));
+    }
+
+    /**
+     * 元素级覆盖测试专用：高优先级来源替换的是「第 0 个元素」，该元素会丢掉 name，
+     * 无法按名字查找——这正是这类测试要证明的坑。
+     */
+    private static McpProperties.Server firstServer(McpProperties properties) {
         return properties.getServers().get(0);
     }
 
@@ -73,7 +84,7 @@ class McpConfigBindingTest {
                 "MCP_AMAP_FAILURE_THRESHOLD", "5",
                 "MCP_AMAP_COOLDOWN_MS", "120000",
                 "AMAP_MAPS_API_KEY", "test-placeholder-key"));
-        McpProperties.Server amap = onlyAmapServer(properties);
+        McpProperties.Server amap = server(properties, "amap");
 
         assertEquals("amap", amap.getName());
         assertEquals(List.of("maps_geo", "maps_text_search", "maps_weather"), amap.getAllowTools(),
@@ -123,7 +134,7 @@ class McpConfigBindingTest {
     @Test
     @DisplayName("不写环境变量：与治理前一致（空白名单、不限次、不熔断、冷却默认 60s）")
     void absentEnvironmentKeepsLegacyDefaults() {
-        McpProperties.Server amap = onlyAmapServer(bind(Map.of()));
+        McpProperties.Server amap = server(bind(Map.of()), "amap");
 
         assertTrue(amap.getAllowTools().isEmpty(),
                 "未设置时必须绑定成空列表（不是 [\"\"]），否则白名单会变成限制到空工具");
@@ -146,7 +157,7 @@ class McpConfigBindingTest {
         String json = "{\"travel\":{\"mcp\":{\"servers\":[{\"allow-tools\":[\"maps_geo\",\"maps_weather\"],"
                 + "\"max-calls-per-minute\":12}]}}}";
         McpProperties properties = bind(Map.of("SPRING_APPLICATION_JSON", json));
-        McpProperties.Server amap = onlyAmapServer(properties);
+        McpProperties.Server amap = firstServer(properties);
 
         assertEquals(List.of("maps_geo", "maps_weather"), amap.getAllowTools());
         assertEquals(12, amap.getMaxCallsPerMinute());
@@ -163,7 +174,7 @@ class McpConfigBindingTest {
     void indexedEnvironmentReplacesWholeServerEntry() {
         McpProperties properties = bind(Map.of(
                 "TRAVEL_MCP_SERVERS_0_MAX_CALLS_PER_MINUTE", "17"));
-        McpProperties.Server amap = onlyAmapServer(properties);
+        McpProperties.Server amap = firstServer(properties);
 
         assertEquals(17, amap.getMaxCallsPerMinute(), "index 形式确实能绑到该字段");
         assertNull(amap.getName(), "但同时把 yml 里该元素的 name/command/env 全部挤掉");
@@ -187,7 +198,7 @@ class McpConfigBindingTest {
         McpProperties properties = bind(Map.of(
                 "SPRING_APPLICATION_JSON", json,
                 "AMAP_MAPS_API_KEY", "test-placeholder-key"));
-        McpProperties.Server amap = onlyAmapServer(properties);
+        McpProperties.Server amap = server(properties, "amap");
 
         assertEquals("amap", amap.getName());
         assertEquals(List.of("npx", "-y", "@amap/amap-maps-mcp-server"), amap.getCommand());
@@ -202,5 +213,37 @@ class McpConfigBindingTest {
         McpGovernor governor = new McpGovernor("amap", amap, () -> 1_000_000L);
         assertFalse(governor.permitsTool("maps_text_search"), "白名单外的工具应被拒绝");
         assertEquals(403, governor.beforeCall("maps_text_search").statusCode());
+    }
+
+    @Test
+    @DisplayName("12306：默认禁用且不携带空 Authorization；打开开关后 url/headers/治理值全部生效")
+    void trainServerIsDisabledByDefaultAndBindsHeadersFromEnvironment() {
+        McpProperties defaults = bind(Map.of());
+        McpProperties.Server off = server(defaults, "train12306");
+
+        assertFalse(off.isEnabled(), "默认不接入：没有 Token 时不应产生一次必然失败的外部连接");
+        assertEquals("", off.getUrl(), "占位符未配置时绑定为空串");
+        assertEquals("", off.getHeaders().get("Authorization"),
+                "空占位符解析为空串；传输层会丢弃空值，不会发出空 Authorization");
+        assertTrue(off.isReadOnly());
+        assertTrue(server(defaults, "amap").getHeaders().isEmpty(), "新增的 headers 字段不影响既有 amap 元素");
+
+        McpProperties configured = bind(Map.of(
+                "MCP_12306_ENABLED", "true",
+                "MCP_12306_URL", "https://mcp.example.com/train12306",
+                "MCP_12306_AUTHORIZATION", "Bearer test-token",
+                "MCP_12306_MAX_CALLS_PER_MINUTE", "30"));
+        McpProperties.Server train = server(configured, "train12306");
+
+        assertTrue(train.isEnabled());
+        assertEquals("https://mcp.example.com/train12306", train.getUrl());
+        assertEquals("Bearer test-token", train.getHeaders().get("Authorization"),
+                "鉴权 Header 走环境变量占位注入，不落仓库");
+        assertNull(train.getCommand(), "HTTP 传输没有 stdio 命令");
+        assertTrue(train.getEnv().isEmpty());
+        assertEquals(20_000L, train.getTimeoutMs());
+        assertEquals(30, train.getMaxCallsPerMinute());
+        assertEquals(3, train.getFailureThreshold());
+        assertEquals(60_000L, train.getCooldownMs());
     }
 }
