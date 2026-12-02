@@ -125,4 +125,25 @@ class PlannerAgentBudgetTest {
         verify(toolLoop).run(any(), anyString(), any(), anyInt());
         verify(structured).planNewTrip(any(), any(), anyString(), any(), any(), any(AgentBudget.class));
     }
+
+    @Test
+    @DisplayName("需求槽位的出发地会落进方案草稿（确认后写 trip.origin）")
+    void originFromSlotsReachesTripDraft() {
+        ToolInvoker tools = tools();
+        TravelCatalogService catalog = mock(TravelCatalogService.class);
+        when(catalog.matchCity(anyString())).thenReturn(city);
+        StructuredPlanner structured = mock(StructuredPlanner.class);
+        AgentToolLoop toolLoop = mock(AgentToolLoop.class);
+        when(toolLoop.run(any(), anyString(), any(), anyInt()))
+                .thenReturn(new AgentToolLoop.LoopResult(false, "测试跳过研究", List.of()));
+        AgentContext ctx = context(30_000L);
+        ctx.setMessage("帮我规划测试市三日游，2人，预算3000元，从南京出发");
+
+        AgentPlan plan = planner(tools, catalog, structured, toolLoop).plan(ctx, planIntent(), null);
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getTripDraft()).isNotNull();
+        assertThat(plan.getTripDraft().getOrigin()).isEqualTo("南京");
+        assertThat(plan.getTripDraft().getDestination()).isEqualTo("测试市");
+    }
 }

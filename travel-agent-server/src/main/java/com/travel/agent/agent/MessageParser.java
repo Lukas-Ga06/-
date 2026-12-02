@@ -163,6 +163,26 @@ public final class MessageParser {
         return null;
     }
 
+    /**
+     * 提取出发地：显式「出发地：X」优先（结构化表单编译出的需求行），
+     * 再认「从/自/由 X 出发/启程/动身」「X 出发的」句式——后者与
+     * {@link CityNames#stripOriginClause} 共用同一对正则，抽取与剥取口径一致。
+     * 没有出发信息返回 null。
+     */
+    public static String extractOrigin(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        Matcher explicit = EXPLICIT_ORIGIN.matcher(text);
+        if (explicit.find()) {
+            String city = cleanCityCandidate(explicit.group(1));
+            if (city != null) {
+                return city;
+            }
+        }
+        return CityNames.originCity(text);
+    }
+
     /** 取 end 位置之前最近的一段文字，按城市名规则清洗；这是「X 日游」句式的落点 */
     private static String cityBefore(String text, int end) {
         int from = Math.max(0, end - 14);
@@ -287,6 +307,8 @@ public final class MessageParser {
 
     private static final Pattern EXPLICIT_DESTINATION = Pattern.compile(
             "目的地\\s*[:：]\\s*([\\u4e00-\\u9fa5]{2,12})");
+    private static final Pattern EXPLICIT_ORIGIN = Pattern.compile(
+            "出发地\\s*[:：]\\s*([\\u4e00-\\u9fa5]{2,12})");
     private static final Pattern GO_TO_CITY = Pattern.compile(
             "(?:去|到|前往|飞往|抵达|赶赴)\\s*([\\u4e00-\\u9fa5]{2,12})");
     private static final Pattern TRIP_WORD = Pattern.compile(

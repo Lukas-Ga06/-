@@ -143,6 +143,7 @@ public class PlannerAgent {
         TripDraft draft = TripDraft.builder()
                 .name(city.name() + days + "日游")
                 .destination(city.name())
+                .origin(slots.origin())
                 .startDate(startDate)
                 .days(days)
                 .partySize(partySize)

@@ -135,11 +135,11 @@ public class IntentAgent {
                     target 为操作目标：OUTDOOR_ACTIVITY / SELECTED_ITEM / NONE。
                     destination 为用户想去的城市名（仅中文城市名本身，如 "石家庄"、"洛阳"），无法确定时填 null。
                     slots 为用户在这条消息里明确给出的规划需求：destination 城市名、days 天数（整数）、
-                    partySize 同行人数（整数，儿童也计入）、budget 总预算（数字，元）、startDate 出发日期（yyyy-MM-dd）。
-                    没说的一律填 null，不要猜默认值。
+                    partySize 同行人数（整数，儿童也计入）、budget 总预算（数字，元）、startDate 出发日期（yyyy-MM-dd）、
+                    origin 出发地城市名（如 "南京"，用户说了「从X出发」才有），没说的一律填 null，不要猜默认值。
                     结合对话历史理解指代与省略：用户说「那把第二天的酒店也换掉」「它太贵了」时，
                     要结合上一轮内容判断目标；分类仍然只看这一条消息的意图本身。
-                    仅输出 JSON，格式：{"intent":"...","target":"...","destination":"...","constraints":{"date":"明天","weather":"rain"},"slots":{"destination":"上海","days":3,"partySize":2,"budget":3000,"startDate":"2026-11-21"},"alsoRequested":["其余请求的短语"],"tool":"工具名","args":{"参数":"值"}}
+                    仅输出 JSON，格式：{"intent":"...","target":"...","destination":"...","constraints":{"date":"明天","weather":"rain"},"slots":{"destination":"上海","days":3,"partySize":2,"budget":3000,"startDate":"2026-11-21","origin":"南京"},"alsoRequested":["其余请求的短语"],"tool":"工具名","args":{"参数":"值"}}
                     （intent 为 INVOKE_TOOL 时必须带 tool 与 args 两个字段；其他意图忽略 tool/args）
                     alsoRequested：如果同一条消息里还包含其他独立、可执行的请求（与 intent 不同的动作），
                     把其余请求各用一句短语放进数组，最多 3 条、每条不超过 40 字；没有就填 []。
@@ -203,6 +203,10 @@ public class IntentAgent {
         }
         int days = node.path("days").asInt(0);
         int partySize = node.path("partySize").asInt(0);
+        String origin = node.path("origin").asText("").trim();
+        if (origin.isBlank() || "null".equalsIgnoreCase(origin) || !CityNames.isPlausibleName(origin)) {
+            origin = null;
+        }
         java.math.BigDecimal budget = null;
         if (node.hasNonNull("budget")) {
             try {
@@ -220,7 +224,7 @@ public class IntentAgent {
             }
         }
         return new RequirementSlots(destination, days > 0 ? days : null,
-                partySize > 0 ? partySize : null, budget, startDate);
+                partySize > 0 ? partySize : null, budget, startDate, origin);
     }
 
     /**

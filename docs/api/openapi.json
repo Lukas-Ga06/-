@@ -3765,6 +3765,11 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "origin" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "partySize" : {
             "format" : "int32",
             "maximum" : 20,
@@ -3801,6 +3806,9 @@
             "type" : "integer"
           },
           "name" : {
+            "type" : "string"
+          },
+          "origin" : {
             "type" : "string"
           },
           "partySize" : {
