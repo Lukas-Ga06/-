@@ -66,6 +66,14 @@ describe('planForm 编译器', () => {
     );
   });
 
+  it('出发地：非空时编译进需求文本与摘要行，留空不输出该行', () => {
+    const withOrigin = compilePlanPrompt(guidesForm({ origin: '上海' }));
+    expect(withOrigin).toContain('出发地：上海');
+    // 出发地紧跟目的地，读起来是「去哪 ← 从哪走」
+    expect(withOrigin.indexOf('出发地：上海')).toBeGreaterThan(withOrigin.indexOf('目的地：东京'));
+    expect(compilePlanPrompt(guidesForm())).not.toContain('出发地：');
+  });
+
   it('空标题攻略自动编号占位', () => {
     const text = compilePlanPrompt(
       guidesForm({
@@ -144,5 +152,18 @@ describe('describeRequirementRows（第 3 步确认页 / 右侧摘要共用）',
     const time = rows.find((row) => row.key === 'time');
     expect(destination).toMatchObject({ value: '', required: true });
     expect(time).toMatchObject({ value: '', required: true });
+  });
+
+  it('出发地是可选行：填了显示值，没填显示空值且不标 required', () => {
+    const rows = describeRequirementRows(guidesForm({ origin: '上海' }));
+    const origin = rows.find((row) => row.key === 'origin');
+    expect(origin).toMatchObject({ value: '上海', required: false });
+    // 出发地紧跟目的地
+    expect(rows.findIndex((row) => row.key === 'origin')).toBe(
+      rows.findIndex((row) => row.key === 'destination') + 1,
+    );
+    expect(describeRequirementRows(guidesForm()).find((row) => row.key === 'origin')?.value).toBe(
+      '',
+    );
   });
 });

@@ -161,6 +161,33 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
 
       <div className="plan3-sec">
         <div className="plan3-sec-head">
+          <b>出发地</b>
+          <span>出发城市或地区，用于交通与提醒口径，可不填</span>
+        </div>
+        <div className="plan3-row">
+          <div className="plan3-field-grow">
+            <AutoComplete
+              className="plan3-city-search"
+              value={form.origin}
+              options={citySelectOptions}
+              filterOption={false}
+              maxLength={60}
+              notFoundContent={citySearching ? '正在搜索城市…' : null}
+              onSearch={searchCity}
+              onChange={(value) => patch({ origin: value ?? '' })}
+            >
+              <Input
+                data-testid="planner-origin"
+                placeholder="出发地，可不填，例如：上海、虹桥机场"
+                allowClear
+              />
+            </AutoComplete>
+          </div>
+        </div>
+      </div>
+
+      <div className="plan3-sec">
+        <div className="plan3-sec-head">
           <b>出行时间</b>
           <span className="plan3-required">必填</span>
           <span>旅行天数或具体日期，至少给一个</span>

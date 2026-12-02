@@ -30,6 +30,8 @@ export interface Trip {
   id: number;
   name: string;
   destination: string;
+  /** 出发地（可空）：null/缺失 = 未设置 */
+  origin?: string | null;
   startDate: string;
   endDate: string;
   budget: number;

@@ -2799,6 +2799,7 @@ export interface components {
             destination?: string;
             endDate?: string;
             name?: string;
+            origin?: string;
             /** Format: int32 */
             partySize?: number;
             startDate?: string;
@@ -2813,6 +2814,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             name?: string;
+            origin?: string;
             /** Format: int32 */
             partySize?: number;
             phase?: string;
