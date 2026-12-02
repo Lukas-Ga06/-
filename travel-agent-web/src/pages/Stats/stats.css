@@ -95,6 +95,23 @@
   width: 100%;
 }
 
+/* 没有可画的数据时不渲染空 canvas：说明「缺什么、补完看什么」；高度与图表卡对齐 */
+.stats-chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.stats-missing-province {
+  margin-bottom: 16px;
+}
+
 .stats-footnote {
   margin: 14px 0 0;
   color: var(--ink-3);

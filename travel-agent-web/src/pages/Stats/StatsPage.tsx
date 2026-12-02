@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Empty, Spin } from 'antd';
+import { Alert, App, Button, Empty, Spin } from 'antd';
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../../components/AppShell';
@@ -40,6 +40,8 @@ function StatsCharts({ data }: { data: FootprintStatsData }) {
   const transportRef = useRef<HTMLDivElement>(null);
   const costRef = useRef<HTMLDivElement>(null);
   const charts = useRef<Record<string, EChartsType>>({});
+  // 全员未填花费时年度花费没有数据可画：不渲染空折线，改为说明文案
+  const costEmpty = data.totalCost === 0 && data.missingCostCount === data.footprintCount;
 
   useEffect(() => {
     const targets: [string, HTMLDivElement | null][] = [
@@ -179,7 +181,13 @@ function StatsCharts({ data }: { data: FootprintStatsData }) {
     <div className="stats-charts" data-testid="stats-charts">
       <section className="stats-chart-card">
         <h3>省份分布</h3>
-        <div ref={provinceRef} className="stats-chart" data-testid="stats-chart-province" />
+        {data.byProvince.length > 0 ? (
+          <div ref={provinceRef} className="stats-chart" data-testid="stats-chart-province" />
+        ) : (
+          <p className="stats-chart-empty" data-testid="stats-chart-province-empty">
+            还没有省份数据，补录省份后这里会显示分布
+          </p>
+        )}
       </section>
       <section className="stats-chart-card">
         <h3>年度足迹</h3>
@@ -193,7 +201,13 @@ function StatsCharts({ data }: { data: FootprintStatsData }) {
         <h3>
           年度花费 <span className="stats-chart-note">估算</span>
         </h3>
-        <div ref={costRef} className="stats-chart" data-testid="stats-chart-cost" />
+        {costEmpty ? (
+          <p className="stats-chart-empty" data-testid="stats-chart-cost-empty">
+            还没有填写人均花费，年度花费暂无数据
+          </p>
+        ) : (
+          <div ref={costRef} className="stats-chart" data-testid="stats-chart-cost" />
+        )}
       </section>
     </div>
   );
@@ -242,6 +256,16 @@ export default function StatsPage() {
     void requestStats();
   }, [requestStats]);
 
+  // 省份分布只累加已补录的省份：差额如实提示，不把缺数据当「去过 0 个省份」
+  const missingProvinceCount = data
+    ? Math.max(
+        0,
+        data.footprintCount - data.byProvince.reduce((sum, row) => sum + row.footprintCount, 0),
+      )
+    : 0;
+
+  const openRecords = useCallback(() => navigate('/footprint/records'), [navigate]);
+
   return (
     <AppShell active="footprint">
       <div className="stats-page">
@@ -289,7 +313,27 @@ export default function StatsPage() {
               </div>
             </div>
 
-            <ProvinceMap byProvince={data.byProvince} onSelectProvince={openProvince} />
+            {missingProvinceCount > 0 ? (
+              <div className="stats-missing-province" data-testid="stats-missing-province">
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={`有 ${missingProvinceCount} 条足迹还没有省份，省份分布与地图只统计已补录的省份。`}
+                  action={
+                    <Button size="small" onClick={openRecords}>
+                      去补录
+                    </Button>
+                  }
+                />
+              </div>
+            ) : null}
+
+            <ProvinceMap
+              byProvince={data.byProvince}
+              onSelectProvince={openProvince}
+              missingProvinceCount={missingProvinceCount}
+              onFillProvince={openRecords}
+            />
 
             <StatsCharts data={data} />
 

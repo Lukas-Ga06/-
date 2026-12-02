@@ -1,0 +1,29 @@
+/* ============================================================
+   新增/编辑足迹弹窗（.fpf-）：足迹页与记录墙共用
+   ------------------------------------------------------------
+   弹窗被两个页面复用，不能依赖只属于足迹页的 footprint.css；
+   只使用 src/styles/tokens.css 的令牌，窄屏规则放文件末尾。
+   ============================================================ */
+
+.fpf-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+}
+
+.fpf-row > .ant-form-item {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.fpf-row .ant-input,
+.fpf-row .ant-input-number,
+.fpf-row .ant-select {
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .fpf-row > .ant-form-item {
+    flex-basis: 100%;
+  }
+}

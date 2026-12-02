@@ -14,6 +14,8 @@ const api = vi.hoisted(() => ({
   listFootprintPhotos: vi.fn(),
   listTags: vi.fn(),
   importFootprints: vi.fn(),
+  createFootprint: vi.fn(),
+  updateFootprint: vi.fn(),
 }));
 
 vi.mock('../../api/footprint', async (importOriginal) => {
@@ -25,6 +27,8 @@ vi.mock('../../api/footprint', async (importOriginal) => {
     listFootprintPhotos: api.listFootprintPhotos,
     listTags: api.listTags,
     importFootprints: api.importFootprints,
+    createFootprint: api.createFootprint,
+    updateFootprint: api.updateFootprint,
     footprintPhotoSrc: (photo: { url: string }, ticket: string | null) =>
       ticket ? `${photo.url}?ticket=${ticket}` : photo.url,
   };
@@ -483,6 +487,65 @@ describe('RecordsPage · 时间线视图', () => {
 
     expect(await screen.findByText('年份接口炸了')).toBeTruthy();
     expect(screen.queryByTestId('timeline-year-2025')).toBeNull();
+  });
+});
+
+describe('RecordsPage · 编辑补录', () => {
+  it('瀑布流卡片可编辑：弹窗预填，保存以 PUT 提交全部可编辑字段并刷新三条链路', async () => {
+    renderPage();
+    await screen.findByTestId('records-card');
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑 西湖' }));
+    expect(await screen.findByTestId('footprint-form-modal')).toBeTruthy();
+    expect((screen.getByPlaceholderText('例如 西湖') as HTMLInputElement).value).toBe('西湖');
+    expect((screen.getByPlaceholderText('例如 杭州') as HTMLInputElement).value).toBe('杭州');
+
+    fireEvent.click(screen.getByTestId('footprint-form-submit'));
+
+    await waitFor(() =>
+      expect(api.updateFootprint).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          placeName: '西湖',
+          cityName: '杭州',
+          province: '浙江省',
+          district: '',
+          visitedAt: '2025-05-01T09:00:00',
+          stayDays: 3,
+          companions: 0,
+          transportMode: 'train',
+          perCapitaCost: 100,
+          tags: [],
+        }),
+      ),
+    );
+    expect(await screen.findByText('已更新足迹')).toBeTruthy();
+    await waitFor(() => expect(api.listFootprints).toHaveBeenCalledTimes(2));
+    expect(api.listFootprintYears).toHaveBeenCalledTimes(2);
+  });
+
+  it('「待补省份」入口是可键盘触达的按钮，打开弹窗后聚焦省份选择框', async () => {
+    api.listFootprints.mockResolvedValue(page([footprint({ province: null })]));
+    renderPage();
+    await screen.findByTestId('records-card');
+
+    fireEvent.click(screen.getByRole('button', { name: '补录 西湖 的省份' }));
+
+    expect(await screen.findByTestId('footprint-form-modal')).toBeTruthy();
+    const province = screen.getByTestId('footprint-form-province');
+    await waitFor(() => expect(province.contains(document.activeElement)).toBe(true));
+  });
+
+  it('保存失败展示后端 message，且不触发刷新', async () => {
+    api.updateFootprint.mockRejectedValue(new Error('省份必须是 34 个省级行政区全称之一'));
+    renderPage();
+    await screen.findByTestId('records-card');
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑 西湖' }));
+    fireEvent.click(await screen.findByTestId('footprint-form-submit'));
+
+    expect(await screen.findByText('省份必须是 34 个省级行政区全称之一')).toBeTruthy();
+    expect(api.listFootprints).toHaveBeenCalledTimes(1);
   });
 });
 

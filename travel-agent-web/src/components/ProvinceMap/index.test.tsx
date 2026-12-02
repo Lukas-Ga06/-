@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProvinceMap from './index';
 
 const chart = vi.hoisted(() => ({
@@ -88,5 +88,18 @@ describe('ProvinceMap · 足迹地图（M4）', () => {
 
     expect(await screen.findByText('还没有足迹，地图先留白')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('省份未补录时说明缺口并给补录入口，不再说成「没有足迹」', async () => {
+    const onFillProvince = vi.fn();
+    render(
+      <ProvinceMap byProvince={[]} missingProvinceCount={15} onFillProvince={onFillProvince} />,
+    );
+
+    expect(await screen.findByText('15 条足迹还没有省份，补录后地图会按省份着色')).toBeTruthy();
+    expect(screen.queryByText('还没有足迹，地图先留白')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('province-map-fill'));
+    expect(onFillProvince).toHaveBeenCalledTimes(1);
   });
 });

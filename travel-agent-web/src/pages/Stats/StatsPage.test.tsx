@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import StatsPage from './StatsPage';
 import type { FootprintStatsData } from '../../types/footprint';
 
@@ -48,11 +48,18 @@ function statsFixture(overrides: Partial<FootprintStatsData> = {}): FootprintSta
   };
 }
 
+/** 记录当前路由：统计页的「去补录」应跳到记录墙 */
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location-path">{location.pathname}</span>;
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/footprint/stats']}>
       <App>
         <StatsPage />
+        <LocationProbe />
       </App>
     </MemoryRouter>,
   );
@@ -81,6 +88,40 @@ describe('StatsPage · 足迹统计（M3）', () => {
     expect(screen.getByTestId('stats-footnote').textContent).toContain('2 条无坐标足迹未计入里程');
     expect(screen.getByTestId('stats-footnote').textContent).toContain('合计 ¥8,900');
     expect(screen.getByTestId('stats-footnote').textContent).toContain('3 条未填人均花费');
+  });
+
+  it('有足迹但省份与花费都未补录时：如实提示缺口、不渲染空图，并可一键去补录', async () => {
+    api.getFootprintStats.mockResolvedValue(
+      statsFixture({
+        footprintCount: 15,
+        cityCount: 2,
+        provinceCount: 0,
+        excludedCount: 0,
+        totalMileageKm: 0,
+        totalCost: 0,
+        missingCostCount: 15,
+        byProvince: [],
+        byYear: [{ year: 2026, footprintCount: 15, cost: 0, missingCostCount: 15 }],
+        byTransport: [{ transportMode: 'unset', count: 15 }],
+      }),
+    );
+    renderPage();
+
+    const alert = await screen.findByTestId('stats-missing-province');
+    expect(alert.textContent).toContain('有 15 条足迹还没有省份');
+    expect(alert.textContent).toContain('省份分布与地图只统计已补录的省份');
+
+    expect(screen.getByTestId('stats-chart-province-empty')).toBeTruthy();
+    expect(screen.queryByTestId('stats-chart-province')).toBeNull();
+    expect(screen.getByTestId('stats-chart-cost-empty')).toBeTruthy();
+    expect(screen.queryByTestId('stats-chart-cost')).toBeNull();
+    // 只有年度足迹、交通方式两张图有数据可画
+    await waitFor(() => expect(chartMock.setOption).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(within(alert).getByRole('button', { name: '去补录' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location-path').textContent).toBe('/footprint/records'),
+    );
   });
 
   it('没有足迹时显示空态，不渲染图表', async () => {

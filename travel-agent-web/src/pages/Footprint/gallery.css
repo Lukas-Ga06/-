@@ -156,6 +156,28 @@
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
 }
 
+.fpw-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.fpw-card-head .fpw-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.fpw-edit.ant-btn {
+  flex: none;
+  margin: -2px -4px 0 0;
+  padding: 0 4px;
+  color: var(--text-3);
+}
+
+.fpw-edit.ant-btn:hover {
+  color: var(--text);
+}
+
 .fpw-title {
   margin: 0;
   color: var(--text);
@@ -163,6 +185,30 @@
   font-weight: 650;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+/* 「待补省份」保持橙色标签外观，但必须可键盘触达：按钮打开编辑弹窗并聚焦省份 */
+.fpw-province-missing {
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid var(--warn);
+  border-radius: var(--r-full);
+  background: var(--warn-weak);
+  color: var(--warn-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.fpw-province-missing:hover {
+  border-color: var(--warn-text);
+}
+
+.fpw-province-missing:focus-visible {
+  outline: 2px solid var(--warn);
+  outline-offset: 1px;
 }
 
 .fpw-meta {
