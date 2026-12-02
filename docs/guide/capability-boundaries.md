@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-01 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-02 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -66,21 +66,27 @@
 ### 1.3 足迹口径（V38 / V39 起）
 
 - **真数据是「到过」，补充字段是自述**：足迹的地点、坐标与 `visitedAt` 来自手工记录或完成行程项后的自动同步，
-  是「真的到过」的事实；V38 的 `province` / `district` / `stay_days` / `companions` / `transport_mode` /
-  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。
+  是「真的到过」的事实；V38 的 `district` / `stay_days` / `companions` / `transport_mode` /
+  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。`province` 例外：命中城市白名单时
+  按确定性映射自动补全（见下），其余情况仍以用户补录为准。
 - **`companions` 不含本人**：同行人数只数别人，合计人数 = `companions + 1`；`0` 是明确的「独自出行」且参与合计（按 1 人），
   NULL 表示未填、不参与合计——两者不能混为一谈。
 - **年度花费是估算，不是记账**：合计 = `Σ per_capita_cost × (companions + 1)`，NULL 跳过；界面与文案必须标「估算」。
   真实支出以 `expense` 账本为准（口径见 §1.1），两者不会自动对账。
-- **行程同步只补 `companions`**：`FootprintItinerarySync.upsertFromItinerary` 只写 `companions = max(trip.partySize - 1, 0)`
-  （`partySize` 为空时保持 NULL）；`province` / `district` / `stay_days` / `transport_mode` / `per_capita_cost` 保持 NULL，
-  因为 `CityAtlas` 城市目录没有省份信息、`item_type=transport` 不区分具体交通方式、行程预算 ≠ 实际花费、单个地点的停留天数推不出来。
-  其余五列不会被同步抹掉；`companions` 属于行程声明的快照字段，重复同步 / 重新打卡会按当前 `partySize` 重算——
-  用户手工改过 `companions` 后再同步同一行程项，会被行程值覆盖（其余五列保留）。
+- **行程同步补 `companions` 与可确定省份**：`FootprintItinerarySync.upsertFromItinerary` 写
+  `companions = max(trip.partySize - 1, 0)`（`partySize` 为空时保持 NULL）；`province` 仅在原值为空时
+  按城市白名单补（`CityProvinceResolver`）。`district` / `stay_days` / `transport_mode` / `per_capita_cost`
+  仍保持 NULL，因为区县、具体交通方式、实际花费与单个地点的停留天数都推不出来。
+  用户补录的 `province` 优先，重复同步 / 重新打卡不会覆盖；`companions` 属于行程声明的快照字段，
+  会按当前 `partySize` 重算。
 - **省份只认 34 个省级行政区全称**：与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的
-  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称。
-- **缺省份的自动足迹按「待补省份」处理**：省份筛选与年度小结只统计 `province` 有值的行；不要从城市名反推省份，
-  也不要把未补录合并成「其他」——足迹列表对缺省份的行标「待补省份」，提醒用户补录，空值保持空。
+  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称；
+  自动补省也只写这 34 个全称之一。
+- **自动补省只认城市白名单**：`travel-agent-server/src/main/resources/data/city-provinces.json` 收录直辖市、
+  省会/首府、行程目录 30 城与常见旅游城市（76 个键，含「市」后缀别名）；命中才补，表外城市 / 区县 / 景点名
+  一律不猜。手工新增未传省份时同样按城市补；修改接口不补——用户把省份清空就是明确表示「不知道」，不能被悄悄填回。
+  存量行（`province IS NULL`）在应用启动时按同一映射回填一次，幂等；回填失败只记 error 日志、不阻断启动。
+  表外城市保持空并在足迹列表标「待补省份」，由用户在编辑弹窗补录，不合并成「其他」。
 - **年份聚合按 `visited_at` 的本地年份**：`GET /api/footprints/years` 不做时区换算，与界面展示的日期口径一致。
 - **标签是用户私有词表（V39）**：同一用户同名标签忽略大小写复用同一行；单条足迹最多 10 个标签、单个标签名最多 20 字；联想候选最多 10 条，按绑定足迹数降序、同频按名称升序。
 - **删标签只解绑**：删除标签不删除足迹；删足迹 / 注销账号会清理绑定行，不留悬空引用。
@@ -115,7 +121,8 @@
   人均花费缺失跳过并计数 `missingCostCount`。不是记账流水，不能当报销依据。
 - **交通占比不静默丢样本**：`transport_mode` 为空的足迹归入 `unset`，占比分母是全部足迹。
 - **省份/城市维度只认非空字段**：`province` / `cityName` 为空的足迹不计入省份分布与城市数，
-  但仍计入总足迹数与年度维度；地图复用 `byProvince`，不单独开接口。
+  但仍计入总足迹数与年度维度；地图复用 `byProvince`，不单独开接口。命中城市白名单的自动足迹会在写入时补省，
+  写入后仍为空的记录在统计页按差额提示「N 条还没有省份」并给记录页补录入口，不把缺失当成「去过 0 个省份」。
 - **省份地图分档（M4）**：按该省去重城市数分四档（1 / 2–3 / 4–9 / ≥10 城）；只给有足迹的省份
   上色并允许点击跳记录页 `province` 筛选，无足迹省份保持灰色、不可点。地图模块按需加载，
   不进 app shell 预缓存。
