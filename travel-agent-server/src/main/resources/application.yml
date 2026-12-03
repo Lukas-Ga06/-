@@ -210,6 +210,7 @@ travel:
         # 新增第二个 server 时整段复制，env 名前缀换成该 server 的别名（MCP_<别名>_...）。
         allow-tools: ${MCP_AMAP_ALLOW_TOOLS:}                       # 逗号分隔的远端原始工具名；留空 = 全部工具
         max-calls-per-minute: ${MCP_AMAP_MAX_CALLS_PER_MINUTE:0}   # 跨 run 配额；0 = 不限（压高德 10021）
+        max-calls-per-day: ${MCP_AMAP_MAX_CALLS_PER_DAY:0}          # 自然日配额；0 = 不限（按次计费的上游才需要）
         failure-threshold: ${MCP_AMAP_FAILURE_THRESHOLD:0}          # 连续失败打开熔断；0 = 关闭
         cooldown-ms: ${MCP_AMAP_COOLDOWN_MS:60000}                  # 熔断冷却；结束后放行一次半开探测
 
@@ -227,6 +228,8 @@ travel:
         allow-tools: ${MCP_12306_ALLOW_TOOLS:get-tickets,get-current-date}
         # 一次规划可能触发多次车次查询，且配额窗口跨 run：30/分钟起步，上线后按实测调整
         max-calls-per-minute: ${MCP_12306_MAX_CALLS_PER_MINUTE:30}
+        # 12306 免费但有上游频控；日配额默认不限（按次计费的 server 才必须配）
+        max-calls-per-day: ${MCP_12306_MAX_CALLS_PER_DAY:0}
         failure-threshold: ${MCP_12306_FAILURE_THRESHOLD:3}         # 连续 3 次失败即打开熔断，快速失败不白等超时
         cooldown-ms: ${MCP_12306_COOLDOWN_MS:60000}
   # 知识库版本化（batch10 / C；契约文档已随文档精简移除，见 git 历史）

@@ -337,4 +337,29 @@ describe('Profile · 运行能力卡（最近一次真实验证时间）', () =>
     await waitFor(() => expect(api.systemStatus).toHaveBeenCalled());
     expect(screen.queryByTestId('runtime-verification-times')).toBeNull();
   });
+
+  it('显示配置了日配额的 MCP server「今日 x / y」，用完时提示次日恢复', async () => {
+    api.systemStatus.mockResolvedValue({
+      llmConfigured: false,
+      llmHint: '未配置',
+      amapConfigured: false,
+      geoHint: '未配置',
+      timezone: 'Asia/Shanghai',
+      mcpServers: [
+        { name: 'variflight', callsToday: 12, maxCallsPerDay: 40 },
+        { name: 'search', callsToday: 40, maxCallsPerDay: 40 },
+        { name: 'amap', callsToday: null, maxCallsPerDay: null },
+      ],
+    });
+    renderPage();
+
+    const block = await screen.findByTestId('mcp-daily-quota');
+    expect(block.textContent).toContain('MCP 今日配额');
+    expect(screen.getByTestId('mcp-quota-mcp:variflight').textContent).toContain('今日 12 / 40');
+    expect(screen.getByTestId('mcp-quota-mcp:variflight').textContent).toContain('剩余 28 次');
+    // 当日用完：明确说次日恢复，而不是画成 0/0 或继续显示「剩余 0 次」
+    expect(screen.getByTestId('mcp-quota-mcp:search').textContent).toContain('今日额度已用完');
+    // 未配置日配额（null）的 server 不产出这一行
+    expect(screen.queryByTestId('mcp-quota-mcp:amap')).toBeNull();
+  });
 });

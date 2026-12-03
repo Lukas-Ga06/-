@@ -4,6 +4,7 @@ import com.travel.agent.config.McpProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -51,6 +52,8 @@ class McpGovernorTest {
         assertEquals(0, snapshot.rejected());
         assertEquals(McpGovernor.CircuitState.CLOSED, snapshot.circuit());
         assertEquals(0, snapshot.callsThisMinute(), "未配置配额时不统计分钟窗口");
+        assertEquals(0, snapshot.callsToday(), "未配置日配额时不统计自然日窗口");
+        assertEquals(0, governor.maxCallsPerDay());
     }
 
     @Test
@@ -95,6 +98,54 @@ class McpGovernorTest {
         clock.advance(McpGovernor.WINDOW_MS);
         assertTrue(governor.beforeCall("maps_geo").allowed(), "窗口滚动后应重新放行");
         assertEquals(1, governor.snapshot().callsThisMinute());
+    }
+
+    @Test
+    @DisplayName("日配额：用尽即拒绝，分钟窗口滚动不重置，跨自然日恢复")
+    void dailyQuotaResetsOnNextNaturalDay() {
+        FakeClock clock = new FakeClock();
+        McpProperties.Server cfg = config();
+        cfg.setMaxCallsPerMinute(10);
+        cfg.setMaxCallsPerDay(3);
+        // 时区钉死：自然日边界必须可复现，不能随执行机器漂移
+        McpGovernor governor = new McpGovernor("variflight", cfg, clock::get, ZoneId.of("Asia/Shanghai"));
+
+        for (int i = 1; i <= 3; i++) {
+            assertTrue(governor.beforeCall("searchFlightsByDepArr").allowed(), "日配额内第 " + i + " 次应放行");
+        }
+        McpGovernor.Decision over = governor.beforeCall("searchFlightsByDepArr");
+        assertFalse(over.allowed(), "第 4 次应被日配额拒绝");
+        assertEquals(503, over.statusCode());
+        assertTrue(over.reason().contains("今日调用上限"), "拒绝原因要能和分钟配额区分开");
+        assertEquals(3, governor.snapshot().callsToday());
+        assertEquals(3, governor.maxCallsPerDay());
+
+        // 分钟窗口滚动 10 轮也不恢复：日闸与分钟闸是两道独立的闸
+        for (int i = 0; i < 10; i++) {
+            clock.advance(McpGovernor.WINDOW_MS);
+        }
+        assertFalse(governor.beforeCall("searchFlightsByDepArr").allowed(), "日配额未到次日不应恢复");
+
+        // 跨自然日：按 Asia/Shanghai 的 0 点重置，而不是滚动 24 小时
+        clock.advance(86_400_000L);
+        assertTrue(governor.beforeCall("searchFlightsByDepArr").allowed(), "次日应重新放行");
+        assertEquals(1, governor.snapshot().callsToday());
+    }
+
+    @Test
+    @DisplayName("日配额先于分钟配额判定：两道都满时报「今日用完」而不是「这一分钟太频繁」")
+    void dailyQuotaTakesPrecedenceOverMinuteQuota() {
+        FakeClock clock = new FakeClock();
+        McpProperties.Server cfg = config();
+        cfg.setMaxCallsPerMinute(1);
+        cfg.setMaxCallsPerDay(1);
+        McpGovernor governor = new McpGovernor("search", cfg, clock::get, ZoneId.of("Asia/Shanghai"));
+
+        assertTrue(governor.beforeCall("web_search").allowed());
+        McpGovernor.Decision denied = governor.beforeCall("web_search");
+        assertFalse(denied.allowed());
+        assertTrue(denied.reason().contains("今日调用上限"), "两道闸同时满时，日配额的原因更贴近真实状况");
+        assertEquals(1, governor.snapshot().rejected());
     }
 
     @Test

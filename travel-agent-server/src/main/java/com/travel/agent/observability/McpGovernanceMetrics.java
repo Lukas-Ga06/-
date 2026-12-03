@@ -87,13 +87,14 @@ public class McpGovernanceMetrics {
         }
         log.info("已注册 MCP 治理指标: {}（无 tag）、{}/{}/{}/{}/{}{{server=<配置名>}}、"
                         + "{}{{server=<配置名>,state=closed|open|half_open}}、"
-                        + "{}/{}{{server=<配置名>}}（server 取自 travel.mcp.servers，共 {} 个；"
-                        + "桥接未启动、server 不在快照或配额未配置时采样为 NaN）",
+                        + "{}/{}/{}/{}{{server=<配置名>}}（server 取自 travel.mcp.servers，共 {} 个；"
+                        + "桥接未启动、server 不在快照或对应档位配额未配置时采样为 NaN）",
                 TravelMetrics.MCP_ENABLED,
                 TravelMetrics.MCP_SERVER_CONNECTED, TravelMetrics.MCP_SERVER_TOOLS, TravelMetrics.MCP_SERVER_CALLS,
                 TravelMetrics.MCP_SERVER_FAILURES, TravelMetrics.MCP_SERVER_REJECTED,
                 TravelMetrics.MCP_SERVER_CIRCUIT,
                 TravelMetrics.MCP_SERVER_CALLS_THIS_MINUTE, TravelMetrics.MCP_SERVER_QUOTA,
+                TravelMetrics.MCP_SERVER_CALLS_TODAY, TravelMetrics.MCP_SERVER_DAILY_QUOTA,
                 servers.size());
     }
 
@@ -136,6 +137,12 @@ public class McpGovernanceMetrics {
         registerNullable(registry, TravelMetrics.MCP_SERVER_QUOTA, server,
                 "该 MCP server 配置的每分钟调用上限（配额未配置时为 NaN）",
                 McpToolBridge.McpServerStatus::maxCallsPerMinute);
+        registerNullable(registry, TravelMetrics.MCP_SERVER_CALLS_TODAY, server,
+                "该 MCP server 在当前自然日内的已用调用数（日配额未配置时为 NaN，不是 0 次）",
+                McpToolBridge.McpServerStatus::callsToday);
+        registerNullable(registry, TravelMetrics.MCP_SERVER_DAILY_QUOTA, server,
+                "该 MCP server 配置的每日调用上限（日配额未配置时为 NaN）",
+                McpToolBridge.McpServerStatus::maxCallsPerDay);
     }
 
     /**

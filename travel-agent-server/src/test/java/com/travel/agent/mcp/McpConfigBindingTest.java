@@ -11,6 +11,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,6 +133,31 @@ class McpConfigBindingTest {
     }
 
     @Test
+    @DisplayName("日配额：MCP_AMAP_MAX_CALLS_PER_DAY 绑定到 maxCallsPerDay，分钟与日各管一档")
+    void dailyQuotaBindsFromFlatEnvironment() {
+        McpProperties properties = bind(Map.of(
+                "MCP_AMAP_MAX_CALLS_PER_MINUTE", "2",
+                "MCP_AMAP_MAX_CALLS_PER_DAY", "3"));
+        McpProperties.Server amap = server(properties, "amap");
+        assertEquals(3, amap.getMaxCallsPerDay());
+
+        AtomicLong now = new AtomicLong(1_000_000L);
+        McpGovernor governor = new McpGovernor("amap", amap, now::get, ZoneId.of("Asia/Shanghai"));
+        assertTrue(governor.beforeCall("maps_geo").allowed());
+        assertTrue(governor.beforeCall("maps_geo").allowed());
+        assertFalse(governor.beforeCall("maps_geo").allowed(), "分钟闸先拦住第 3 次");
+        assertEquals(2, governor.maxCallsPerMinute());
+        assertEquals(3, governor.maxCallsPerDay());
+
+        // 过一分钟再调：分钟闸放开，第 3 次放行，第 4 次由日闸拦下
+        now.addAndGet(McpGovernor.WINDOW_MS);
+        assertTrue(governor.beforeCall("maps_geo").allowed());
+        McpGovernor.Decision daily = governor.beforeCall("maps_geo");
+        assertFalse(daily.allowed());
+        assertTrue(daily.reason().contains("今日调用上限"), daily.reason());
+    }
+
+    @Test
     @DisplayName("不写环境变量：与治理前一致（空白名单、不限次、不熔断、冷却默认 60s）")
     void absentEnvironmentKeepsLegacyDefaults() {
         McpProperties.Server amap = server(bind(Map.of()), "amap");
@@ -139,6 +165,7 @@ class McpConfigBindingTest {
         assertTrue(amap.getAllowTools().isEmpty(),
                 "未设置时必须绑定成空列表（不是 [\"\"]），否则白名单会变成限制到空工具");
         assertEquals(0, amap.getMaxCallsPerMinute());
+        assertEquals(0, amap.getMaxCallsPerDay());
         assertEquals(0, amap.getFailureThreshold());
         assertEquals(60_000L, amap.getCooldownMs());
 

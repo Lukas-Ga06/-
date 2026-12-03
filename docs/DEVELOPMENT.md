@@ -1,6 +1,6 @@
 # 开发与配置指南
 
-> 状态：当前事实 | 最后验证：2026-12-02 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
+> 状态：当前事实 | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
 
 ## 环境变量
 
@@ -129,6 +129,15 @@ HIGH 风险只表示"方案需要显式确认"（超预算），不是"抛异常
 禁用的 server 不接入、也不出现在 `/api/system/status` 的 `mcpServers` 里——禁用是配置意图，不是接入失败。
 HTTP 传输支持 `headers` 注入鉴权头，值写 `${ENV:}` 占位（Key 不落仓库）；空值不会发出，
 `Content-Type` / `Accept` / `Mcp-Session-Id` 三个协议头不允许被配置覆盖（启动时报错，不静默忽略）。
+
+**逐 server 治理闸门**（`McpGovernor`）：白名单（`allow-tools`）→ 日配额（`max-calls-per-day`，
+按本机时区的自然日重置）→ 分钟配额（`max-calls-per-minute`，固定 60 秒窗口）→ 熔断
+（`failure-threshold` / `cooldown-ms`）。放行时立刻计数（超时/失败同样消耗上游配额）；
+配额与熔断拒绝一律 503、白名单拒绝 403，且被拒绝的调用不推进熔断状态。
+按次计费的上游**必须同时配分钟与日两道闸**：分钟闸管突发，日闸管当天总花费。
+`/api/system/status` 的 `mcpServers[]` 同时给 `callsThisMinute/maxCallsPerMinute` 与
+`callsToday/maxCallsPerDay`（各档未配置时该两项为 null，不是 0），设置页「运行能力」按
+「今日 x / y」展示；Prometheus 对应 `mcp_server_calls_today` / `mcp_server_quota_daily`。
 
 **12306 车次通道**：`train12306` 元素默认 `MCP_12306_ENABLED=false`，传输是 stdio
 （`npx -y 12306-mcp@0.3.10`），不需要 Token；开启前确认本机能访问 `kyfw.12306.cn`，

@@ -127,6 +127,52 @@ export function formatRouteCapability(status: RouteFields | null | undefined): C
   };
 }
 
+/* ==================== MCP 每日配额进度 ==================== */
+
+/** MCP server 行里与每日配额相关的部分 */
+export interface McpDailyQuotaRow {
+  name?: string;
+  callsToday?: number | null;
+  maxCallsPerDay?: number | null;
+}
+
+/** 一行「今日 x / y」进度；exhausted 表示今日额度已用完（会被治理闸门拒绝到次日） */
+export interface McpQuotaProgress {
+  /** 稳定 key（与时间轴用同一套命名）：mcp:<server> */
+  key: string;
+  label: string;
+  used: number;
+  limit: number;
+  exhausted: boolean;
+}
+
+/**
+ * 每个**配置了每日配额**的 MCP server 一行进度。
+ *
+ * 未配置日配额时后端返回 null（不是 0）：0 在这里的含义是「不限」，不能画成「今日 0 / 0」；
+ * 字段缺失（旧后端）同样不产出这一行——不拿「未上报」冒充「已用完」。
+ */
+export function mcpDailyQuotaRows(
+  status: { mcpServers?: readonly McpDailyQuotaRow[] | null } | null | undefined,
+): McpQuotaProgress[] {
+  const rows: McpQuotaProgress[] = [];
+  for (const server of status?.mcpServers ?? []) {
+    const limit = server.maxCallsPerDay;
+    const used = server.callsToday;
+    if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) continue;
+    if (typeof used !== 'number' || !Number.isFinite(used)) continue;
+    const name = server.name?.trim() || 'unnamed';
+    rows.push({
+      key: `mcp:${name}`,
+      label: `MCP · ${name}`,
+      used,
+      limit,
+      exhausted: used >= limit,
+    });
+  }
+  return rows;
+}
+
 /* ==================== 最近一次真实验证的时间 ==================== */
 
 /**
