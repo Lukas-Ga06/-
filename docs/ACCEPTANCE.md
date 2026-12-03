@@ -1,11 +1,11 @@
 # 真实外部验收（ACCEPTANCE）
 
-> 状态：当前事实 | 最后验证：2026-12-01 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
+> 状态：当前事实 | 最后验证：2026-12-03 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
 
 本文是「真实外部服务验收」的唯一入口。历史快照见 git 历史（`docs/review/2026-11-28-real-provider-acceptance.md` 等，已随文档精简删除）。
 **口径铁律**：降级路径跑出的绿色不算真实通过；未拿到真实读数就写 BLOCKED，不许写「看起来可用」。
 
-## 0. 当前状态（2026-12-01 快照）
+## 0. 当前状态（2026-12-03 快照）
 
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
@@ -14,6 +14,8 @@
 | 真实 MySQL 账号注销逐表残留 | **PASS**（2026-12-01） | — | 注销漏删 `agent_run_spend` / `trip_budget` 已修；schema 驱动的逐表回归在 H2 与 MySQL 实机修复前同红、修复后同绿，见 §5；已固化进 `scripts/mysql-it.ps1` 与 CI `mysql-migration` job |
 | 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
 | 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
+| 真实航班动态（飞常准） | **PASS**（2026-12-03；余额差待控制台人工核对） | — | 真实查询返回可展示航班，401 / 无结果 / 参数错误形态已核对；按次计费 50 credits/次，本机探针 5 次付费调用估算 ¥2.5；平台账单接口用 API Key 访问返回 401，余额差需登录控制台核对，见 §7 |
+| 真实通用搜索（Tavily） | **PASS**（2026-12-03） | — | 真实调用可用，结果经 http(s) / 标题 / 摘要过滤后可展示；按 Tavily 条款不公开性能与评测读数，详细读数只留本机 `.evidence/`，见 §8 |
 
 非阻塞项（2026-11-29 复验）：高德真实链路 PASS —— POI/地理编码质量 8/8，真实规划路线段 6/7 为 `amap`（1 段瞬时 QPS 降级），状态页 `amapVerified` 随真实调用翻转为 true；详见 [`capability-boundaries.md`](guide/capability-boundaries.md) 与 `.e2e/amap-key-*`、`.e2e/poi-quality-*` 证据。
 
@@ -119,3 +121,107 @@ footprint_photo=1、tag=12、footprint_tag=5000。CI 仍由 `mysql-migration` jo
 
 - 2026-11-28 快照发现 `EmbeddingLiveTest.realProviderIsActive` 在 401 降级后仍假绿、`RagEvaluationTest` 不区分哈希/真实向量；本轮已在测试中把「降级锁存」显式判失败（见对应测试源码）。
 - 2026-12-01 发现 `AccountDeletionServiceTest` 的手工 seed 清单掩盖了注销漏删两张表（§5）；已补 schema 驱动的逐表回归，新增实体表不再依赖人工维护清单。
+- 2026-12-03 发现 `McpConfigBindingTest` 的嵌套 `@SpringBootConfiguration` 会被同包 `@SpringBootTest` 的上下文扫描误认成主配置，导致 `McpAmapLiveTest` 与新增的航班 / 搜索 LiveTest 拿不到 `ToolRegistry`（报 `No qualifying bean of type ToolRegistry`）；改为 `@Configuration` 后恢复。该缺陷此前被「LiveTest 默认 skip」掩盖。
+
+## 7. 真实航班动态（飞常准）
+
+为什么单列：PR #68 把航班动态接进交通对比，但默认关闭；`FlightQueryServiceTest` 只能证明解析与降级，真实验收必须证明 Key、协议、计费与错误语义。
+
+前置：`travel-agent-server/.env.local` 填 `VARIFLIGHT_API_KEY`。Maven 不会自动读 `.env.local`，先把变量注入当前进程（PowerShell）：
+
+```powershell
+$env:MCP_IT='true'; $env:MCP_ENABLED='true'; $env:MCP_VARIFLIGHT_ENABLED='true'
+Get-Content travel-agent-server\.env.local | Where-Object { $_ -match '^VARIFLIGHT_API_KEY=' } | ForEach-Object {
+  $k, $v = $_ -split '=', 2; Set-Item "Env:$($k.Trim())" ($v.Trim())
+}
+cd travel-agent-server
+mvn -B -Dtest=McpVariflightLiveTest -DfailIfNoTests=false test
+```
+
+通过标准：工具 `mcp_variflight_searchflightsbydeparr` 已注册且只读；上海 → 北京次日航班为 `AVAILABLE`，航班号 / 机场 / 计划时刻 / 状态字段齐全，时刻可解析；退出码 0。真实响应只打印到本机控制台，不写入仓库。
+
+**2026-12-03 结果：PASS（调用与错误语义）**。
+
+- 协议：`initialize` 接受客户端声明 `2024-11-05`，返回 `aviation-server 1.1.0`；`tools/list` 返回 9 个工具；不重新 `initialize` 直接调免费 `getTodayDate` 成功（无状态）。
+- 正常查询：返回 `Flight search results: {'code': 200, ...}`（Python dict repr，单引号），`FlightQueryService` 解析出 5 条直飞航班；`limit=5` 生效。
+- 无结果：HTTP 200、`isError=false`、`data.error_code=10`，映射为 `NO_RESULTS` 而不是故障（避免误触发熔断）。
+- 参数错误：`isError=true` 的 `validation error ... Field required` 文本，映射为 `INVALID_REQUEST`。
+- 无效 Key：HTTP 200，`isError=true`，文本含 `[HTTP 401] Invalid API key`；映射为「Key 无效或缺失」并指向 `VARIFLIGHT_API_KEY`。
+- 403 语义：`[HTTP 403] insufficient balance` 的文本映射由 `FlightQueryServiceTest` 固化；未用真实空余额账户触发（需要另一个 0 余额 Key，避免为验收额外充值）。
+- 时延：探针 3 次付费调用 678 / 62 / 71ms，均远低于 15s 超时与 6s 观察阈值。
+- 证据：本机 `.evidence/variflight-20261203/`（`summary.json`、逐次调用样本与探针日志，已 gitignore）；`McpVariflightLiveTest` 的 surefire 报告在 `travel-agent-server/target/surefire-reports/`。
+
+**计费核对**：官方文档 50 credits/次（1 credit = ¥0.01，即 ¥0.5/次）；本次探针 5 次付费调用估算 ¥2.5。探针里「无结果 / 参数错误」是否计费以控制台公示为准。平台账单接口（`/api/v1/platform/usage/monthly-consumption`、`/api/v1/platform/auth/me` 等）只认控制台登录态，带 `X-API-Key` 访问返回 401，**调用前后余额差无法由本机自动读取**；需运营方登录控制台核对一次，这是本项唯一未闭环的读数。
+
+## 8. 真实通用搜索（Tavily）
+
+为什么单列：`SearchServiceTest` 只证明响应解析与注入防护；真实验收要证明 Bearer 鉴权、真实结果可展示，并确认条款允许这样的展示方式。
+
+前置：`.env.local` 填 `TAVILY_API_KEY`，同上注入后运行：
+
+```powershell
+$env:MCP_IT='true'; $env:MCP_ENABLED='true'; $env:MCP_TAVILY_ENABLED='true'
+Get-Content travel-agent-server\.env.local | Where-Object { $_ -match '^TAVILY_API_KEY=' } | ForEach-Object {
+  $k, $v = $_ -split '=', 2; Set-Item "Env:$($k.Trim())" ($v.Trim())
+}
+cd travel-agent-server
+mvn -B -Dtest=McpTavilyLiveTest -DfailIfNoTests=false test
+```
+
+通过标准：工具 `mcp_tavily_tavily_search` 已注册且只读；一次真实搜索为 `AVAILABLE`，结果条数 ≤ 5，每条 URL 为 http(s)、标题与摘要非空；退出码 0。
+
+**2026-12-03 结果：PASS**。真实调用返回 5 条可展示网页结果；`SearchService` 的 http(s) 过滤、控制字符清理与标题 / 摘要截断在真实返回上生效。
+
+10 个旅行问题（天气 / 交通 / 政策 / 营业时间 / 季节性 / 价格 / 日历 / 签证 / 本地信息）的真实调用由本机探针（`.tools/search-probe/`，不入库）完成，原始候选只留在 `.evidence/search-20261203/`。**按 Tavily 条款，性能与评测读数不写入公开仓库**（见 §9.2），所以本文不列时延、可答率或相关性评分；只保留「真实调用可用、结果只能作参考证据」的结论。样本中确实出现过时信息与营销 / 电商来源，这也是它不能当事实的原因。
+
+## 9. 上游条款与合规记录（2026-12-03 核对）
+
+本节把 PR #68 的两条数据通道的条款依据、仓库合规动作和界面免责声明固定下来。条款会更新，发布前按链接复核生效日期。
+
+### 9.1 飞常准（VariFlight / 飞友 AI 开放平台）
+
+条款：[服务条款](https://ai.variflight.com/zh/terms)，生效日期 2026-09-26；开发者文档：[Aviation MCP](https://ai.variflight.com/zh/docs/aviation)。
+
+- **§03 积分与计费**：预付积分，每次调用按控制台公示价格扣减；查询无结果时的计费规则以公示为准。
+- **§04 使用规范（2）**：不得转售、再分发或**公开发布**通过平台获取的数据，不得用于构建竞争性数据产品，除非事先取得书面许可。→ 仓库内不提交真实航班响应；测试 fixture 全部合成（`src/test/resources/mcp/variflight/` 使用 `EX1001` / 示例机场）；真实样本只在本机 `.tools/`（探针）与 `.evidence/`（验收证据），均已 gitignore。
+- **§05 数据准确性**：航班动态可能延迟 / 变动 / 误差，**仅供参考**；涉及出行安排以航司、机场或售票渠道官方信息为准；不得作为飞行运行、空管、航空安全的唯一依据。→ 界面固定显示「实时动态查询，不含票价，不可预订，仅供参考」；不接票价 / 预订 / 中转工具。
+- **§06 知识产权**：在遵守条款前提下，授予在自身产品或业务中调用服务并**展示查询结果**的非独占、不可转让许可。→ 产品内展示航班卡片属于该许可范围；不转授 API 访问。
+
+执行清单：
+
+- 白名单只放 `searchFlightsByDepArr`；票价、中转、舒适度、实时位置工具不开放。
+- 真实响应不入库：`FlightQueryService` 只解析并返回，不写数据库；错误日志截断到 200 字符；原始样本仅本机。
+- Key 只从 `VARIFLIGHT_API_KEY` 环境变量 / `.env.local` 读取，不入库、不进日志、不进回报。
+- 计费闸门：6 次/分钟、40 次/日（40 次 = ¥20/天上限）；短途（<800 km 且火车有结果）不调用。
+
+### 9.2 Tavily
+
+条款：[Platform Terms of Service](https://www.tavily.com/terms)（最后更新 2026-05-04）；帮助中心：
+[Displaying & Publishing Output](https://help.tavily.com/articles/4025347510-displaying-publishing-output)、
+[Storing, Caching & Retaining Output](https://help.tavily.com/articles/1612400809-storing-caching-retaining-output)、
+[Benchmarking & Performance Disclosure](https://help.tavily.com/articles/4937829276-benchmarking-performance-disclosure)。
+
+- **展示 / 发布**：允许在自有产品（私有门户或公开站点）向终端用户展示标题、URL、摘要；允许发布由结果衍生的内容并引用来源；**不得转授 Tavily API 本身的访问**。
+- **存储 / 缓存**：允许长期存储结果元数据、摘要、整页内容与完整响应，无强制删除期限；底层网页版权仍归发布者，需自行尊重。
+- **性能与评测披露**：未经 Tavily 书面同意，**不得向第三方分享其性能信息或分析**（latency / errors / evaluation）；内部私下基准测试允许。→ 公开仓库不写时延、可答率、相关性评分或评测结论；相关读数只留本机 `.evidence/`，不进入 docs / 注释 / PR 描述。
+- **AI 生成内容**：发布前复核准确性，不得冒充人工撰写，不得用于构建与 Tavily 竞争的 AI 模型。
+
+执行清单：
+
+- 搜索结果只作问答的参考证据：知识库有可靠命中时不搜索；命中后标注来源 URL 与「可能过时，以官方渠道为准」；不写入知识库、不参与实体 / 价格校验。
+- 原始响应不入库：`SearchService` 只返回内存结果，日志截断；真实样本只在本机 `.evidence/`。
+- Key 只走 `Authorization: Bearer` 头（不放 URL query），不落仓库、不落日志。
+- 已从公开文档与 `application.yml` 注释移除 Tavily 的性能 / 评测数字；后续新增披露必须先取得书面同意。
+
+### 9.3 界面来源与免责声明（法务清单）
+
+- `TransportCompareCard`：火车 / 航班 / 自驾各自显示「来源：…」；底部固定「航班为实时动态查询，不含票价、不可预订，仅供参考；两城直线距离不足 800 km 且火车有结果时不查航班；对比只作决策参考，确认方案不会购票、锁定席位或预订航班」。
+- `RagService`：联网兜底回答开头写「根据公开网页资料（可能过时或不准，请以官方渠道为准）」，并附来源列表；LLM 路径的 system prompt 要求把网页标为不可信、可能过时。
+- `ProfilePage`：按次计费 server 显示「MCP 今日配额：今日 x / y」，用完提示「今日额度已用完，次日恢复」。
+
+### 9.4 PUBLIC 仓库合规结论
+
+- 仓库内**没有**真实航班 / 搜索响应、原始上游样本或 API Key；航班 fixture 为合成数据，真实样本只在本机 gitignored 目录。
+- 仓库内**没有** Tavily 的性能 / 评测读数（已从 `docs/DEVELOPMENT.md` 与 `application.yml` 注释删除）；Variflight 只保留协议形态与字段说明，不含具体航班数据。
+- 航班与搜索能力**默认关闭**；仓库公开不构成对外提供数据服务，开启由部署方配置自己的 Key 并承担对应条款义务。
+- 复核触发条件：新增 provider 数据入库、对外展示、基准测试或性能披露时，必须重跑本节清单并更新 §9.1 / §9.2。

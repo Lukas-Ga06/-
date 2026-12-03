@@ -2,7 +2,7 @@
 
 - **文档性质**：On-call 处置手册，与 `docs/operations/alerts.yml` 一一对应
 - **适用版本**：`travel-agent-server` 0.1.0（Spring Boot 3.5.16，V2.2 HEAD）
-- **最后验证**：2026-12-01（附录 D.2 补 `agent_run_spend` 与无 `user_id` 子表的核对说明）
+- **最后验证**：2026-12-03（§20/§22 补 MCP 每日配额 `max-calls-per-day` 与 `dayCalls` 读数）
 - **关联**：[告警规则](alerts.yml) ｜ [Dashboard](grafana-travel-agent.json)
 - **对应关系**：每个 `## N. AlertName` 就是 `alerts.yml` 里 `runbook_url` 的小节锚点（`#N-alertname-pX`），改标题必须同步改 YAML。
 
@@ -410,7 +410,7 @@ tail -f logs/travel-agent-server.log
 1. **影响面**：`rate(mcp_server_rejected{server="<name>"}[10m])` 涨而 `rate(mcp_server_calls{server="<name>"}[10m])` 不动 = 模型正在被拒绝（真实影响）；两者都不动 = 冷却结束后还没人调用过，告警只是「闸门还开着」。
 2. **原因**：日志 `[MCP-Audit] ... outcome=failure` 的 `reason=`（超时 / 连接失败 / 上游 4xx-5xx / 参数被上游拒绝），同一行尾部 `auditTag` 带 `state=open calls=… failures=… rejected=… [minuteCalls=…/…]`。
 3. **上游本身**：HTTP server（配了 `url`）用容器内 `curl` 直接打它的 `/mcp` 端点；stdio server（配了 `command`）按配置手动跑一次（如 `npx -y @amap/amap-maps-mcp-server`），区分「超时」「凭据/Key 失效」「子进程根本起不来」。
-4. **是不是被配额烧满**：高德 `10021` 与 `max-calls-per-minute` 用尽都会把失败推到阈值；看 `auditTag` 里的 `minuteCalls` 与 `mcp_server_rejected` 的增速。
+4. **是不是被配额烧满**：高德 `10021` 与 `max-calls-per-minute` / `max-calls-per-day` 用尽都会把失败推到阈值；看 `auditTag` 里的 `minuteCalls` / `dayCalls` 与 `mcp_server_rejected` 的增速。
 
 **处置**：
 
@@ -450,6 +450,8 @@ tail -f logs/travel-agent-server.log
 
 **现象**：某个 MCP server 的 `mcp_server_calls_this_minute / mcp_server_quota > 90%`，在同一实例上持续 5 个 60 秒窗口。含义是「这个 server 的每分钟配额快用尽了」——再上去就会返回 503（`Decision.deny(503, "每分钟调用上限已用尽")`），模型在该 server 上想调也调不到，用户侧表现为方案缺路线/POI/外部资料，或回复里出现「外部工具暂时不可用」。配额未配置（`max-calls-per-minute=0`）时两条序列都是 NaN，本规则不会触发。
 
+日配额（`max-calls-per-day`）用尽是另一道闸：拒绝原因是「今日调用上限已用尽」，按本机时区的自然日重置，没有独立告警规则——用 `mcp_server_calls_today / mcp_server_quota_daily` 做人工巡检。按次计费的 server（航班动态、通用搜索）必须配这一档，否则一次重试风暴就能把当天预算烧穿。
+
 **怎么确认**：
 
 1. **是真实负载还是重试风暴**：`rate(mcp_server_calls[10m])` 涨而 `rate(mcp_server_failures[10m])` 也涨 → 先按 §21 修上游，配额只是被失败重试烧掉的；两者都平稳 → 是真实调用量上来了。
@@ -460,6 +462,7 @@ tail -f logs/travel-agent-server.log
 **处置**：
 
 - 真实负载：按上游实际限额调大 `max-calls-per-minute`（多实例要除以实例数），或降低并发/合并重复查询。
+- 日配额用完（`mcp_server_calls_today / mcp_server_quota_daily` 到 100%）：当天不再查，次日 0 点自动恢复；确认不是重试风暴后，按成本决定是否调大 `max-calls-per-day`，或只留给高价值路径（如航班动态）调用。
 - 重试风暴：先按 §21 修上游失败，配额自然回落，**不要**只调大配额（那只是把 503 推后）。
 - 长期不够用：`allow-tools` 收窄到必要工具，或该 server `enabled: false` 改用内置工具，让模型别再撞配额。
 - **不要**把 `failure-threshold` 当配额阀（两者无关，调它只会让失败更晚熔断）。

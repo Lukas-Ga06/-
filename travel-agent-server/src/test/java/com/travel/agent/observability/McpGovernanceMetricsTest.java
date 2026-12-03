@@ -62,11 +62,12 @@ class McpGovernanceMetricsTest {
         return new McpToolBridge.McpServerStatus(name, connected, toolCount, null, calls, failures, rejected, circuit);
     }
 
-    /** 带配额窗口的状态行：{@code callsThisMinute/maxCallsPerMinute} 都有值（配额已配置） */
-    private static McpToolBridge.McpServerStatus rowWithQuota(String name, int calls, int callsThisMinute,
-                                                             int maxCallsPerMinute) {
+    /** 分钟与日两道配额窗口都有值的状态行 */
+    private static McpToolBridge.McpServerStatus rowWithBothQuotas(String name, int calls, int callsThisMinute,
+                                                                   int maxCallsPerMinute, int callsToday,
+                                                                   int maxCallsPerDay) {
         return new McpToolBridge.McpServerStatus(name, true, 1, null, calls, 0, 0, "closed",
-                callsThisMinute, maxCallsPerMinute);
+                callsThisMinute, maxCallsPerMinute, callsToday, maxCallsPerDay);
     }
 
     private static McpToolBridge.McpStatusSnapshot snapshot(McpToolBridge.McpServerStatus... rows) {
@@ -107,6 +108,8 @@ class McpGovernanceMetricsTest {
         // 配额窗口同样是「不可知」：不能报 0 次/分钟（那是「没配额」被读成「很闲」）
         assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS_THIS_MINUTE, "amap")).isNaN();
         assertThat(gauge(TravelMetrics.MCP_SERVER_QUOTA, "amap")).isNaN();
+        assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS_TODAY, "amap")).isNaN();
+        assertThat(gauge(TravelMetrics.MCP_SERVER_DAILY_QUOTA, "amap")).isNaN();
     }
 
     @Test
@@ -146,7 +149,7 @@ class McpGovernanceMetricsTest {
     // ==== 2) 值与 tag ====
 
     @Test
-    @DisplayName("快照在时：值、tag 与序列条数正确（每 server 固定 7 条 + 熔断 3 条）")
+    @DisplayName("快照在时：值、tag 与序列条数正确（每 server 固定 9 条 + 熔断 3 条）")
     void readsValuesAndRegistersStableTagSets() {
         metricsWithBridge(props(true, "amap", "wiki"), () -> snapshot(
                 row("amap", true, 2, 7, 1, 3, "closed"),
@@ -168,18 +171,22 @@ class McpGovernanceMetricsTest {
     }
 
     @Test
-    @DisplayName("配额窗口：已配置时有值，未配置（null）时两条序列都是 NaN，不是 0")
+    @DisplayName("配额窗口：分钟与日两道闸都只在配置后上报，未配置（null）时四条序列都是 NaN，不是 0")
     void exposesQuotaWindowOnlyWhenConfigured() {
         metricsWithBridge(props(true, "quota", "noquota"), () -> snapshot(
-                rowWithQuota("quota", 30, 27, 30),
+                rowWithBothQuotas("quota", 40, 27, 30, 12, 40),
                 row("noquota", true, 1, 12, 0, 0, "closed")));
 
         assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS_THIS_MINUTE, "quota")).isEqualTo(27.0);
         assertThat(gauge(TravelMetrics.MCP_SERVER_QUOTA, "quota")).isEqualTo(30.0);
+        assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS_TODAY, "quota")).isEqualTo(12.0);
+        assertThat(gauge(TravelMetrics.MCP_SERVER_DAILY_QUOTA, "quota")).isEqualTo(40.0);
 
-        // 未配置配额：闸门的 callsThisMinute 恒为 0，那不是事实，必须 NaN
+        // 未配置配额：闸门的 callsThisMinute/callsToday 恒为 0，那不是事实，必须 NaN
         assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS_THIS_MINUTE, "noquota")).isNaN();
         assertThat(gauge(TravelMetrics.MCP_SERVER_QUOTA, "noquota")).isNaN();
+        assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS_TODAY, "noquota")).isNaN();
+        assertThat(gauge(TravelMetrics.MCP_SERVER_DAILY_QUOTA, "noquota")).isNaN();
         // 累计计数不受影响，仍如实上报
         assertThat(gauge(TravelMetrics.MCP_SERVER_CALLS, "noquota")).isEqualTo(12.0);
     }
@@ -268,9 +275,12 @@ class McpGovernanceMetricsTest {
         assertThat(text).contains("mcp_server_circuit{server=\"amap\",state=\"closed\"} 0.0");
         // 关键：不可观测是 NaN，Prometheus 里既不是 0、也不会命中 ==1 / >0 的告警
         assertThat(text).contains("mcp_server_calls{server=\"wiki\"} NaN");
-        // 配额未配置：两条窗口序列同样是 NaN，不能被读成「本分钟 0 次调用」
+        // 配额未配置：四条窗口序列同样是 NaN，不能被读成「本分钟/本日 0 次调用」
         assertThat(text).contains("# TYPE mcp_server_calls_this_minute gauge");
         assertThat(text).contains("mcp_server_calls_this_minute{server=\"amap\"} NaN");
         assertThat(text).contains("mcp_server_quota{server=\"amap\"} NaN");
+        assertThat(text).contains("# TYPE mcp_server_calls_today gauge");
+        assertThat(text).contains("mcp_server_calls_today{server=\"amap\"} NaN");
+        assertThat(text).contains("mcp_server_quota_daily{server=\"amap\"} NaN");
     }
 }

@@ -3,14 +3,15 @@ package com.travel.agent.mcp;
 import com.travel.agent.config.McpProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +40,13 @@ class McpConfigBindingTest {
 
     private static final String SYSTEM_ENVIRONMENT = StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
 
-    /** 最小 Spring Boot 应用：只加载真实 application.yml + McpProperties，不碰数据库/Web */
-    @SpringBootConfiguration
+    /**
+     * 最小 Spring Boot 应用：只加载真实 application.yml + McpProperties，不碰数据库/Web。
+     *
+     * <p>刻意用 {@code @Configuration} 而不是 {@code @SpringBootConfiguration}：后者会被同包
+     * {@code @SpringBootTest} 的上下文扫描当成主配置，真实应用上下文就不会加载（LiveTest 曾因此拿不到 ToolRegistry）。
+     */
+    @Configuration
     @EnableConfigurationProperties(McpProperties.class)
     static class TestApp { }
 
@@ -132,6 +138,31 @@ class McpConfigBindingTest {
     }
 
     @Test
+    @DisplayName("日配额：MCP_AMAP_MAX_CALLS_PER_DAY 绑定到 maxCallsPerDay，分钟与日各管一档")
+    void dailyQuotaBindsFromFlatEnvironment() {
+        McpProperties properties = bind(Map.of(
+                "MCP_AMAP_MAX_CALLS_PER_MINUTE", "2",
+                "MCP_AMAP_MAX_CALLS_PER_DAY", "3"));
+        McpProperties.Server amap = server(properties, "amap");
+        assertEquals(3, amap.getMaxCallsPerDay());
+
+        AtomicLong now = new AtomicLong(1_000_000L);
+        McpGovernor governor = new McpGovernor("amap", amap, now::get, ZoneId.of("Asia/Shanghai"));
+        assertTrue(governor.beforeCall("maps_geo").allowed());
+        assertTrue(governor.beforeCall("maps_geo").allowed());
+        assertFalse(governor.beforeCall("maps_geo").allowed(), "分钟闸先拦住第 3 次");
+        assertEquals(2, governor.maxCallsPerMinute());
+        assertEquals(3, governor.maxCallsPerDay());
+
+        // 过一分钟再调：分钟闸放开，第 3 次放行，第 4 次由日闸拦下
+        now.addAndGet(McpGovernor.WINDOW_MS);
+        assertTrue(governor.beforeCall("maps_geo").allowed());
+        McpGovernor.Decision daily = governor.beforeCall("maps_geo");
+        assertFalse(daily.allowed());
+        assertTrue(daily.reason().contains("今日调用上限"), daily.reason());
+    }
+
+    @Test
     @DisplayName("不写环境变量：与治理前一致（空白名单、不限次、不熔断、冷却默认 60s）")
     void absentEnvironmentKeepsLegacyDefaults() {
         McpProperties.Server amap = server(bind(Map.of()), "amap");
@@ -139,6 +170,7 @@ class McpConfigBindingTest {
         assertTrue(amap.getAllowTools().isEmpty(),
                 "未设置时必须绑定成空列表（不是 [\"\"]），否则白名单会变成限制到空工具");
         assertEquals(0, amap.getMaxCallsPerMinute());
+        assertEquals(0, amap.getMaxCallsPerDay());
         assertEquals(0, amap.getFailureThreshold());
         assertEquals(60_000L, amap.getCooldownMs());
 

@@ -138,6 +138,17 @@ public class TravelMetrics {
      * 与 {@link #MCP_SERVER_CALLS_THIS_MINUTE} 同生同灭——只有两条一起存在，「用量/上限」才有意义。
      */
     public static final String MCP_SERVER_QUOTA = "mcp.server.quota";
+    /**
+     * 单个 MCP server 在当前自然日内的已用调用数（Gauge，tag=server，按本机时区重置）。
+     * 按次计费的上游（航班动态、通用搜索）用它与 {@link #MCP_SERVER_DAILY_QUOTA} 直接比出「今天还剩多少」；
+     * <b>未配置日配额时必须是 NaN</b>，理由同 {@link #MCP_SERVER_CALLS_THIS_MINUTE}。
+     */
+    public static final String MCP_SERVER_CALLS_TODAY = "mcp.server.calls.today";
+    /**
+     * 单个 MCP server 配置的每日调用上限（Gauge，tag=server）：未配置时为 NaN。
+     * 与 {@link #MCP_SERVER_CALLS_TODAY} 同生同灭。
+     */
+    public static final String MCP_SERVER_DAILY_QUOTA = "mcp.server.quota.daily";
 
     public static final String RESULT_SUCCESS = "success";
     public static final String RESULT_DEGRADED = "degraded";

@@ -62,10 +62,37 @@ class MessageTemplatesTransportTest {
         assertFalse(text.contains("以 12306 为准"), "没有查询结果时不该出现时效提示");
     }
 
+    @Test
+    @DisplayName("有航班：航班号/机场/时刻/准点率都在，且明确「仅供参考，不可预订」")
+    void flightIsExplainedWithFacts() {
+        TransportCompareResult result = new TransportCompareResult("上海", "北京", DATE, 1,
+                List.of(flight()),
+                ProviderStatus.of("train", ProviderState.NO_RESULTS, "该日期没有符合条件的车次"),
+                ProviderStatus.of("driving", ProviderState.NOT_CONFIGURED, "未配置高德数据源"),
+                ProviderStatus.of("flight", ProviderState.AVAILABLE, null),
+                Instant.now());
+
+        String text = MessageTemplates.transportSummary(result);
+
+        assertTrue(text.contains("航班 MU5101 上海浦东 07:25→北京首都 09:50"), text);
+        assertTrue(text.contains("约 145 分钟"), text);
+        assertTrue(text.contains("准点率：100.00%"), text);
+        assertTrue(text.contains("不含票价"), text);
+        assertTrue(text.contains("仅供参考，不可预订"), text);
+        // 航班没有票价：摘要里不能出现任何 ¥ 金额
+        assertFalse(text.contains("¥"), text);
+    }
+
     private static TransportOption train(String code, String from, String to, String depart, String arrive,
                                          int minutes, BigDecimal cost, String description) {
         return new TransportOption("train", code, from, to, depart, arrive, minutes, cost, description,
                 null, "mcp-train12306", true, null, Instant.now());
+    }
+
+    private static TransportOption flight() {
+        return new TransportOption("flight", "MU5101", "上海浦东", "北京首都", "07:25", "09:50", 145,
+                null, "航班动态不含票价，不可预订；状态：计划；准点率：100.00%；机型：A320",
+                null, "mcp-variflight", true, null, Instant.now());
     }
 
     private static TransportOption driving() {

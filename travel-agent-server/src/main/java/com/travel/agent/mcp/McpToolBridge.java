@@ -57,7 +57,8 @@ public class McpToolBridge implements SmartLifecycle {
      *
      * <p>第二阶段新增治理字段：{@code calls/failures/rejected} 是 server 级累计计数，
      * {@code circuit} 是熔断状态（closed/open/half_open）；{@code callsThisMinute/maxCallsPerMinute}
-     * 是配额窗口的「已用/上限」（两者同为 null 表示未配置配额——不是 0 次调用）。
+     * 与 {@code callsToday/maxCallsPerDay} 是两道配额窗口的「已用/上限」
+     * （对应两项同为 null 表示未配置该档配额——不是 0 次调用）。
      * 旧构造器保留，供不关心治理的调用方（测试、未启动快照）继续使用。
      *
      * <p>{@code lastVerifiedAt/lastFailureAt} 是最近一次真实验证（接入握手或真实工具调用）成功/失败的时间：
@@ -66,26 +67,45 @@ public class McpToolBridge implements SmartLifecycle {
     public record McpServerStatus(String name, boolean connected, int toolCount, String lastError,
                                   int calls, int failures, int rejected, String circuit,
                                   Integer callsThisMinute, Integer maxCallsPerMinute,
+                                  Integer callsToday, Integer maxCallsPerDay,
                                   OffsetDateTime lastVerifiedAt, OffsetDateTime lastFailureAt) {
 
         /**
-         * 不带配额字段与时间戳的构造器：{@code callsThisMinute/maxCallsPerMinute} 与两个时间戳为 null。
+         * 不带配额字段与时间戳的构造器：配额四项与两个时间戳为 null。
          *
-         * <p>null 在这里有明确含义——「未配置每分钟配额」或「调用方不关心配额」，
+         * <p>null 在这里有明确含义——「未配置该档配额」或「调用方不关心配额」，
          * 时间戳的 null 则表示「从未真实验证过」。
-         * 它<b>不等于</b> 0：0 表示「本窗口确实一次都没调用」（仅在上限已配置时才是可读的事实）。
+         * 它<b>不等于</b> 0：0 表示「本窗口/本日确实一次都没调用」（仅在上限已配置时才是可读的事实）。
          */
         public McpServerStatus(String name, boolean connected, int toolCount, String lastError,
                                int calls, int failures, int rejected, String circuit) {
             this(name, connected, toolCount, lastError, calls, failures, rejected, circuit, null, null);
         }
 
-        /** 只带配额窗口的构造器（时间戳为 null）：治理指标快照不关心验证时间 */
+        /** 只带分钟配额窗口的构造器（日配额与时间戳为 null）：旧调用方与旧测试沿用这一形态 */
         public McpServerStatus(String name, boolean connected, int toolCount, String lastError,
                                int calls, int failures, int rejected, String circuit,
                                Integer callsThisMinute, Integer maxCallsPerMinute) {
             this(name, connected, toolCount, lastError, calls, failures, rejected, circuit,
-                    callsThisMinute, maxCallsPerMinute, null, null);
+                    callsThisMinute, maxCallsPerMinute, (Integer) null, (Integer) null);
+        }
+
+        /** 只带两道配额窗口的构造器（时间戳为 null）：治理指标快照不关心验证时间 */
+        public McpServerStatus(String name, boolean connected, int toolCount, String lastError,
+                               int calls, int failures, int rejected, String circuit,
+                               Integer callsThisMinute, Integer maxCallsPerMinute,
+                               Integer callsToday, Integer maxCallsPerDay) {
+            this(name, connected, toolCount, lastError, calls, failures, rejected, circuit,
+                    callsThisMinute, maxCallsPerMinute, callsToday, maxCallsPerDay, null, null);
+        }
+
+        /** 带时间戳但不带日配额的构造器（日配额为 null）：只关心验证时间的旧调用方沿用 */
+        public McpServerStatus(String name, boolean connected, int toolCount, String lastError,
+                               int calls, int failures, int rejected, String circuit,
+                               Integer callsThisMinute, Integer maxCallsPerMinute,
+                               OffsetDateTime lastVerifiedAt, OffsetDateTime lastFailureAt) {
+            this(name, connected, toolCount, lastError, calls, failures, rejected, circuit,
+                    callsThisMinute, maxCallsPerMinute, null, null, lastVerifiedAt, lastFailureAt);
         }
 
         public McpServerStatus(String name, boolean connected, int toolCount, String lastError) {
@@ -285,16 +305,19 @@ public class McpToolBridge implements SmartLifecycle {
         return new McpStatusSnapshot(base.enabled(), base.running(), totalTools, rows(), lastError);
     }
 
-    /** 逐 server 状态行（含实时治理计数；配额未配置时分钟窗口两项为 null，不是 0） */
+    /** 逐 server 状态行：分钟与日两道配额未配置时各自两项为 null，不是 0 */
     private List<McpServerStatus> rows() {
         return entries.stream().map(entry -> {
             McpGovernor.Snapshot snapshot = entry.governor().snapshot();
-            int quota = entry.governor().maxCallsPerMinute();
+            int minuteQuota = entry.governor().maxCallsPerMinute();
+            int dayQuota = entry.governor().maxCallsPerDay();
             return new McpServerStatus(entry.name(), entry.connected(), entry.toolCount(), entry.lastError(),
                     snapshot.calls(), snapshot.failures(), snapshot.rejected(),
                     snapshot.circuit().tag(),
-                    quota > 0 ? snapshot.callsThisMinute() : null,
-                    quota > 0 ? quota : null,
+                    minuteQuota > 0 ? snapshot.callsThisMinute() : null,
+                    minuteQuota > 0 ? minuteQuota : null,
+                    dayQuota > 0 ? snapshot.callsToday() : null,
+                    dayQuota > 0 ? dayQuota : null,
                     entry.times().lastVerifiedAt(),
                     entry.times().lastFailureAt());
         }).toList();

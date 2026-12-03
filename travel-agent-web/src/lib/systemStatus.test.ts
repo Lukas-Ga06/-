@@ -4,6 +4,7 @@ import {
   formatLlmCapability,
   formatRouteCapability,
   formatStatusTimestamp,
+  mcpDailyQuotaRows,
   runtimeTimelineRows,
 } from './systemStatus';
 
@@ -224,6 +225,46 @@ describe('最近一次真实验证时间', () => {
       const rows = runtimeTimelineRows({
         mcpServers: [{ lastVerifiedAt: '2026-11-27T21:10:00+08:00' }],
       });
+
+      expect(rows.map((row) => row.key)).toEqual(['mcp:unnamed']);
+    });
+  });
+
+  describe('mcpDailyQuotaRows', () => {
+    it('只产出配置了日配额的 server，字段口径与后端一致', () => {
+      const rows = mcpDailyQuotaRows({
+        mcpServers: [
+          { name: 'variflight', callsToday: 12, maxCallsPerDay: 40 },
+          { name: 'amap', callsToday: null, maxCallsPerDay: null },
+          { name: 'free', callsToday: 7 },
+        ],
+      });
+
+      expect(rows).toEqual([
+        { key: 'mcp:variflight', label: 'MCP · variflight', used: 12, limit: 40, exhausted: false },
+      ]);
+    });
+
+    it('今日额度用完时标记 exhausted，由调用方明确提示次日恢复', () => {
+      const rows = mcpDailyQuotaRows({
+        mcpServers: [{ name: 'search', callsToday: 40, maxCallsPerDay: 40 }],
+      });
+
+      expect(rows[0].exhausted).toBe(true);
+    });
+
+    it('未配置（null/0/缺失）不产出：0 表示不限，不能画成 0 / 0', () => {
+      expect(
+        mcpDailyQuotaRows({
+          mcpServers: [{ name: 'a', callsToday: 0, maxCallsPerDay: 0 }, { name: 'b' }],
+        }),
+      ).toEqual([]);
+      expect(mcpDailyQuotaRows({})).toEqual([]);
+      expect(mcpDailyQuotaRows(null)).toEqual([]);
+    });
+
+    it('没有名字时用 unnamed，与时间轴的 mcp:<server> key 一致', () => {
+      const rows = mcpDailyQuotaRows({ mcpServers: [{ callsToday: 1, maxCallsPerDay: 5 }] });
 
       expect(rows.map((row) => row.key)).toEqual(['mcp:unnamed']);
     });

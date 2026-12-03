@@ -24,7 +24,7 @@ import {
 } from '../../api/auth';
 import { getErrorStatus } from '../../api/client';
 import { useAccessTicket } from '../../api/ticket';
-import { runtimeTimelineRows } from '../../lib/systemStatus';
+import { mcpDailyQuotaRows, runtimeTimelineRows } from '../../lib/systemStatus';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 import { useTripStore } from '../../store/tripStore';
@@ -242,6 +242,8 @@ export default function Profile() {
   const confirmed = trips.filter((t) => t.status === 'CONFIRMED').length;
   // 最近一次真实验证的时间（LLM / 高德路线 / 天气 / 每个 MCP server）；旧后端不上报时为空数组
   const timelines = runtimeTimelineRows(status);
+  // 配置了每日配额的 MCP server：显示「今日 x / y」，当日用完时由闸门拒绝到次日
+  const mcpQuotas = mcpDailyQuotaRows(status);
 
   return (
     <AppShell active="profile">
@@ -394,6 +396,27 @@ export default function Profile() {
                 {status.geoHint}
                 <br />
                 时区：{status.timezone}
+                {/* 按次计费的 MCP 数据源：只报后端配置了日配额的行，今日用完时明确说次日恢复 */}
+                {mcpQuotas.length > 0 && (
+                  <div data-testid="mcp-daily-quota" style={{ marginTop: 6 }}>
+                    <b style={{ color: 'var(--ink)' }}>MCP 今日配额</b>
+                    {mcpQuotas.map((row) => (
+                      <div
+                        key={row.key}
+                        data-testid={`mcp-quota-${row.key}`}
+                        style={{ color: 'var(--ink-3)' }}
+                      >
+                        {row.label}：今日{' '}
+                        <Tag color={row.exhausted ? 'red' : 'blue'}>
+                          {row.used} / {row.limit}
+                        </Tag>
+                        {row.exhausted
+                          ? '今日额度已用完，次日恢复'
+                          : `剩余 ${row.limit - row.used} 次`}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {/* P0 运维可见性：只回答「最近一次真实验证发生在什么时候」，没发生过就说没发生过 */}
                 {timelines.length > 0 && (
                   <div data-testid="runtime-verification-times" style={{ marginTop: 6 }}>

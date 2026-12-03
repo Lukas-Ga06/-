@@ -2,6 +2,8 @@ package com.travel.agent.mcp;
 
 import com.travel.agent.config.McpProperties;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -22,9 +24,10 @@ import java.util.function.LongSupplier;
  *   <li><b>熔断</b>（{@code failure-threshold} / {@code cooldown-ms}）：连续失败达到阈值即打开，
  *       冷却期内直接拒绝（快速失败，不再白等一次超时）；冷却结束放行一次半开探测，
  *       成功即闭合，失败立即重新打开。</li>
- *   <li><b>配额</b>（{@code max-calls-per-minute}）：跨 run 的 server 级滑动窗口，
- *       用来压住高德 {@code 10021} 这类上游 QPS 限流——配额应该花在真实请求上，
- *       而不是让并发调用把失败次数烧满。</li>
+ *   <li><b>配额</b>（{@code max-calls-per-minute} / {@code max-calls-per-day}）：跨 run 的 server 级两道闸。
+ *       分钟闸是固定 60 秒窗口，用来压住高德 {@code 10021} 这类上游 QPS 限流——配额应该花在真实请求上，
+ *       而不是让并发调用把失败次数烧满；日闸按本机时区的自然日重置，用来约束按次计费的上游
+ *       （航班动态、通用搜索）：分钟闸管突发，日闸管总花费。</li>
  *   <li><b>审计</b>：每次调用（成功/失败/被拒）由 {@link McpAgentTool} 记一行结构化日志，
  *       这里只维护低基数计数（总数/失败/拒绝）供 {@code /api/system/status} 展示。</li>
  * </ul>
@@ -72,16 +75,21 @@ public final class McpGovernor {
      * @param failures       失败总数
      * @param rejected       被白名单/熔断/配额拒绝的调用数
      * @param circuit        当前熔断状态
-     * @param callsThisMinute 当前窗口内的调用数（未配置配额时为 0）
+     * @param callsThisMinute 当前分钟窗口内的调用数（未配置每分钟配额时为 0）
+     * @param callsToday     当前自然日内的调用数（未配置每日配额时为 0）
      */
-    public record Snapshot(int calls, int failures, int rejected, CircuitState circuit, int callsThisMinute) { }
+    public record Snapshot(int calls, int failures, int rejected, CircuitState circuit,
+                           int callsThisMinute, int callsToday) { }
 
     private final String server;
     private final Set<String> allowTools;
     private final int maxCallsPerMinute;
+    private final int maxCallsPerDay;
     private final int failureThreshold;
     private final long cooldownMs;
     private final LongSupplier clock;
+    /** 自然日口径的时区：与状态页「今日」一致，取本机时区 */
+    private final ZoneId zone;
 
     private int calls;
     private int failures;
@@ -93,13 +101,21 @@ public final class McpGovernor {
     /** 当前配额窗口起点；窗口按需重置，不依赖定时任务 */
     private long windowStart;
     private int windowCalls;
+    /** 当前自然日（epoch day）；跨日时重置 {@link #dayCalls} */
+    private long dayKey = Long.MIN_VALUE;
+    private int dayCalls;
 
     public McpGovernor(String server, McpProperties.Server config) {
-        this(server, config, System::currentTimeMillis);
+        this(server, config, System::currentTimeMillis, ZoneId.systemDefault());
     }
 
     /** 可注入时钟的构造器（单测用；生产走 {@link System#currentTimeMillis()}） */
     McpGovernor(String server, McpProperties.Server config, LongSupplier clock) {
+        this(server, config, clock, ZoneId.systemDefault());
+    }
+
+    /** 可注入时钟与时区的构造器：自然日边界必须能钉死，否则日配额测试会随执行时区漂移 */
+    McpGovernor(String server, McpProperties.Server config, LongSupplier clock, ZoneId zone) {
         this.server = server == null || server.isBlank() ? "unnamed" : server;
         Set<String> tools = new LinkedHashSet<>();
         if (config != null && config.getAllowTools() != null) {
@@ -111,9 +127,11 @@ public final class McpGovernor {
         }
         this.allowTools = Set.copyOf(tools);
         this.maxCallsPerMinute = config == null ? 0 : Math.max(0, config.getMaxCallsPerMinute());
+        this.maxCallsPerDay = config == null ? 0 : Math.max(0, config.getMaxCallsPerDay());
         this.failureThreshold = config == null ? 0 : Math.max(0, config.getFailureThreshold());
         this.cooldownMs = config == null ? 60_000L : Math.max(0L, config.getCooldownMs());
         this.clock = clock == null ? System::currentTimeMillis : clock;
+        this.zone = zone == null ? ZoneId.systemDefault() : zone;
     }
 
     /**
@@ -127,14 +145,20 @@ public final class McpGovernor {
         return maxCallsPerMinute;
     }
 
+    /** 配置的每日调用上限（0 = 未配置配额）；与 {@link #maxCallsPerMinute()} 同理，0 不等于「今日没调用」 */
+    public int maxCallsPerDay() {
+        return maxCallsPerDay;
+    }
+
     /** 白名单判定（注册期用它过滤工具；为空表示不限制） */
     public boolean permitsTool(String remoteTool) {
         return allowTools.isEmpty() || allowTools.contains(remoteTool);
     }
 
     /**
-     * 调用前判定：白名单 → 配额 → 熔断（顺序有意义：被配额拒绝的调用不应该推进熔断状态）。
-     * 放行时立刻计入调用数与窗口配额——「发起前计数」与花费预算同口径：
+     * 调用前判定：白名单 → 日配额 → 分钟配额 → 熔断（顺序有意义：配额拒绝不应该推进熔断状态，
+     * 日配额优先于分钟配额，这样「今天已经用完」不会被误读成「这一分钟太频繁」）。
+     * 放行时立刻计入调用数与两道配额窗口——「发起前计数」与花费预算同口径：
      * 超时/失败的尝试同样消耗上游配额，必须计入。
      */
     public synchronized Decision beforeCall(String remoteTool) {
@@ -144,6 +168,18 @@ public final class McpGovernor {
                     + "，tool=" + remoteTool + "）");
         }
         long now = clock.getAsLong();
+        if (maxCallsPerDay > 0) {
+            long today = epochDay(now);
+            if (today != dayKey) {
+                dayKey = today;
+                dayCalls = 0;
+            }
+            if (dayCalls >= maxCallsPerDay) {
+                rejected++;
+                return Decision.deny(503, "今日调用上限已用尽（server=" + server
+                        + "，上限 " + maxCallsPerDay + " 次/日，次日 0 点恢复）");
+            }
+        }
         if (maxCallsPerMinute > 0) {
             if (now - windowStart >= WINDOW_MS) {
                 windowStart = now;
@@ -171,6 +207,9 @@ public final class McpGovernor {
         if (maxCallsPerMinute > 0) {
             windowCalls++;
         }
+        if (maxCallsPerDay > 0) {
+            dayCalls++;
+        }
         return Decision.allow();
     }
 
@@ -197,7 +236,9 @@ public final class McpGovernor {
     public synchronized Snapshot snapshot() {
         long now = clock.getAsLong();
         boolean windowActive = maxCallsPerMinute > 0 && now - windowStart < WINDOW_MS;
-        return new Snapshot(calls, failures, rejected, circuit, windowActive ? windowCalls : 0);
+        boolean dayActive = maxCallsPerDay > 0 && dayKey == epochDay(now);
+        return new Snapshot(calls, failures, rejected, circuit,
+                windowActive ? windowCalls : 0, dayActive ? dayCalls : 0);
     }
 
     /** 审计日志用的一行摘要（不含参数/结果，参数由 SafetyInterceptor 另行审计） */
@@ -205,6 +246,12 @@ public final class McpGovernor {
         Snapshot snap = snapshot();
         return "state=" + snap.circuit().tag() + " calls=" + snap.calls()
                 + " failures=" + snap.failures() + " rejected=" + snap.rejected()
-                + (maxCallsPerMinute > 0 ? " minuteCalls=" + snap.callsThisMinute() + "/" + maxCallsPerMinute : "");
+                + (maxCallsPerMinute > 0 ? " minuteCalls=" + snap.callsThisMinute() + "/" + maxCallsPerMinute : "")
+                + (maxCallsPerDay > 0 ? " dayCalls=" + snap.callsToday() + "/" + maxCallsPerDay : "");
+    }
+
+    /** 当前瞬间所在的本机自然日（epoch day）：日配额按自然日重置，不是滚动 24 小时 */
+    private long epochDay(long millis) {
+        return Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay();
     }
 }

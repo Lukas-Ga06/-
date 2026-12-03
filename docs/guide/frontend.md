@@ -611,7 +611,7 @@ export function clearAccessTicketCache(): void;                                 
 | `Timeline` | `Timeline/index.tsx` | `trip`, `items`, `focus`, `routeLegs?`, `onItemStatusChange?`, `statusBusyId?`, `pendingSyncIds?` | 时间轴：按 Day 分组，点击选中元素写入 `uiStore`；收到 `focus` 自动切 Day 并滚动；顶部「下一项」卡片给主动作；`pendingSyncIds` 命中的条目显示「待同步」 |
 | `ItineraryCard` | `ItineraryCard/index.tsx` | `item`, `selected?`, `onClick?`, `onStatusChange?`, `statusBusy?`, `pendingSync?` | 行程条目卡片：类型徽标 + 标题 + 花费 + 标签 + 简介；P1 状态徽标与「开始/完成/跳过/重置」按钮，展示实际开始/完成时间；`pendingSync` 时状态旁标「待同步」并给卡片 `data-pending` |
 | `PlanDiff` | `PlanDiff/index.tsx` | `open`, `result`, `onConfirm`, `onCancel`, `loading?` | 方案确认弹窗：ADD/REMOVE/MODIFY diff 行、预算前后、HIGH 风险提示；P1 起展示 `result.citations`（知识依据），空数组不渲染 |
-| `TransportCompareCard` | `TransportCompareCard/index.tsx` | `compare: TransportCompareResult` | 交通对比卡（火车 vs 自驾）：车次/到发站/历时/票价口径、自驾距离/油费估算/过路费口径、数据来源与查询时间；只排版后端数据，不计算不排序；明确「非全量、不购票、不锁座」边界 |
+| `TransportCompareCard` | `TransportCompareCard/index.tsx` | `compare: TransportCompareResult` | 交通对比卡（火车 / 航班 / 自驾）：车次与航班号/到发站或机场/历时/费用口径、自驾距离/油费估算/过路费口径、数据来源与查询时间；只排版后端数据，不计算不排序；航班只有动态没有票价（显示「无票价」而不是 ¥0），旧载荷无 `flight` 状态时不渲染航班分区；明确「非全量、不购票、不锁座、不可预订」边界 |
 | `AlmanacCard` | `AlmanacCard/index.tsx` | `almanac: AlmanacInfo` | 出发日黄历卡：公历/农历日期、干支、出行项、宜/忌词条、来源与免责提示；宜/忌原样透传（不合并不排序、不缩写成吉/凶），`travelAdvice` 只表示词条里是否含「出行」；`disclaimer` 原样展示；没有数据时不渲染 |
 | `ExternalProviderStatus` | `ExternalProviderStatus/index.tsx` | `providers: ProviderStatus[]`, `queriedAt?` | 外部数据源状态行：严格按后端 `not_configured / not_called / available / no_results / unavailable / error` 词表展示，未知状态标「状态未知」；未调用不等于可用、无结果不是失败；无状态行时整块不渲染。`TransportCompareCard` 底部组合它 |
 | `BudgetChart` | `BudgetChart/index.tsx` | `items`, `budget?` | ECharts 双图：按类型饼图 + 按天柱图 |

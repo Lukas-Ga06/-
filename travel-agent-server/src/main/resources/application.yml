@@ -210,6 +210,7 @@ travel:
         # 新增第二个 server 时整段复制，env 名前缀换成该 server 的别名（MCP_<别名>_...）。
         allow-tools: ${MCP_AMAP_ALLOW_TOOLS:}                       # 逗号分隔的远端原始工具名；留空 = 全部工具
         max-calls-per-minute: ${MCP_AMAP_MAX_CALLS_PER_MINUTE:0}   # 跨 run 配额；0 = 不限（压高德 10021）
+        max-calls-per-day: ${MCP_AMAP_MAX_CALLS_PER_DAY:0}          # 自然日配额；0 = 不限（按次计费的上游才需要）
         failure-threshold: ${MCP_AMAP_FAILURE_THRESHOLD:0}          # 连续失败打开熔断；0 = 关闭
         cooldown-ms: ${MCP_AMAP_COOLDOWN_MS:60000}                  # 熔断冷却；结束后放行一次半开探测
 
@@ -227,8 +228,49 @@ travel:
         allow-tools: ${MCP_12306_ALLOW_TOOLS:get-tickets,get-current-date}
         # 一次规划可能触发多次车次查询，且配额窗口跨 run：30/分钟起步，上线后按实测调整
         max-calls-per-minute: ${MCP_12306_MAX_CALLS_PER_MINUTE:30}
+        # 12306 免费但有上游频控；日配额默认不限（按次计费的 server 才必须配）
+        max-calls-per-day: ${MCP_12306_MAX_CALLS_PER_DAY:0}
         failure-threshold: ${MCP_12306_FAILURE_THRESHOLD:3}         # 连续 3 次失败即打开熔断，快速失败不白等超时
         cooldown-ms: ${MCP_12306_COOLDOWN_MS:60000}
+
+      # 飞常准 Aviation MCP（streamable HTTP，无状态）：默认关闭。
+      # 官方文档 https://ai.variflight.com/docs/aviation（2026-12-03 核对）：鉴权 Header X-API-Key，
+      # 协议版本 2025-03-26；searchFlightsByDepArr = 50 credits/次（1 credit = ¥0.01，即 ¥0.5/次），
+      # 协议级调用（initialize/tools/list）与失败调用不计费（以控制台余额为准）。
+      # 对外口径固定为「可查询真实航班动态，不可预订，仅供参考」；票价比价是 P1，本阶段不接。
+      # 只放行航班列表查询：航班号直查/中转/票价/舒适度/实时位置都没有消费方，不开白名单外的大门。
+      - name: variflight
+        enabled: ${MCP_VARIFLIGHT_ENABLED:false}
+        url: ${MCP_VARIFLIGHT_URL:https://ai.variflight.com/servers/aviation/mcp}
+        headers:
+          X-API-Key: ${VARIFLIGHT_API_KEY:}
+        read-only: true
+        # 上游单次调用上限约 30s；我们给 15s——超时即降级，不能吃掉整轮规划预算
+        timeout-ms: ${MCP_VARIFLIGHT_TIMEOUT_MS:15000}
+        allow-tools: ${MCP_VARIFLIGHT_ALLOW_TOOLS:searchFlightsByDepArr}
+        # 按次计费，两道闸都必须配：6/分钟压突发，40/日 = ¥20/天上限（与预算口径一致）
+        max-calls-per-minute: ${MCP_VARIFLIGHT_MAX_CALLS_PER_MINUTE:6}
+        max-calls-per-day: ${MCP_VARIFLIGHT_MAX_CALLS_PER_DAY:40}
+        failure-threshold: ${MCP_VARIFLIGHT_FAILURE_THRESHOLD:3}
+        cooldown-ms: ${MCP_VARIFLIGHT_COOLDOWN_MS:60000}
+
+      # Tavily 通用搜索（streamable HTTP）：默认关闭，只作问答的参考证据。
+      # 条款禁止未经书面同意对外披露其性能/评测读数，这里不写时延与准确率；验收见 docs/ACCEPTANCE.md §8。
+      # 鉴权用 Authorization: Bearer（不要用 URL query 参数，避免 Key 出现在日志/异常里）。
+      # 只放行 web search：extract/crawl/map/research 都没有消费方，不开白名单外的大门。
+      - name: tavily
+        enabled: ${MCP_TAVILY_ENABLED:false}
+        url: ${MCP_TAVILY_URL:https://mcp.tavily.com/mcp/}
+        headers:
+          Authorization: Bearer ${TAVILY_API_KEY:}
+        read-only: true
+        timeout-ms: ${MCP_TAVILY_TIMEOUT_MS:15000}
+        allow-tools: ${MCP_TAVILY_ALLOW_TOOLS:tavily_search}
+        # 免费额度约 1000 credits/月：6/分钟压突发，30/日 ≈ 900/月，留出余量
+        max-calls-per-minute: ${MCP_TAVILY_MAX_CALLS_PER_MINUTE:6}
+        max-calls-per-day: ${MCP_TAVILY_MAX_CALLS_PER_DAY:30}
+        failure-threshold: ${MCP_TAVILY_FAILURE_THRESHOLD:3}
+        cooldown-ms: ${MCP_TAVILY_COOLDOWN_MS:60000}
   # 知识库版本化（batch10 / C；契约文档已随文档精简移除，见 git 历史）
   rag:
     # 除 ACTIVE 版本外，额外保留最近 N 个历史版本的 chunk（更老的 INACTIVE 版本块由每日任务清理；

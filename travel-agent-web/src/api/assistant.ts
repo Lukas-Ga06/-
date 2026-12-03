@@ -28,6 +28,25 @@ export const toggleSchedule = (id: number) =>
 export const deleteSchedule = (id: number) =>
   request<void>({ url: `/schedule/${id}`, method: 'delete' });
 
+/** 单个 MCP server 的运行态行：治理计数、两道配额窗口与最近验证时间（旧后端不返回这些字段） */
+export interface McpServerStatusRow {
+  name?: string;
+  connected?: boolean;
+  toolCount?: number;
+  calls?: number;
+  failures?: number;
+  rejected?: number;
+  circuit?: string;
+  /** 分钟窗口：未配置每分钟配额时两项为 null（不是 0 次调用） */
+  callsThisMinute?: number | null;
+  maxCallsPerMinute?: number | null;
+  /** 自然日窗口：未配置每日配额时两项为 null（不是 0 次调用） */
+  callsToday?: number | null;
+  maxCallsPerDay?: number | null;
+  lastVerifiedAt?: string | null;
+  lastFailureAt?: string | null;
+}
+
 // ---------- 系统运行能力（设置页/运行自检共用） ----------
 export interface SystemStatus {
   llmConfigured: boolean;
@@ -54,6 +73,11 @@ export interface SystemStatus {
   /** 每日 LLM 配额：仅在配置了上限（>0）时返回 */
   llmQuotaUsed?: number;
   llmQuotaLimit?: number;
+  /** MCP 外部数据源：启用状态、工具数与逐 server 运行态（旧后端不返回） */
+  mcpEnabled?: boolean;
+  mcpConnected?: boolean;
+  mcpToolCount?: number;
+  mcpServers?: McpServerStatusRow[] | null;
 }
 
 export const systemStatus = () => request<SystemStatus>({ url: '/system/status' });

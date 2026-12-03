@@ -188,9 +188,11 @@ public class SystemController {
             row.put("failures", server.failures());
             row.put("rejected", server.rejected());
             row.put("circuit", server.circuit());
-            // 配额窗口：未配置 max-calls-per-minute 时为 null（区别于「本窗口 0 次调用」）
+            // 配额窗口：未配置对应档位时为 null（区别于「本窗口/本日 0 次调用」）
             row.put("callsThisMinute", server.callsThisMinute());
             row.put("maxCallsPerMinute", server.maxCallsPerMinute());
+            row.put("callsToday", server.callsToday());
+            row.put("maxCallsPerDay", server.maxCallsPerDay());
             // 最近一次真实验证（接入握手或真实工具调用）：null = 从未发生
             row.put("lastVerifiedAt", isoAt(server.lastVerifiedAt()));
             row.put("lastFailureAt", isoAt(server.lastFailureAt()));

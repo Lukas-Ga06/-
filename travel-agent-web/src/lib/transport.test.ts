@@ -99,13 +99,15 @@ describe('parseTransportCompareResult', () => {
   it('未知交通方式与结构不完整的单条选项被丢弃，其余选项保留', () => {
     const compare = parsed({
       options: [
+        { type: 'ferry', name: '轮渡', dataSource: 'x', available: true },
         { type: 'flight', name: 'MU1234', dataSource: 'x', available: true },
         { type: 'train', name: '', dataSource: 'mcp-train12306', available: true },
         { type: 'train', name: 'G604', dataSource: 'mcp-train12306', available: false },
       ],
     });
-    expect(compare.options).toHaveLength(1);
-    expect(compare.options[0]).toMatchObject({ name: 'G604', available: false });
+    expect(compare.options).toHaveLength(2);
+    expect(compare.options[0]).toMatchObject({ type: 'flight', name: 'MU1234' });
+    expect(compare.options[1]).toMatchObject({ name: 'G604', available: false });
   });
 
   it('options 缺失或非数组时按空数组处理（两侧状态仍可展示）', () => {
@@ -122,6 +124,15 @@ describe('parseTransportCompareResult', () => {
   it('provider 行结构不完整时该侧为 null（不伪造状态）', () => {
     expect(parsed({ train: { provider: 'train' }, driving: undefined }).train).toBeNull();
     expect(parsed({ driving: undefined }).driving).toBeNull();
+    expect(parsed({ flight: { status: 'available' } }).flight).toBeNull();
+  });
+
+  it('航班侧状态：真实字段被解析，旧后端缺失时是 null（不渲染航班分区）', () => {
+    expect(parsed().flight ?? null).toBeNull();
+    const withFlight = parsed({
+      flight: { provider: 'flight', status: 'no_results', hint: '该日期没有直飞航班' },
+    });
+    expect(withFlight.flight).toMatchObject({ provider: 'flight', status: 'no_results' });
   });
 });
 
@@ -147,15 +158,20 @@ describe('展示口径', () => {
   it('provider 与数据来源使用用户可读名称，未知值原样保留', () => {
     expect(providerLabel('train')).toBe('火车');
     expect(providerLabel('driving')).toBe('自驾');
+    expect(providerLabel('flight')).toBe('航班');
     expect(providerLabel('ferry')).toBe('ferry');
     expect(dataSourceLabel('mcp-train12306')).toBe('12306（第三方托管镜像）');
     expect(dataSourceLabel('amap')).toBe('高德地图');
+    expect(dataSourceLabel('mcp-variflight')).toBe('飞常准（航班动态）');
     expect(dataSourceLabel('ctrip')).toBe('ctrip');
   });
 
-  it('providersOf 只保留后端真的上报了的状态行', () => {
-    const compare = parsed({ driving: undefined });
-    expect(providersOf(compare).map((provider) => provider.provider)).toEqual(['train']);
+  it('providersOf 只保留后端真的上报了的状态行，顺序为火车 → 航班 → 自驾', () => {
+    const compare = parsed({
+      flight: { provider: 'flight', status: 'not_called' },
+      driving: undefined,
+    });
+    expect(providersOf(compare).map((provider) => provider.provider)).toEqual(['train', 'flight']);
   });
 
   it('时长：分档到分钟 / 小时 / 小时+分钟，非法值不显示', () => {
@@ -248,5 +264,43 @@ describe('transportSummaryText（确认弹窗折叠头）', () => {
     expect(text).not.toContain('起）');
     expect(text).toContain('自驾 2 小时');
     expect(text).not.toContain('¥');
+  });
+
+  it('有航班侧状态时摘要带上航班段；航班不含票价，不出现 ¥0', () => {
+    const text = transportSummaryText(
+      parsed({
+        options: [
+          { type: 'flight', name: 'MU5101', dataSource: 'mcp-variflight', available: true },
+          {
+            type: 'driving',
+            name: '自驾',
+            durationMinutes: 120,
+            dataSource: 'amap',
+            available: true,
+          },
+        ],
+        train: { provider: 'train', status: 'no_results' },
+        flight: { provider: 'flight', status: 'available' },
+      }),
+    );
+    expect(text).toContain('火车本次无可用车次');
+    expect(text).toContain('航班 1 班');
+    expect(text).not.toContain('¥0');
+  });
+
+  it('航班未调用/无直飞/未配置各有明确文案；旧载荷不出现航班段', () => {
+    expect(
+      transportSummaryText(parsed({ flight: { provider: 'flight', status: 'not_called' } })),
+    ).toContain('航班本次未查询');
+    expect(
+      transportSummaryText(parsed({ flight: { provider: 'flight', status: 'no_results' } })),
+    ).toContain('航班本次无直飞');
+    expect(
+      transportSummaryText(parsed({ flight: { provider: 'flight', status: 'not_configured' } })),
+    ).toContain('航班未配置');
+    expect(
+      transportSummaryText(parsed({ flight: { provider: 'flight', status: 'unavailable' } })),
+    ).toContain('航班本次不可用');
+    expect(transportSummaryText(parsed())).not.toContain('航班');
   });
 });

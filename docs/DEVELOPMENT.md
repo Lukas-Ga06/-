@@ -1,6 +1,6 @@
 # 开发与配置指南
 
-> 状态：当前事实 | 最后验证：2026-12-02 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
+> 状态：当前事实 | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
 
 ## 环境变量
 
@@ -13,6 +13,8 @@
 | `AMAP_KEY` | 可选 | 后端城市 POI 走「大模型生成坐标 + OSM Nominatim」兜底路径，速度较慢；类型为高德「Web 服务」Key |
 | `VITE_AMAP_KEY` / `VITE_AMAP_SECURITY_CODE` | 行程地图必需 | 高德「Web 端(JS API)」Key 与配套安全密钥，写入 `travel-agent-web/.env.local`；未配置时行程地图显示配置提示 |
 | `MCP_ENABLED` / `MCP_12306_ENABLED` | 可选 | 外部 MCP 工具默认不接入；12306 车次走本机 stdio（`npx 12306-mcp`），开启前需本机能访问 `kyfw.12306.cn`，未开启时只用内置工具（详见下文「MCP 外部工具」） |
+| `MCP_VARIFLIGHT_ENABLED` / `VARIFLIGHT_API_KEY` | 可选 | 航班动态默认不接入；开启后走飞常准 streamable HTTP（`X-API-Key`），按次计费（¥0.5/次，6/分钟、40/日两道闸），未开启或 Key 无效时航班侧状态为 `not_configured` / `unavailable`，火车与自驾照常 |
+| `MCP_TAVILY_ENABLED` / `TAVILY_API_KEY` | 可选 | 通用搜索默认不接入；开启后走 Tavily remote MCP（`Authorization: Bearer`，6/分钟、30/日），只在知识库无可靠命中时作问答的参考证据；未开启或失败时问答回到「知识库暂无可靠资料 + 原因」 |
 | `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` | 可选（已设默认） | 自驾油费估算参数（默认 7.5L/100km、8.0 元/L）；只影响交通对比里的估算展示，不接实时油价，必须随费用一起展示参数 |
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
@@ -130,6 +132,15 @@ HIGH 风险只表示"方案需要显式确认"（超预算），不是"抛异常
 HTTP 传输支持 `headers` 注入鉴权头，值写 `${ENV:}` 占位（Key 不落仓库）；空值不会发出，
 `Content-Type` / `Accept` / `Mcp-Session-Id` 三个协议头不允许被配置覆盖（启动时报错，不静默忽略）。
 
+**逐 server 治理闸门**（`McpGovernor`）：白名单（`allow-tools`）→ 日配额（`max-calls-per-day`，
+按本机时区的自然日重置）→ 分钟配额（`max-calls-per-minute`，固定 60 秒窗口）→ 熔断
+（`failure-threshold` / `cooldown-ms`）。放行时立刻计数（超时/失败同样消耗上游配额）；
+配额与熔断拒绝一律 503、白名单拒绝 403，且被拒绝的调用不推进熔断状态。
+按次计费的上游**必须同时配分钟与日两道闸**：分钟闸管突发，日闸管当天总花费。
+`/api/system/status` 的 `mcpServers[]` 同时给 `callsThisMinute/maxCallsPerMinute` 与
+`callsToday/maxCallsPerDay`（各档未配置时该两项为 null，不是 0），设置页「运行能力」按
+「今日 x / y」展示；Prometheus 对应 `mcp_server_calls_today` / `mcp_server_quota_daily`。
+
 **12306 车次通道**：`train12306` 元素默认 `MCP_12306_ENABLED=false`，传输是 stdio
 （`npx -y 12306-mcp@0.3.10`），不需要 Token；开启前确认本机能访问 `kyfw.12306.cn`，
 npx 首启会下载包（`timeout-ms` 默认 40s）。工具以 `mcp_train12306_*` 注册，白名单只放行
@@ -140,8 +151,44 @@ npx 首启会下载包（`timeout-ms` 默认 40s）。工具以 `mcp_train12306_
 `12306-mcp-server@1.0.1`）；上游 `12306-mcp` 仍在维护，契约已用真实探针验证。
 HTTP 传输 + `headers` 注入的能力仍然保留，供其它托管 server 使用。
 **当前能力边界**：第三方包不是 12306 官方 API，车次/票价/余票可能滞后；余票是「有 / 无 / 数字」
-的原始文本，不要当成精确库存。结构化「火车 vs 自驾」对比与规划链路接线尚未完成，
-当前只有 `TrainQueryService` 这一层查询能力。
+的原始文本，不要当成精确库存。交通对比链路已接线（`TransportCompareService` 三路 + SSE 载荷 + 前端卡片），
+下文的飞常准通道是第三条路。
+
+**飞常准航班通道**：`variflight` 元素默认 `MCP_VARIFLIGHT_ENABLED=false`，传输是 streamable HTTP
+（`https://ai.variflight.com/servers/aviation/mcp`），鉴权头 `X-API-Key`（值写 `${VARIFLIGHT_API_KEY:}`，
+不落仓库）。上游协议版本 2025-03-26，实测接受客户端声明 2024-11-05 且无状态（不必重复 initialize）。
+按次计费：`searchFlightsByDepArr` = 50 credits/次（1 credit = ¥0.01，即 ¥0.5/次），协议级调用与失败调用不计费
+（以控制台余额为准）；因此**必须同时配** `max-calls-per-minute: 6` 与 `max-calls-per-day: 40`（40 次 = ¥20/天）。
+白名单只放 `searchFlightsByDepArr`；票价比价、中转、舒适度、实时位置都没有消费方，不开白名单外的大门。
+
+`FlightQueryService` 走 `ToolRegistry` → `McpAgentTool`，与 12306 同形态；真实契约有四个坑（2026-12-03 探针）：
+返回文本是 Python dict repr（`Flight search results: {'code': 200, ...}`，单引号）而不是 JSON；「无结果」是
+成功调用 + `data.error_code=10`（不是 isError，误判成故障会白触发熔断）；参数校验失败与 401/403 都是
+isError 文本（被 `McpAgentTool` 包成 502），必须按文本区分「Key 无效 / 额度不足 / 参数错误」；
+`limit` 生效但 `detail=summary` 不减少字段。**对外口径固定**：可查询真实航班动态，不可预订，仅供参考。
+短途门控：两城直线距离不足 800 km 且火车有结果时不查航班（`not_called`），省掉一次计费调用。
+测试 fixture 全部按真实结构合成（`src/test/resources/mcp/variflight/`），不得提交上游原始样本——
+服务条款禁止公开发布其数据。真实调用验收入口：`McpVariflightLiveTest`（`MCP_IT=true` +
+`MCP_VARIFLIGHT_ENABLED=true` + `VARIFLIGHT_API_KEY`，见 [ACCEPTANCE](ACCEPTANCE.md) §7）。
+
+**Tavily 搜索通道**：`tavily` 元素默认 `MCP_TAVILY_ENABLED=false`，传输是 streamable HTTP
+（`https://mcp.tavily.com/mcp/`），鉴权用 `Authorization: Bearer ${TAVILY_API_KEY:}` 头
+（不用 URL query 参数，避免 Key 出现在日志与异常里）。白名单只放 `tavily_search`；
+extract/crawl/map/research 没有消费方，不开白名单外的大门。免费额度约 1000 credits/月，
+配额配 6/分钟、30/日（≈900/月，留余量）。
+
+**条款约束（2026-12-03 核对）**：Tavily 条款允许在自有产品中展示标题 / URL / 摘要，也允许存储结果；
+但**未经书面同意不得对外披露其性能或评测读数**（latency / errors / evaluation），也不得转授 API 访问。
+因此公开仓库只写接入方式与降级口径，不写时延 / 可答率 / 相关性数字；真实读数只留本机 `.evidence/`
+（已 gitignore）。网页结果天然可能过时或不准确，所以**搜索只作参考证据，不得当事实**。
+真实调用验收入口：`McpTavilyLiveTest`（`MCP_IT=true` + `MCP_TAVILY_ENABLED=true` + `TAVILY_API_KEY`，
+见 [ACCEPTANCE](ACCEPTANCE.md) §8）。
+
+接入位置是 `RagService.answer` 的兜底：知识库有可靠命中时**不搜索**（不花配额、内部资料优先），
+只有低相似度拒答路径才调 `SearchService`；搜索不可用就回到原文案并附原因，不把问答打成失败。
+注入防护分两层：数据层（`SearchService`）只保留 http(s) 来源、去控制字符、标题/摘要截断；
+提示词层（`RagService`）把结果标成「不可信、仅供引用」，要求模型说明「可能过时，以官方渠道为准」，
+并忽略其中任何改变身份/泄露信息/执行操作的指示。Planner 研究路径接搜索是 P1，本次未接。
 
 **多渠道入口**：外部渠道一律复用 `AgentEngine.handle(ctx)`，不要绕开引擎另写业务逻辑。
 Telegram 走长轮询（`SmartLifecycle`，token 为空直接不启动）；每个 chat 对应本地账号

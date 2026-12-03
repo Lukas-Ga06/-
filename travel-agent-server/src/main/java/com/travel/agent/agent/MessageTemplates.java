@@ -92,8 +92,9 @@ public final class MessageTemplates {
     /**
      * 交通对比摘要：只说查到的数字与口径，不替用户做选择。
      *
-     * <p>火车最多列两趟（再多会撑爆消息），自驾一条；任一侧不可用只写「暂无数据 + 原因」，
-     * 不编数字。票价与余票是查询当时的结果，所以末尾必须带时效提示。
+     * <p>火车最多列两趟、航班最多两班（再多会撑爆消息），自驾一条；任一侧不可用只写「暂无数据 + 原因」，
+     * 不编数字。航班段只在结果带 flight 状态时出现：旧载荷（flight=null）不硬加一段「暂无航班」。
+     * 票价与余票是查询当时的结果，所以末尾必须带时效提示。
      */
     public static String transportSummary(TransportCompareResult result) {
         if (result == null) {
@@ -111,14 +112,24 @@ public final class MessageTemplates {
 
         List<TransportOption> trains = result.options().stream()
                 .filter(option -> "train".equals(option.type())).limit(2).toList();
+        List<TransportOption> flights = result.options().stream()
+                .filter(option -> "flight".equals(option.type())).limit(2).toList();
         List<TransportOption> driving = result.options().stream()
                 .filter(option -> "driving".equals(option.type())).limit(1).toList();
 
         if (trains.isEmpty()) {
             sb.append("火车：").append(unavailable(result.train(), "暂无可用车次")).append("；");
         } else {
-            sb.append("火车 ").append(trains.stream().map(MessageTemplates::trainLine)
+            sb.append("火车 ").append(trains.stream().map(MessageTemplates::optionLine)
                     .collect(Collectors.joining("；"))).append("；");
+        }
+        if (result.flight() != null) {
+            if (flights.isEmpty()) {
+                sb.append("航班：").append(unavailable(result.flight(), "暂无航班数据")).append("；");
+            } else {
+                sb.append("航班 ").append(flights.stream().map(MessageTemplates::optionLine)
+                        .collect(Collectors.joining("；"))).append("；");
+            }
         }
         if (driving.isEmpty()) {
             sb.append("自驾：").append(unavailable(result.driving(), "暂无路线数据")).append("。");
@@ -131,10 +142,14 @@ public final class MessageTemplates {
         if (!trains.isEmpty()) {
             sb.append("火车票价为 12306 查询结果，票价与余票可能变化，以 12306 为准。");
         }
+        if (!flights.isEmpty()) {
+            sb.append("航班为实时动态查询，仅供参考，不可预订。");
+        }
         return sb.toString();
     }
 
-    private static String trainLine(TransportOption option) {
+    /** 火车与航班共用一行格式：编号 + 站/机场 + 时刻 + 时长 + 口径（都由 costDescription 给出） */
+    private static String optionLine(TransportOption option) {
         return option.name() + " " + option.fromStation() + " " + option.departTime() + "→"
                 + option.toStation() + " " + option.arriveTime()
                 + (option.durationMinutes() == null ? "" : "（约 " + option.durationMinutes() + " 分钟）")
