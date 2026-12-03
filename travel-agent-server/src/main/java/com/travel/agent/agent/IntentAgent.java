@@ -43,11 +43,12 @@ public class IntentAgent {
     /**
      * 内置可调用工具白名单（{@code INVOKE_TOOL} 的另一半候选源）。
      *
-     * <p>只收「用户命令型、只读、零参数」的内置工具：{@code mcp_*} 是外部数据查询，
+     * <p>只收「用户命令型、只读」的内置工具：{@code mcp_*} 是外部数据查询，
      * 内置工具默认不暴露给模型，只有登记在这里的才进工具目录、才允许模型选中。
+     * 参数通过工具描述交给模型（如黄历的 {@code date}，省略即今天）。
      * 规划期取证步骤走 {@code PlannerAgent.RESEARCH_TOOLS}，是另一份白名单，两者不共用。
      */
-    private static final Set<String> BUILTIN_INVOKABLE_TOOLS = Set.of("ocr_invoice");
+    private static final Set<String> BUILTIN_INVOKABLE_TOOLS = Set.of("ocr_invoice", "query_almanac");
 
     private static final List<String> INTENTS = List.of(
             IntentResult.PLAN_TRIP, IntentResult.MODIFY_ITINERARY, IntentResult.QUERY_BUDGET,

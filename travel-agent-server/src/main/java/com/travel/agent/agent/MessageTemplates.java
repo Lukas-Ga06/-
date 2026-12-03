@@ -6,6 +6,7 @@ import com.travel.agent.model.ProviderStatus;
 import com.travel.agent.model.TransportCompareResult;
 import com.travel.agent.model.TransportOption;
 import com.travel.agent.model.WeatherInfo;
+import com.travel.agent.model.almanac.AlmanacInfo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -44,6 +45,22 @@ public final class MessageTemplates {
         }
         sb.append("请查看时间轴与地图，确认后即可保存行程。");
         return sb.toString();
+    }
+
+    /**
+     * 黄历摘要：日期、农历、干支与出行宜忌，末尾固定附传统文化提示。
+     *
+     * <p>没有黄历信息时返回空串，调用方据此不追加任何文字；宜忌明细留在工具结果里，
+     * 规划文案只给与出行相关的一句，避免把长列表塞进确认消息。
+     */
+    public static String almanacSummary(AlmanacInfo info) {
+        if (info == null) {
+            return "";
+        }
+        String solar = info.solarDate() == null ? ""
+                : info.solarDate().format(DateTimeFormatter.ofPattern("yyyy年M月d日"));
+        return "黄历参考（" + solar + "）：农历" + info.lunarDate() + "，" + info.ganzhi()
+                + "，" + info.travelAdvice() + "。" + info.disclaimer();
     }
 
     /** 没有可用真实天气时的修改文案：<b>不提天气</b>。
