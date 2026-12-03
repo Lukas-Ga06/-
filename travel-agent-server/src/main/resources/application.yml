@@ -253,6 +253,24 @@ travel:
         max-calls-per-day: ${MCP_VARIFLIGHT_MAX_CALLS_PER_DAY:40}
         failure-threshold: ${MCP_VARIFLIGHT_FAILURE_THRESHOLD:3}
         cooldown-ms: ${MCP_VARIFLIGHT_COOLDOWN_MS:60000}
+
+      # Tavily 通用搜索（streamable HTTP）：默认关闭，只作问答的参考证据。
+      # 2026-12-03 实测：10 个旅行问题全部可答、中文源充足、p95 约 300ms（详见 docs）。
+      # 鉴权用 Authorization: Bearer（不要用 URL query 参数，避免 Key 出现在日志/异常里）。
+      # 只放行 web search：extract/crawl/map/research 都没有消费方，不开白名单外的大门。
+      - name: tavily
+        enabled: ${MCP_TAVILY_ENABLED:false}
+        url: ${MCP_TAVILY_URL:https://mcp.tavily.com/mcp/}
+        headers:
+          Authorization: Bearer ${TAVILY_API_KEY:}
+        read-only: true
+        timeout-ms: ${MCP_TAVILY_TIMEOUT_MS:15000}
+        allow-tools: ${MCP_TAVILY_ALLOW_TOOLS:tavily_search}
+        # 免费额度约 1000 credits/月：6/分钟压突发，30/日 ≈ 900/月，留出余量
+        max-calls-per-minute: ${MCP_TAVILY_MAX_CALLS_PER_MINUTE:6}
+        max-calls-per-day: ${MCP_TAVILY_MAX_CALLS_PER_DAY:30}
+        failure-threshold: ${MCP_TAVILY_FAILURE_THRESHOLD:3}
+        cooldown-ms: ${MCP_TAVILY_COOLDOWN_MS:60000}
   # 知识库版本化（batch10 / C；契约文档已随文档精简移除，见 git 历史）
   rag:
     # 除 ACTIVE 版本外，额外保留最近 N 个历史版本的 chunk（更老的 INACTIVE 版本块由每日任务清理；

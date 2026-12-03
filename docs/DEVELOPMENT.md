@@ -14,6 +14,7 @@
 | `VITE_AMAP_KEY` / `VITE_AMAP_SECURITY_CODE` | 行程地图必需 | 高德「Web 端(JS API)」Key 与配套安全密钥，写入 `travel-agent-web/.env.local`；未配置时行程地图显示配置提示 |
 | `MCP_ENABLED` / `MCP_12306_ENABLED` | 可选 | 外部 MCP 工具默认不接入；12306 车次走本机 stdio（`npx 12306-mcp`），开启前需本机能访问 `kyfw.12306.cn`，未开启时只用内置工具（详见下文「MCP 外部工具」） |
 | `MCP_VARIFLIGHT_ENABLED` / `VARIFLIGHT_API_KEY` | 可选 | 航班动态默认不接入；开启后走飞常准 streamable HTTP（`X-API-Key`），按次计费（¥0.5/次，6/分钟、40/日两道闸），未开启或 Key 无效时航班侧状态为 `not_configured` / `unavailable`，火车与自驾照常 |
+| `MCP_TAVILY_ENABLED` / `TAVILY_API_KEY` | 可选 | 通用搜索默认不接入；开启后走 Tavily remote MCP（`Authorization: Bearer`，6/分钟、30/日），只在知识库无可靠命中时作问答的参考证据；未开启或失败时问答回到「知识库暂无可靠资料 + 原因」 |
 | `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` | 可选（已设默认） | 自驾油费估算参数（默认 7.5L/100km、8.0 元/L）；只影响交通对比里的估算展示，不接实时油价，必须随费用一起展示参数 |
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
@@ -168,6 +169,22 @@ isError 文本（被 `McpAgentTool` 包成 502），必须按文本区分「Key 
 短途门控：两城直线距离不足 800 km 且火车有结果时不查航班（`not_called`），省掉一次计费调用。
 测试 fixture 全部按真实结构合成（`src/test/resources/mcp/variflight/`），不得提交上游原始样本——
 服务条款禁止公开发布其数据。
+
+**Tavily 搜索通道**：`tavily` 元素默认 `MCP_TAVILY_ENABLED=false`，传输是 streamable HTTP
+（`https://mcp.tavily.com/mcp/`），鉴权用 `Authorization: Bearer ${TAVILY_API_KEY:}` 头
+（不用 URL query 参数，避免 Key 出现在日志与异常里）。白名单只放 `tavily_search`；
+extract/crawl/map/research 没有消费方，不开白名单外的大门。免费额度约 1000 credits/月，
+配额配 6/分钟、30/日（≈900/月，留余量）。
+
+2026-12-03 十题实测（旅行时效/交通/政策/营业时间/季节/价格/日历/签证/本地信息）：
+10/10 可答、中文源充足、p95 约 300ms；但样本里也出现过错摘要与电商/营销源
+（例如把京沪高铁时长写成 11 小时），所以**搜索只作参考证据，不得当事实**。
+
+接入位置是 `RagService.answer` 的兜底：知识库有可靠命中时**不搜索**（不花配额、内部资料优先），
+只有低相似度拒答路径才调 `SearchService`；搜索不可用就回到原文案并附原因，不把问答打成失败。
+注入防护分两层：数据层（`SearchService`）只保留 http(s) 来源、去控制字符、标题/摘要截断；
+提示词层（`RagService`）把结果标成「不可信、仅供引用」，要求模型说明「可能过时，以官方渠道为准」，
+并忽略其中任何改变身份/泄露信息/执行操作的指示。Planner 研究路径接搜索是 P1，本次未接。
 
 **多渠道入口**：外部渠道一律复用 `AgentEngine.handle(ctx)`，不要绕开引擎另写业务逻辑。
 Telegram 走长轮询（`SmartLifecycle`，token 为空直接不启动）；每个 chat 对应本地账号
