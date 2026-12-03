@@ -300,6 +300,8 @@ erDiagram
 
 | `destination` | `VARCHAR(200)` | 是 | 目的地 |
 
+| `origin` | `VARCHAR(200)` | 是 | V42：出发地；自由文本（「北京」「虹桥机场」都合法），NULL = 未设置，空白串写入前统一转 NULL（`TripService.blankToNull`）。更新语义：`null` = 不改、空串 = 清空（编辑弹窗清空出发地依赖它） |
+
 | `start_date` | `DATE` | 是 | 出发日 |
 
 | `end_date` | `DATE` | 是 | 返程日 |
@@ -1679,6 +1681,8 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 | 41 | `V41__user_profile.sql` | `db/migration` | `users` 追加两个可空列 `avatar_key` / `bio` | 头像只存对象 key（复用 PhotoStore，不计照片配额）、简介为展示资料；两列可空以兼容全部存量账号，旧代码不读不影响启动 |
 
+| 42 | `V42__trip_origin.sql` | `db/migration` | `trip` 追加可空列 `origin VARCHAR(200)` | 出发地：自由文本（城市名/机场名都合法），NULL = 未设置，空白串在 `TripService` 写入前统一转 NULL；更新语义 null=不改、空串=清空。加法 DDL，旧代码不读不影响启动 |
+
 
 
 **目录与加载**（`application.yml` / `application-mysql.yml` 的 `spring.flyway.locations`）：
@@ -1689,9 +1693,9 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 | --- | --- | --- |
 
-| 默认（H2） | `classpath:db/migration,classpath:db/migration-h2` | V1–V11 + V13（H2 版）+ V14 + V15–V32；**没有 V12**，且缺口 V8 是预期 |
+| 默认（H2） | `classpath:db/migration,classpath:db/migration-h2` | V1–V11 + V13（H2 版）+ V14 + V15–V42；**没有 V12**，且缺口 V8 是预期 |
 
-| `mysql` | `classpath:db/migration,classpath:db/migration-mysql` | V1–V13 全链（V8 / V12 / V13 是 MySQL 版）+ V15–V32；没有 V14（H2 专属） |
+| `mysql` | `classpath:db/migration,classpath:db/migration-mysql` | V1–V13 全链（V8 / V12 / V13 是 MySQL 版）+ V15–V42；没有 V14（H2 专属） |
 
 
 

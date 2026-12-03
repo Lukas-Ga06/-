@@ -1,6 +1,6 @@
 # 开发与配置指南
 
-> 状态：当前事实 | 最后验证：2026-11-28 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
+> 状态：当前事实 | 最后验证：2026-12-02 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
 
 ## 环境变量
 
@@ -12,6 +12,8 @@
 | `LLM_API_KEY` | 可选 | Agent 全部走规则规划器：意图识别、方案生成、文案润色使用内置模板与规则，主流程可跑，效果弱于模型 |
 | `AMAP_KEY` | 可选 | 后端城市 POI 走「大模型生成坐标 + OSM Nominatim」兜底路径，速度较慢；类型为高德「Web 服务」Key |
 | `VITE_AMAP_KEY` / `VITE_AMAP_SECURITY_CODE` | 行程地图必需 | 高德「Web 端(JS API)」Key 与配套安全密钥，写入 `travel-agent-web/.env.local`；未配置时行程地图显示配置提示 |
+| `MCP_ENABLED` / `MCP_12306_ENABLED` | 可选 | 外部 MCP 工具默认不接入；12306 车次走本机 stdio（`npx 12306-mcp`），开启前需本机能访问 `kyfw.12306.cn`，未开启时只用内置工具（详见下文「MCP 外部工具」） |
+| `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` | 可选（已设默认） | 自驾油费估算参数（默认 7.5L/100km、8.0 元/L）；只影响交通对比里的估算展示，不接实时油价，必须随费用一起展示参数 |
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
 
@@ -122,6 +124,24 @@ HIGH 风险只表示"方案需要显式确认"（超预算），不是"抛异常
 提取的参数提示供 LLM 生成参数。`IntentAgent` 只在 LLM 路径产出 `INVOKE_TOOL`，且必须命中
 已注册的可调用工具（`mcp_*` 或内置白名单 `ocr_invoice`，否则拦回规则引擎）；规则路径永远不产出该意图，保证离线行为可预期。
 单个 server 接入失败只告警，**不允许**让 MCP 故障阻断应用启动。
+
+每个 server 另有 `enabled` 开关（默认 true）：yml 里预置了需要 Token 的托管服务时，本地只开自己有凭据的那个。
+禁用的 server 不接入、也不出现在 `/api/system/status` 的 `mcpServers` 里——禁用是配置意图，不是接入失败。
+HTTP 传输支持 `headers` 注入鉴权头，值写 `${ENV:}` 占位（Key 不落仓库）；空值不会发出，
+`Content-Type` / `Accept` / `Mcp-Session-Id` 三个协议头不允许被配置覆盖（启动时报错，不静默忽略）。
+
+**12306 车次通道**：`train12306` 元素默认 `MCP_12306_ENABLED=false`，传输是 stdio
+（`npx -y 12306-mcp@0.3.10`），不需要 Token；开启前确认本机能访问 `kyfw.12306.cn`，
+npx 首启会下载包（`timeout-ms` 默认 40s）。工具以 `mcp_train12306_*` 注册，白名单只放行
+`get-tickets` 与 `get-current-date`；`TrainQueryService` 走 `ToolRegistry` → `McpAgentTool`
+（限流 30 次/分钟、连续 3 次失败熔断），被拒绝即映射为 UNAVAILABLE 快速降级，不排队。
+**为什么不是 ModelScope 上那个托管镜像**：它的启动初始化要解析 `kyfw.12306.cn/otn/lcQuery/init`
+里的 `lc_search_url`，该地址现在 302 跳登录页，服务启动即退出（2026-12-02 实测
+`12306-mcp-server@1.0.1`）；上游 `12306-mcp` 仍在维护，契约已用真实探针验证。
+HTTP 传输 + `headers` 注入的能力仍然保留，供其它托管 server 使用。
+**当前能力边界**：第三方包不是 12306 官方 API，车次/票价/余票可能滞后；余票是「有 / 无 / 数字」
+的原始文本，不要当成精确库存。结构化「火车 vs 自驾」对比与规划链路接线尚未完成，
+当前只有 `TrainQueryService` 这一层查询能力。
 
 **多渠道入口**：外部渠道一律复用 `AgentEngine.handle(ctx)`，不要绕开引擎另写业务逻辑。
 Telegram 走长轮询（`SmartLifecycle`，token 为空直接不启动）；每个 chat 对应本地账号

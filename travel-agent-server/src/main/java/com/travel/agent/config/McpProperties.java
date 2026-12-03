@@ -27,6 +27,9 @@ import java.util.Map;
  *         timeout-ms: 20000                   # 单次 JSON-RPC 等待（含握手）
  *       - name: wiki
  *         url: http://localhost:8807/mcp      # 与 command 二选一（配置了 url 就走 HTTP）
+ *         enabled: true                       # per-server 开关，默认 true（不写即维持原行为）
+ *         headers:                            # 仅 HTTP 传输；托管服务的鉴权在这里注入
+ *           Authorization: ${WIKI_TOKEN:}     # 值支持 ${ENV:} 占位；空值不会发出
  * </pre>
  *
  * 所有新字段都有默认值：既有的 {@code travel.mcp.servers} 配置不写 env / timeout-ms 也能照常启动。
@@ -59,6 +62,26 @@ public class McpProperties {
 
         /** stdio 子进程的环境变量（如高德 Key，建议用 ${ENV:} 占位注入，不落仓库） */
         private Map<String, String> env = new LinkedHashMap<>();
+
+        /**
+         * per-server 开关（默认 true：既有配置不写该字段时行为不变）。
+         *
+         * <p>总开关 {@code travel.mcp.enabled} 仍然优先生效；这个字段只用来单独摘掉某个 server——
+         * 典型场景是 yml 里预置了需要 Token 的托管服务（如 12306 镜像），本地只配了高德 Key。
+         * 禁用后该 server 不接入、不出现在状态快照里，也不会产生一次必然失败的外部连接。
+         */
+        private boolean enabled = true;
+
+        /**
+         * streamable HTTP 传输的自定义请求头（仅对配置了 {@code url} 的 server 生效，stdio 无此概念）。
+         *
+         * <p>用于托管型 MCP 服务的鉴权。值支持 {@code ${ENV:}} 占位，Key 不落仓库；空值由传输层丢弃
+         * （未配置 Token 时不会发出空的 {@code Authorization}）。
+         *
+         * <p>协议关键 Header（{@code Content-Type} / {@code Accept} / {@code Mcp-Session-Id}）由传输层
+         * 负责，配置里出现会被拒绝而不是静默覆盖——覆盖它们会破坏握手或会话，且极难排查。
+         */
+        private Map<String, String> headers = new LinkedHashMap<>();
 
         /** 注册为只读工具（默认 true；架构约定工具层只允许只读，写操作必须走 AgentPlan 确认） */
         private boolean readOnly = true;

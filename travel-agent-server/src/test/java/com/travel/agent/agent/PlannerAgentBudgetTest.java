@@ -3,15 +3,22 @@ package com.travel.agent.agent;
 import com.travel.agent.llm.LlmProperties;
 import com.travel.agent.model.Attraction;
 import com.travel.agent.model.CityCatalog;
+import com.travel.agent.model.ProviderState;
+import com.travel.agent.model.ProviderStatus;
 import com.travel.agent.model.Restaurant;
+import com.travel.agent.model.TransportCompareResult;
+import com.travel.agent.model.TransportOption;
 import com.travel.agent.service.BudgetService;
 import com.travel.agent.service.ItineraryService;
 import com.travel.agent.service.TravelCatalogService;
+import com.travel.agent.service.transport.TransportCompareService;
 import com.travel.agent.tool.ToolInvoker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -75,12 +82,43 @@ class PlannerAgentBudgetTest {
 
     private PlannerAgent planner(ToolInvoker tools, TravelCatalogService catalog, StructuredPlanner structured,
                                  AgentToolLoop toolLoop) {
+        return planner(tools, catalog, structured, toolLoop, mock(TransportCompareService.class));
+    }
+
+    private PlannerAgent planner(ToolInvoker tools, TravelCatalogService catalog, StructuredPlanner structured,
+                                 AgentToolLoop toolLoop, TransportCompareService transport) {
         BudgetService budgetService = mock(BudgetService.class);
         when(budgetService.totalOf(any())).thenReturn(BigDecimal.valueOf(500));
         return new PlannerAgent(tools, catalog, mock(ItineraryService.class), budgetService,
                 usableLlmProperties(), structured, new PlannerDraftSupport(tools), toolLoop,
                 new AgentTaskRecorder(mock(com.travel.agent.service.AgentTraceService.class)),
-                mock(com.travel.agent.rag.RagService.class));
+                mock(com.travel.agent.rag.RagService.class), transport);
+    }
+
+    @Test
+    @DisplayName("消息里能确定出发地时：交通对比挂进 extras（键固定），并携带两侧状态")
+    void transportCompareIsAttachedToPlanExtras() {
+        ToolInvoker tools = tools();
+        TravelCatalogService catalog = mock(TravelCatalogService.class);
+        when(catalog.matchCity(anyString())).thenReturn(city);
+        TransportCompareService compare = mock(TransportCompareService.class);
+        TransportCompareResult result = new TransportCompareResult("太原", "测试市",
+                LocalDate.of(2026, 12, 10), 2,
+                List.of(new TransportOption("train", "G1", "太原南", "测试", "06:38", "10:25", 227,
+                        BigDecimal.valueOf(560), "二等座 ¥280 × 2 人（余票：有）", null, "mcp-train12306",
+                        true, null, Instant.now())),
+                ProviderStatus.of("train", ProviderState.AVAILABLE, null),
+                ProviderStatus.of("driving", ProviderState.UNAVAILABLE, "未配置高德数据源"),
+                Instant.now());
+        when(compare.compare(any())).thenReturn(result);
+
+        AgentContext ctx = context(0L);
+        ctx.setMessage("从太原到测试市三日游，2人");
+        AgentPlan plan = planner(tools, catalog, mock(StructuredPlanner.class), mock(AgentToolLoop.class), compare)
+                .plan(ctx, planIntent(), null);
+
+        assertThat(plan.getExtras().get(TransportCompareResult.EXTRA_KEY)).isSameAs(result);
+        verify(compare).compare(any());
     }
 
     @Test
@@ -124,5 +162,26 @@ class PlannerAgentBudgetTest {
         assertThat(ctx.hasBudgetDegradations()).isFalse();
         verify(toolLoop).run(any(), anyString(), any(), anyInt());
         verify(structured).planNewTrip(any(), any(), anyString(), any(), any(), any(AgentBudget.class));
+    }
+
+    @Test
+    @DisplayName("需求槽位的出发地会落进方案草稿（确认后写 trip.origin）")
+    void originFromSlotsReachesTripDraft() {
+        ToolInvoker tools = tools();
+        TravelCatalogService catalog = mock(TravelCatalogService.class);
+        when(catalog.matchCity(anyString())).thenReturn(city);
+        StructuredPlanner structured = mock(StructuredPlanner.class);
+        AgentToolLoop toolLoop = mock(AgentToolLoop.class);
+        when(toolLoop.run(any(), anyString(), any(), anyInt()))
+                .thenReturn(new AgentToolLoop.LoopResult(false, "测试跳过研究", List.of()));
+        AgentContext ctx = context(30_000L);
+        ctx.setMessage("帮我规划测试市三日游，2人，预算3000元，从南京出发");
+
+        AgentPlan plan = planner(tools, catalog, structured, toolLoop).plan(ctx, planIntent(), null);
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getTripDraft()).isNotNull();
+        assertThat(plan.getTripDraft().getOrigin()).isEqualTo("南京");
+        assertThat(plan.getTripDraft().getDestination()).isEqualTo("测试市");
     }
 }

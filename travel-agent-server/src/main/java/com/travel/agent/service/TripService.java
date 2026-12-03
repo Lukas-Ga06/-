@@ -80,6 +80,7 @@ public class TripService {
                 .userId(userId)
                 .name(req.getName() == null || req.getName().isBlank() ? "我的旅行" : req.getName())
                 .destination(req.getDestination())
+                .origin(blankToNull(req.getOrigin()))
                 .startDate(start)
                 .endDate(start.plusDays(Math.max(days, 1) - 1L))
                 .budget(req.getBudget() == null ? BigDecimal.valueOf(5000) : req.getBudget())
@@ -106,12 +107,21 @@ public class TripService {
         }
     }
 
+    /** 空白串统一按 null 落库：origin 不存空字符串，库里只有「有值」与「未设置」两态 */
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     @Transactional
     public Trip update(Long tripId, Long userId, TripDtos.TripRequest req) {
         Trip trip = getOwned(tripId, userId);
         LocalDate oldStart = trip.getStartDate();
         if (req.getName() != null) trip.setName(req.getName());
         if (req.getDestination() != null) trip.setDestination(req.getDestination());
+        // 出发地的更新语义与 destination 不同：null=不改，空串=清空（编辑弹窗清空出发地靠它）
+        if (req.getOrigin() != null) {
+            trip.setOrigin(blankToNull(req.getOrigin()));
+        }
         LocalDate newStart = Dates.parseDate(req.getStartDate(), "开始日期");
         LocalDate newEnd = Dates.parseDate(req.getEndDate(), "结束日期");
         if (newStart != null) trip.setStartDate(newStart);
@@ -199,6 +209,7 @@ public class TripService {
                 .userId(userId)
                 .name(draft.getName())
                 .destination(draft.getDestination())
+                .origin(blankToNull(draft.getOrigin()))
                 .startDate(draft.getStartDate())
                 .endDate(end)
                 .budget(draft.getBudget())

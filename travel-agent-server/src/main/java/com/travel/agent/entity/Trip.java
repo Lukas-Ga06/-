@@ -37,6 +37,10 @@ public class Trip {
     @Column(length = 200)
     private String destination;
 
+    /** 出发地（可空）：自由文本，与 destination 同宽；空白串统一按 null 落库 */
+    @Column(length = 200)
+    private String origin;
+
     @Column(name = "start_date")
     private LocalDate startDate;
 

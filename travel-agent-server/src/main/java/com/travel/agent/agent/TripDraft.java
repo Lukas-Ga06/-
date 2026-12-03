@@ -17,6 +17,8 @@ import java.util.List;
 public class TripDraft {
     private String name;
     private String destination;
+    /** 出发地（可空）：来自需求槽位的「从X出发」解析结果，确认后落到 trip.origin */
+    private String origin;
     private LocalDate startDate;
     private Integer days;
     /** 同行人数（FR-01）：确认后落到 trip.party_size；为空按 1 人 */

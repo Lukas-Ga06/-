@@ -643,6 +643,72 @@
   margin-top: 12px;
 }
 
+/* 交通对比（确认弹窗）：默认折叠成一行摘要，展开才渲染对比卡，避免把 diff 挤出首屏 */
+
+.plan-transport {
+  margin: 4px 0 14px;
+}
+
+/* 黄历卡（确认弹窗）：与交通对比同层；没有数据时前端整块不渲染 */
+.plan-almanac {
+  margin: 4px 0 14px;
+}
+
+.pt-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pt-toggle:hover {
+  border-color: var(--border-strong);
+}
+
+.pt-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pt-icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.pt-label {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pt-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.pt-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  color: var(--text-3);
+}
+
+.pt-body {
+  margin-top: 8px;
+}
+
 .plan-fingerprint {
   display: flex;
   flex-wrap: wrap;

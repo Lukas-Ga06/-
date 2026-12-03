@@ -1,6 +1,6 @@
 # 代码结构手册（Code Structure）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
 
 > 目的：让「新功能该放哪个包、哪个类」有唯一答案，让新接手的同学 10 分钟建立代码地图。
 > 本手册随「代码框架整理」引入，与源码同步维护；与代码不一致时**以代码为准**，并在同一次改动里修文档。
@@ -64,14 +64,14 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 
 ---
 
-## 3. 包职责（后端 313 个主代码文件 / 17 个包）
+## 3. 包职责（后端 335 个主代码文件 / 17 个包）
 
 | 包 | 文件数 | 职责 | 关键类 |
 | --- | --- | --- | --- |
 | `agent` | 36 | Agent 引擎：状态机、四个 Agent、任务图调度、上下文、计划、会话记忆、待确认方案、对话式日程/攻略命令 | `AgentEngine`、`Coordinator`、`PlanReviewLoop`、`PlannerAgent`、`StructuredPlanner`、`PlanConfirmationService`、`ScheduleCommandHandler`、`ScheduleCommandParser`、`KnowledgeCommandHandler`、`InvoiceCommandHandler` |
 | `controller` | 18 | REST API + SSE 流式接口 | `AgentController`、`TripController`、`TravelKnowledgeController`、`CityController`、`CityPlaceController`、`TripBudgetController`、`SystemController` |
-| `service` | 69 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复 / 城市补全；发票识别在子包 `service/ocr` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`CitySearchService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties` |
-| `tool` | 16 | `AgentTool` 契约、只读注册表、风险分级、调用入口、内置只读工具（含 `ocr_invoice`） | `ToolRegistry`、`ToolInvoker`、`SafetyInterceptor`、`QueryTravelKnowledgeTool` |
+| `service` | 77 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复 / 城市补全；发票识别在子包 `service/ocr`，交通数据在子包 `service/transport`，黄历在子包 `service/almanac` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`CitySearchService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties`；`service/transport`：`TrainQueryService`；`service/almanac`：`AlmanacService` |
+| `tool` | 16 | `AgentTool` 契约、只读注册表、风险分级、调用入口、内置只读工具（含 `ocr_invoice`、`query_almanac`） | `ToolRegistry`、`ToolInvoker`、`SafetyInterceptor`、`QueryTravelKnowledgeTool`、`AlmanacTool` |
 | `rag` | 15 | Embedding（本地哈希 / OpenAI 兼容）、向量库、检索、引用、知识库引导与版本化 | `RagService`、`RagCitation`、`InMemoryVectorStore`、`RagBootstrap` |
 | `repository` | 32 | Spring Data JPA 仓储 | — |
 | `entity` | 32 | JPA 实体（表结构以 Flyway 迁移为准） | `Trip`、`ItineraryItem`、`TripEvent`、`AgentTask`、`AgentRunEvent`、`PlanOutbox` |
@@ -79,7 +79,7 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 | `config` | 15 | 配置属性、安全/异步/时区/追踪、引导数据 | `AmapProperties`、`SecurityConfig`、`DataInitializer` |
 | `security` | 11 | JWT、Cookie、访问票据、限流、用户上下文 | `JwtService`、`RateLimitFilter`、`AccessTicketService` |
 | `dto` | 16 | 传输对象（请求/响应），按业务模块聚合 | `AgentDtos`、`AgentTraceDtos`、`TripDtos`、`TravelReviewDtos`、`CityDtos`、`ApiResponse` |
-| `model` | 9 | 领域模型（不落库的只读数据） | `CityCatalog`、`Attraction`、`WeatherInfo` |
+| `model` | 9 | 领域模型（不落库的只读数据）；黄历在子包 `model/almanac` | `CityCatalog`、`Attraction`、`WeatherInfo`、`AlmanacInfo` |
 | `channel` | 7 | 多渠道入口：Telegram / 微信公众号 / 通用 Webhook | `TelegramBotService`、`WebhookChannelController` |
 | `llm` | 9 | 统一 LLM 接口（OpenAI-compatible）+ 规则实现 + 委派降级 | `LlmClient`、`DelegatingLlmClient` |
 | `util` | 10 | 通用工具（城市名、坐标、日期、分页、重复规则） | `CityNames`、`CoordinateTransform`、`Paging` |
@@ -152,7 +152,8 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 | 新 Agent 意图 | `IntentResult` 常量 → `IntentAgent`（LLM 提示 + 规则兜底）→ `AgentEngine` 路由 → 对应 Handler | 会落库的意图要同步票据只读拦截集合 `TICKET_READONLY_BLOCKED_INTENTS` |
 | 新任务图节点 | 引擎/审核闭环的调用点用 `Coordinator.dispatch` / `dispatchAll` 声明 `TaskSpec` | 依赖写死、运行期不改图、模型不参与调度（ADR-011） |
 | 新只读工具 | `tool/impl/XxxTool implements AgentTool`，在 `ToolRegistry` 注册 | `readOnly=true`；写操作必须走 `AgentPlan` + 确认 |
-| 新外部数据源 | `service/Xxx...Service`（REST）或 `mcp/`（MCP 通道） | 一律 fail-soft，失败降级不阻断规划 |
+| 本地历法 / 黄历 | `service/almanac/AlmanacService` + `model/almanac/` + `tool/impl/AlmanacTool` | 纯本地计算，不联网；规划文案只追加参考，不参与交通/天气/安全判断 |
+| 新外部数据源 | `service/Xxx...Service`（REST）或 `mcp/`（MCP 通道） | 一律 fail-soft，失败降级不阻断规划；车次这类需要结构化对比的外部数据放 `service/transport/`，且必须经 `ToolRegistry` 调 MCP 工具，不另建 HTTP 客户端 |
 | 新配置项 | `config/XxxProperties` + `application.yml`（环境变量占位） | 不新增散落的 `@Value` |
 | 新实体/表 | `entity/` + `repository/` + `db/migration*/V*.sql` | 只新增迁移，不改已应用脚本（Flyway checksum） |
 | 新前端页面 | `pages/Xxx/index.tsx` + `App.tsx` 路由 + `api/` + `types/` | 懒加载 + `Protected` 包裹 |

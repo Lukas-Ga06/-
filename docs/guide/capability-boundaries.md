@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-02 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -24,6 +24,7 @@
 | 路线 / 转场 | haversine 直线估算 | `estimated` | `source=estimated`；真实路况不可得时不画实线 |
 | 价格 | 本地参考价，无房态/库存 | `reference-estimate` | 价格旁固定免责声明 |
 | 天气 | **Open-Meteo 真实预报**（免费、无需 Key） | `real` | 不可用即如实说明；依赖天气的修改直接拒绝（见 §3） |
+| 黄历 | **lunar-java 本地历法计算**（农历 / 干支 / 宜忌） | `local`（传统文化参考） | `source=lunar-java（本地计算）`；固定附「传统文化参考」提示（见 §1.8） |
 | 地图 | 未配 `VITE_AMAP_KEY` 时走 OSM / OpenFreeMap 底图 | 可降级 | 地图不可用时明确提示「时间轴仍可用」 |
 
 空闲时段查询（`QUERY_FREE_TIME`）同样是本地确定性计算：窗口固定 08:00–22:00；只有开始时间的日程与行程条目按 1 小时估算占用（与 `PlanInspector#endOf` 同口径），没有具体时间的日程不阻塞、只在回答里列为「未计入占用」；日期范围默认明天、最多 7 天，建议槽位从空闲段起点按 30 分钟对齐、每天最多 2 个。
@@ -152,6 +153,19 @@
 - **交付状态（2026-11-30）**：导入/导出目前只有 API（`GET /api/footprints/export`、`POST /api/footprints/import`），
   记录页还没有按钮；M5 前端批次落地前，用户无法在界面上自助迁移数据。
 
+### 1.8 黄历口径（lunar-java 本地计算）
+
+- **纯本地计算**：农历转换、干支与宜忌来自 `cn.6tail:lunar:1.7.8`，不联网、不消耗模型调用；
+  固定版本便于回归，升级时先复核闰月 / 春节 / 年末的固定日期断言。
+- **两种入口，一份数据**：规划有出发日期时在方案文案追加「黄历参考」；问答经只读工具
+  `query_almanac`（`date` 可省略，默认今天）返回完整宜忌词条。两者都走 `AlmanacService`。
+- **只作传统文化参考**：`travelAdvice` 只判断宜/忌词条里是否出现「出行」（两侧同时出现按忌处理），
+  不参与交通、天气、安全或行程可行性判断；所有对用户可见的结果固定附免责提示。
+- **没有日期就不生成**：规划没有出发日期时不查询、不追加；黄历计算失败只省略摘要，
+  不阻断方案生成与确认。
+- **宜忌是库的原始词条，不是我们的结论**：`suitable` / `unsuitable` 原样透传，不做语义合并；
+  「宜出行」只表示词条中出现「出行」，不代表对具体行程的吉凶判断。
+
 ## 2. 可选增强（显式配置后才生效）
 
 | 增强 | 开启方式 | 开启后得到什么 | 失败/关闭时的实际行为 |
@@ -160,6 +174,8 @@
 | 语义 Embedding | `EMBEDDING_ENABLED=true` + `EMBEDDING_API_KEY` | 真实语义检索 | 进程内**永久锁存**回本地哈希；切换模型必须清库重建（见 [架构](architecture.md) §7） |
 | 高德 POI / 路线 | `AMAP_KEY`（Web 服务 Key） | 真实 POI、驾车路线与折线 | QPS 限流/失败时回落估算并标注 `source=estimated`；状态接口 `routeProvider` 如实报 `estimated` |
 | 高德 MCP | `MCP_ENABLED=true` + `AMAP_MAPS_API_KEY` | 模型可调用 `mcp_amap_*` 工具 | 单个 server 失败只告警，不影响启动 |
+| 12306 车次 | `MCP_12306_ENABLED=true`（本机需能访问 `kyfw.12306.cn`） | 真实车次、到发站、历时与二等座票价/余票文本，进入火车 vs 自驾对比 | 未开启时火车侧状态 `not_configured`；包启动失败/查询超时为 `unavailable`，自驾侧照常返回 |
+| 自驾费用估算 | 默认生效，可用 `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` 调参 | 油费 = 距离 × 百公里油耗 × 油价；过路费取高德返回值 | 过路费缺失时只报油费并标注「不含过路费」，**不折成 0 元**；估算参数随费用一起展示 |
 | 前端高德底图 | `VITE_AMAP_KEY` + `VITE_AMAP_SECURITY_CODE` | JS API 地图与真实折线 | 回退 OSM 底图 |
 | Redis 限流 | `RATE_LIMIT_STORE=redis` | 多实例共享配额 | fail-open 放行并记指标 |
 | S3 照片 | `PHOTOS_STORE=s3` + `S3_*` | 对象存储 | 写入失败返回 500，不静默丢文件 |
@@ -235,6 +251,7 @@
 | 「路线未配高德时为本地估算，界面标注 estimated」 | 「高德实时路线」 |
 | 「酒店价格为参考估算，无实时库存」 | 「实时房价」 |
 | 「配置后可选择的发票识别：识别结果先给你核对，确认后才落账」 | 「自动报销 / 发票自动入账（无需核对）」 |
+| 「黄历宜忌只作传统文化参考，不影响行程安排」 | 「按黄历择日决定能否出行」 |
 | 「桌面 Web 布局（≤1080px 收成图标栏）；手机可打开但不承诺移动布局」 | 「移动端 App」「手机端体验完整」 |
 
 相关文档：[真实外部验收](../ACCEPTANCE.md) · [架构与核心设计](architecture.md) · [开发与配置](../DEVELOPMENT.md)

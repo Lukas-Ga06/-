@@ -296,6 +296,42 @@
         },
         "type" : "object"
       },
+      "AlmanacInfo" : {
+        "properties" : {
+          "disclaimer" : {
+            "type" : "string"
+          },
+          "ganzhi" : {
+            "type" : "string"
+          },
+          "lunarDate" : {
+            "type" : "string"
+          },
+          "solarDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "suitable" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "travelAdvice" : {
+            "type" : "string"
+          },
+          "unsuitable" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAccountExport" : {
         "properties" : {
           "code" : {
@@ -1724,6 +1760,9 @@
       },
       "ConfirmationRequest" : {
         "properties" : {
+          "almanac" : {
+            "$ref" : "#/components/schemas/AlmanacInfo"
+          },
           "contentHash" : {
             "type" : "string"
           },
@@ -1738,6 +1777,9 @@
           },
           "summary" : {
             "type" : "string"
+          },
+          "transport" : {
+            "$ref" : "#/components/schemas/TransportCompareResult"
           }
         },
         "type" : "object"
@@ -2904,6 +2946,20 @@
         },
         "type" : "object"
       },
+      "ProviderStatus" : {
+        "properties" : {
+          "hint" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ProvinceStat" : {
         "properties" : {
           "cityCount" : {
@@ -3405,6 +3461,90 @@
         },
         "type" : "object"
       },
+      "TransportCompareResult" : {
+        "properties" : {
+          "departure" : {
+            "type" : "string"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "driving" : {
+            "$ref" : "#/components/schemas/ProviderStatus"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransportOption"
+            },
+            "type" : "array"
+          },
+          "passengers" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "queriedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "train" : {
+            "$ref" : "#/components/schemas/ProviderStatus"
+          },
+          "travelDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TransportOption" : {
+        "properties" : {
+          "arriveTime" : {
+            "type" : "string"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "costDescription" : {
+            "type" : "string"
+          },
+          "dataSource" : {
+            "type" : "string"
+          },
+          "departTime" : {
+            "type" : "string"
+          },
+          "distanceKm" : {
+            "type" : "number"
+          },
+          "durationMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "estimatedCost" : {
+            "type" : "number"
+          },
+          "fromStation" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "queriedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "toStation" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "unavailableReason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "TransportStat" : {
         "properties" : {
           "count" : {
@@ -3765,6 +3905,11 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "origin" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "partySize" : {
             "format" : "int32",
             "maximum" : 20,
@@ -3801,6 +3946,9 @@
             "type" : "integer"
           },
           "name" : {
+            "type" : "string"
+          },
+          "origin" : {
             "type" : "string"
           },
           "partySize" : {

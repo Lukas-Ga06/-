@@ -175,6 +175,9 @@ public class McpToolBridge implements SmartLifecycle {
         if (!properties.isEnabled()) {
             List<McpServerStatus> configured = new ArrayList<>();
             for (McpProperties.Server server : properties.getServers()) {
+                if (!server.isEnabled()) {
+                    continue;
+                }
                 configured.add(new McpServerStatus(displayName(server), false, 0, null));
             }
             status = new McpStatusSnapshot(false, false, 0, List.copyOf(configured), null);
@@ -184,6 +187,11 @@ public class McpToolBridge implements SmartLifecycle {
         running = true;
         entries.clear();
         for (McpProperties.Server server : properties.getServers()) {
+            if (!server.isEnabled()) {
+                // 禁用是显式配置，不是失败：不进状态快照，也不产生一次必然失败的外部连接
+                log.info("MCP 服务器 [{}] 已按配置禁用（enabled=false），跳过接入", displayName(server));
+                continue;
+            }
             entries.add(connect(server));
         }
         int totalTools = entries.stream().filter(ServerEntry::connected)
@@ -204,8 +212,16 @@ public class McpToolBridge implements SmartLifecycle {
         McpGovernor governor = new McpGovernor(name, server);
         McpConnection connection = null;
         try {
-            McpTransport transport = server.getUrl() != null && !server.getUrl().isBlank()
-                    ? new HttpMcpTransport(server.getUrl(), server.getTimeoutMs())
+            boolean http = server.getUrl() != null && !server.getUrl().isBlank();
+            if (!http && (server.getCommand() == null || server.getCommand().isEmpty())) {
+                // enabled 打开却既没有 url 也没有 command 是配置错误：按该 server 接入失败上报，不静默忽略
+                throw new IllegalStateException("未配置 url 或 command，无法接入");
+            }
+            if (!http && server.getHeaders() != null && !server.getHeaders().isEmpty()) {
+                log.warn("MCP 服务器 [{}] 走 stdio 传输，headers 配置无效（只有 HTTP 传输支持自定义 Header）", name);
+            }
+            McpTransport transport = http
+                    ? new HttpMcpTransport(server.getUrl(), server.getTimeoutMs(), server.getHeaders())
                     : new StdioMcpTransport(server.getCommand(), server.getEnv(), server.getTimeoutMs());
             connection = new TimedMcpConnection(transport, objectMapper, times);
             connection.initialize("travel-agent", "0.1.0");

@@ -16,6 +16,8 @@ export interface GuideInput {
 export interface PlanFormState {
   mode: PlanMode;
   destination: string;
+  /** 出发地（可选）：留空表示不指定，编译需求时只有非空才输出「出发地：」行 */
+  origin: string;
   /** 出行时间两种形态：直接给天数，或给具体日期范围 */
   days: number | null;
   startDate: string | null;
@@ -83,6 +85,7 @@ export function emptyPlanForm(): PlanFormState {
   return {
     mode: 'guides',
     destination: '',
+    origin: '',
     days: null,
     startDate: null,
     endDate: null,
@@ -157,6 +160,7 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
   const usableGuides = form.guides.filter((g) => g.content.trim().length > 0);
   const rows: RequirementRow[] = [
     { key: 'destination', label: '目的地', value: form.destination.trim(), required: true },
+    { key: 'origin', label: '出发地', value: form.origin.trim(), required: false },
     { key: 'time', label: '出行时间', value: timeText(form), required: true },
     { key: 'companions', label: '同行人员', value: describeCompanions(form), required: true },
     { key: 'budget', label: '预算', value: budgetText(form), required: false },
@@ -195,6 +199,9 @@ export function compilePlanPrompt(form: PlanFormState): string {
     '请为我规划一次旅行。以下是结构化表单提交的完整需求，信息以本条消息为准，无需再次向我确认这些字段。',
   );
   lines.push(`目的地：${form.destination.trim()}`);
+  if (form.origin.trim()) {
+    lines.push(`出发地：${form.origin.trim()}`);
+  }
   lines.push(`出行时间：${describeTime(form)}`);
   lines.push(`同行人员：${describeCompanions(form)}`);
   lines.push(`预算：${budgetText(form)}`);
