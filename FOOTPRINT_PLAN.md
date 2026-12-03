@@ -1,18 +1,19 @@
 # 足迹模块迭代任务清单
 
-> 基线核查：2026-11-30，基于 V37 迁移与当前代码事实。执行纪律以 `AGENTS.md` 为准；本文件是路线图，不是提交说明。
+> 基线核查：2026-11-30，基于 V37 迁移与当前代码事实；2026-12-03 随 PR #60 更新进度（批次一至四均已合入 main，PR #60 为上线前质量债收尾）。执行纪律以 `AGENTS.md` 为准；本文件是路线图，不是提交说明。
 > 图例：**D**=决策项 · **E**=速赢（≤1 天）· **F**=前置改造 · **M**=中等（2-4 天）
 
-## 进度（2026-11-30 13:45）
+## 进度（2026-12-03 14:40）
 
 | 状态 | 任务 |
 | --- | --- |
-| ✅ 已完成并推送 `feat/footprint-batch1`（PR #39 待合） | E3 筛选参数、E5 GeoJSON、E6 九张上限、E7 压缩缩略图（提交 8f987c5 + 9111345）。落地细节：4 个命名查询收口为 Specification；第 10 张 400；EXIF 方向已处理、`variant=thumb` 懒生成（D2 已定）；GeoJSON 实际 582KB、35 要素（34 省级 + 九段线） |
-| ✅ 批次二已推送 origin（PR #39，origin 更新至 a205abf） | F1 V38（192da6e）、E4 种子（5279cc2）、E2 时间线（1191242）、E1 瀑布流（0b6808b）；36 文件 +3772/−82。偏离计划的 3 处决定均接受：记录页独立路由 `/footprint/records`、RecordsPage chunk 不进 precache、stayDays NULL 不按 1 天兜底 |
-| ✅ 推送前补 3 件（c37c104 + dca3db5） | ① 时间线截断提示：**口径修正**——不用 `/years` 的 count（它只按用户聚合，带 keyword/province/city 筛选时会把「2 条命中」误判成「共 40 条」），改用列表分页 `total`（同一次请求、同一筛选口径），文案「该年共 N 条，仅显示最近 200 条」；② 停留天数缺失：`missingStayDaysCount` 与内联标注在 1191242 就已存在（「静默跳过」不成立），本轮只把呈现对齐花费——独立注记行「含 N 条未填停留天数」；③ 视觉基线 `12-footprint` / `13-records`：`test:visual` 11 张连续两次通过；地图画布是 WebGL + 飞入/环绕动画，逐像素不可复现，故 `12-footprint` 遮掉 `.fp-main` 只锁页头/统计条/行程侧栏 |
+| ✅ 已完成并合入 main（PR #39） | E3 筛选参数、E5 GeoJSON、E6 九张上限、E7 压缩缩略图（提交 8f987c5 + 9111345）。落地细节：4 个命名查询收口为 Specification；第 10 张 400；EXIF 方向已处理、`variant=thumb` 懒生成（D2 已定）；GeoJSON 实际 582KB、35 要素（34 省级 + 九段线） |
+| ✅ 已完成并合入 main（PR #39，批次二） | F1 V38（192da6e）、E4 种子（5279cc2）、E2 时间线（1191242）、E1 瀑布流（0b6808b）；36 文件 +3772/−82。偏离计划的 3 处决定均接受：记录页独立路由 `/footprint/records`、RecordsPage chunk 不进 precache、stayDays NULL 不按 1 天兜底 |
+| ✅ 已合入 main（推送前补 3 件：c37c104 + dca3db5） | ① 时间线截断提示：**口径修正**——不用 `/years` 的 count（它只按用户聚合，带 keyword/province/city 筛选时会把「2 条命中」误判成「共 40 条」），改用列表分页 `total`（同一次请求、同一筛选口径），文案「该年共 N 条，仅显示最近 200 条」；② 停留天数缺失：`missingStayDaysCount` 与内联标注在 1191242 就已存在（「静默跳过」不成立），本轮只把呈现对齐花费——独立注记行「含 N 条未填停留天数」；③ 视觉基线 `12-footprint` / `13-records`：`test:visual` 11 张连续两次通过；地图画布是 WebGL + 飞入/环绕动画，逐像素不可复现，故 `12-footprint` 遮掉 `.fp-main` 只锁页头/统计条/行程侧栏 |
 | ✅ CI 视觉门禁 | Linux CI 报 12/13 缺 `-chromium-linux.png`（此前只提交了 win32 基线）；从 CI actual 补交两张 Linux 基线（a205abf），与 win32 版视觉一致，仅字体抗锯齿差异 |
-| ➡️ 推送后顺序 | ✅ 已推送并更新 PR #39（分支上原本就有该 PR，未新建）→ ① 顺手小 PR（3 处文档漂移、`.gitignore` 加 `.codebuddy/` `.workbuddy/`、本文件入库）→ ② 批次三 M1 标签(V39) → M2 心愿单(V40) → M6 头像(V41)，**并行时迁移号必须按此预分配**；M1 顺手做列表响应带 `coverThumbUrl`；M6 会打红 `11-profile.png` 基线需 update → ③ 到 M4/M5 前正式确认 D1=并存、D3=EasyExcel → ④ 批次四 M3 统计页 → M4 地图 → M5 导入导出 → ⑤ 收尾：`e2e:isolated` 全链路（本轮已跑通 20 条）+ 真实 OSS 验原图/缩略图写读删；另：`mvn verify` 存在与足迹无关的 `SystemControllerStatusTest` 偶发失败（`isoAt` 整秒时省略秒），建议单独修 |
-| 📋 排队 | M1 标签、M2 心愿单、M6 头像（不依赖 D1/D3，可直接开）→ M3 统计页 → M4 地图（需 D1=并存）→ M5 导入导出（需 D3=EasyExcel）。**PWA 决策已定**：不移 echarts 出 precache——Trip 页抽屉（TripDrawers）静态依赖 BudgetChart→echarts，而 Trip 页正是 runtimeCaching 唯一保障的离线场景；新页面按 RecordsPage 同策略逐页 globIgnores |
+| ✅ 批次三 / 四主体已合入 main | 批次三：M1 标签（V39，916e5ab）、M2 心愿单（V40，1028f8f）、M6 头像（V41，f45507c）；批次四：M3 统计页（0e9a53a）、M4 省份地图（b63c706）、M5 导入导出（前端 9ed2aa4）。D1=并存、D3=EasyExcel 均已按计划落地；迁移号 V38–V41 未被追改。另：`mvn verify` 的 `SystemControllerStatusTest` 偶发失败（`isoAt` 整秒时省略秒）**已由独立修复处理，不是本分支修的** |
+| ✅ 本分支 `feat/footprint-stats-complete`（PR #60，2026-12-03 收尾） | 承接 M3 统计页 / M4 省份地图：统计页省份缺口提示与地图空态/失败重试在本分支补齐；省份自动补全（城市白名单 + 启动幂等回填，1c9d58d）、记录墙编辑补录闭环（ce214b2）、文档同步（f831423）、Linux 视觉基线（3afcc32）。收尾批次：drive/walk 标签映射修正、E4 种子补 district、StatsPage/ProvinceMap 用例补齐、合并 `origin/main` 并同步文档漂移。**PWA 决策不变**：不移 echarts 出 precache——Trip 页抽屉（TripDrawers）静态依赖 BudgetChart→echarts，而 Trip 页正是 runtimeCaching 唯一保障的离线场景；新页面按 RecordsPage 同策略逐页 globIgnores |
+| 📋 收尾（不属代码批次） | `e2e:isolated` 全链路（本轮已跑通 20 条）+ 真实 OSS 验原图/缩略图写读删，仍是上线前的人工验收项 |
 | 📎 已入库 | 本文件随文档 PR 入库；`.codebuddy/`、`.workbuddy/` 已加进 `.gitignore` |
 
 ## 0. 对照原方案的 3 处修正

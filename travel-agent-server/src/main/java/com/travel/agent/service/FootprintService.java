@@ -56,6 +56,9 @@ import java.util.stream.Collectors;
  *
  * <p>标签是用户私有词表（V39）：保存足迹时按名字惰性创建并复用（忽略大小写），
  * 列表一次取回本页绑定避免逐卡查询；删标签只解绑、不删足迹。
+ *
+ * <p>省份自动补全只在新建与行程同步时发生：只填空值、按 {@link CityProvinceResolver} 的城市白名单，
+ * 显式值永远优先；修改接口不补——用户把省份清空就是明确表示「不知道」，不能被悄悄填回去。
  */
 @Service
 @RequiredArgsConstructor
@@ -72,6 +75,7 @@ public class FootprintService {
     private final TripService tripService;
     private final ItineraryItemRepository itineraryItemRepository;
     private final FootprintItinerarySync itinerarySync;
+    private final CityProvinceResolver cityProvinceResolver;
     private final PhotoStore storage;
     private final PhotoQuotaService photoQuotaService;
 
@@ -185,19 +189,23 @@ public class FootprintService {
         tagRepository.delete(tag);
     }
 
-    /** 手工新增：source 固定 manual；visitedAt 缺省视为现在（前端表单总会带，缺省不落 500） */
+    /**
+     * 手工新增：source 固定 manual；visitedAt 缺省视为现在（前端表单总会带，缺省不落 500）。
+     * province 未传或空白时按城市白名单补，显式传入的合法省份永远优先。
+     */
     @Transactional
     public FootprintDtos.FootprintResponse create(Long userId, FootprintDtos.FootprintRequest request) {
+        String cityName = trimToNull(request.getCityName());
         Footprint footprint = Footprint.builder()
                 .userId(userId)
                 .tripId(requireOwnedTripId(request.getTripId(), userId))
-                .cityName(trimToNull(request.getCityName()))
+                .cityName(cityName)
                 .placeName(requirePlaceName(request.getPlaceName()))
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .visitedAt(parseVisitedAt(request.getVisitedAt(), LocalDateTime.now()))
                 .note(trimToNull(request.getNote()))
-                .province(requireProvince(request.getProvince()))
+                .province(resolveProvince(request.getProvince(), cityName))
                 .district(trimToNull(request.getDistrict()))
                 .stayDays(request.getStayDays())
                 .companions(request.getCompanions())
@@ -210,7 +218,11 @@ public class FootprintService {
         return toResponse(saved);
     }
 
-    /** 只覆盖非 null 字段；tripId 若要改必须是当前用户自己的行程，placeName 传了就不能是空白 */
+    /**
+     * 只覆盖非 null 字段；tripId 若要改必须是当前用户自己的行程，placeName 传了就不能是空白。
+     *
+     * <p>不按城市自动补 province：空串是用户显式「清空」，必须保持未填，不能被重新补回来。
+     */
     @Transactional
     public FootprintDtos.FootprintResponse update(Long id, Long userId,
                                                   FootprintDtos.FootprintRequest request) {
@@ -627,6 +639,12 @@ public class FootprintService {
             throw new BusinessException(400, "地点名称不能为空");
         }
         return name;
+    }
+
+    /** 省份：显式合法值优先（非法值照旧 400）；没填才按城市白名单补，补不出就保持未填 */
+    private String resolveProvince(String requestedProvince, String cityName) {
+        String province = requireProvince(requestedProvince);
+        return province != null ? province : cityProvinceResolver.resolve(cityName);
     }
 
     /** province 只收 34 个省级行政区全称；空白串视为未填（清空），不做模糊匹配 */

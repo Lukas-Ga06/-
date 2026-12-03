@@ -255,13 +255,16 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 统计条 + 左侧行程时间线 + 右侧地图卡（按行程/按城市、刷新、回放）；
 页头分段导航直达「足迹 / 记录墙 / 心愿单 / 统计」，侧栏仍保留「行程 / 足迹 / 日记」三段切换。
 地图仍按行程聚合真实打卡（`getTripsMap`，只认 `visited === true`，计划地点与计划日期都不算「去过」）；
-「足迹」段来自 `GET /api/footprints`，支持手工新增/删除、按城市/到访时间展示、每个足迹的照片墙；
+「足迹」段来自 `GET /api/footprints`，支持手工新增/编辑/删除、按城市/到访时间展示、每个足迹的照片墙；
+记录墙与列表卡片都可打开编辑弹窗补录 V38 字段（「待补省份」按钮会聚焦省份选择框）；
 「日记」段来自 `GET /api/diaries`，按日期新增/编辑/删除，并可上传日记照片。
 照片统一走 `media-read` 短期票据（`useAccessTicket`），足迹/日记照片与行程照片共用同一套配额。
 `spendByTrip` 仍来自 `getExpenseOverview`，用于城市抽屉里展示计划 vs 实际。
 组件：`FootprintMap`（maplibre 球体投影 + 高德栅格底图，运行时探测 `setProjection`，旧版本退回平面 3D；
 底图由 `VITE_FOOTPRINT_BASEMAP` 控制，默认 `amap`，设 `osm` 可退回原 OSM/OpenFreeMap）；
 `FootprintRecords` / `DiaryList` / `PhotoWall` 分别承载足迹记录、日记列表与照片墙。
+`/footprint/stats` 复用 `GET /api/footprints/stats`：指标卡 + 省份地图 + 四张图；省份缺失时显示
+「N 条足迹还没有省份」的缺口提示与补录入口，省份/花费没有数据时不渲染空 canvas，改为说明卡。
 
 ### 4.9 Assistant（全局抽屉 + `/assistant` 兜底）
 
@@ -614,7 +617,8 @@ export function clearAccessTicketCache(): void;                                 
 | `BudgetChart` | `BudgetChart/index.tsx` | `items`, `budget?` | ECharts 双图：按类型饼图 + 按天柱图 |
 | `BudgetExecution` | `BudgetExecution/index.tsx` | `data: BudgetExecution \| null` | 预算执行摘要：预算/计划/实际/偏差四宫格 + 分类对账（`data` 为空不渲染） |
 | `ExpensePanel` | `ExpensePanel/index.tsx` | `tripId`, `budget`, `planned`, `autoFocusAmount?` | 行程记账面板：增删改支出、分类统计图、预算对比进度 |
-| `FootprintRecords` | `pages/Footprint/FootprintRecords.tsx` | `footprints`, `loading`, `ticket`, `onChanged` | 足迹记录列表 + 手工新增 + 删除 + 单条足迹照片抽屉 |
+| `FootprintRecords` | `pages/Footprint/FootprintRecords.tsx` | `footprints`, `loading`, `ticket`, `onChanged` | 足迹记录列表 + 手工新增/编辑 + 删除 + 单条足迹照片抽屉 |
+| `FootprintFormModal` | `pages/Footprint/FootprintFormModal.tsx` | `open`, `mode`, `footprint?`, `initialFocus?`, `onClose`, `onSaved` | 新增/编辑足迹共用弹窗：记录墙与足迹页复用同一份字段、预填与提交语义 |
 | `DiaryList` | `pages/Footprint/DiaryList.tsx` | `diaries`, `loading`, `ticket`, `onChanged` | 旅行日记列表 + 新增/编辑/删除 + 日记照片抽屉 |
 | `PhotoWall` | `pages/Footprint/PhotoWall.tsx` | `photos`, `ticket`, `uploading`, `onUpload`, `onDelete` | 足迹/日记共用照片墙：上传、缩略图（带票据）、删除 |
 | `FootprintMap` | `FootprintMap/index.tsx` | 见 7.3 | 全屏足迹地图（球体/平面 3D、城市标记、按时间回放） |

@@ -34,6 +34,9 @@ public interface FootprintRepository extends JpaRepository<Footprint, Long>,
     /** 撤销链 reconcile：某行程当前全部自动足迹 */
     List<Footprint> findByTripIdAndSource(Long tripId, String source);
 
+    /** 省份回填：只取还没填省的存量行；回填后不再命中，天然幂等 */
+    List<Footprint> findByProvinceIsNull();
+
     /**
      * 年度足迹计数（GROUP BY 下推，只返回有数据的年份）：年份倒序，供年度回看的轴刻度用。
      *
