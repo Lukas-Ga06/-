@@ -741,14 +741,18 @@ public class AgentEngine {
             stageTimer.stop(AgentStageTimer.STAGE_REFLECT, reflectSample);
         }
         final AgentPlan planned = outcome != null && outcome.attempts() > 0 ? outcome.plan() : candidate;
+        // 黄历只算一次：文案摘要、plan_update 与 confirmation 载荷共用同一份结果；
+        // 没有出发日期或计算失败时为 null，方案照常生成与确认。
+        AlmanacInfo almanac = resolveAlmanac(planned);
+        attachAlmanac(preview, almanac);
         // 模板事实 + 模型润色（必须在审核/修复之后，数字才是最终值）。
         // P1：润色是锦上添花且要再调一次模型——预算不够就用模板原文，并留下降级痕迹。
         // 第二阶段：这里的门禁同时覆盖时间与花费（token/调用次数触顶时润色同样不该发）。
         if (ctx.getBudget().allowsLlmCall(AgentBudget.MIN_NARRATION_MS)) {
-            preview.setMessage(planNarrationService.polish(composePlanMessage(planned), ctx.getBudget()));
+            preview.setMessage(planNarrationService.polish(composePlanMessage(planned, almanac), ctx.getBudget()));
         } else {
             ctx.recordBudgetDegradation(AgentBudget.STAGE_NARRATION, "预算耗尽，跳过文案润色（使用模板文案）");
-            preview.setMessage(composePlanMessage(planned));
+            preview.setMessage(composePlanMessage(planned, almanac));
         }
         if (outcome != null) {
             applyReview(preview, outcome);
@@ -775,6 +779,10 @@ public class AgentEngine {
             Object transport = planned.getExtras().get(TransportCompareResult.EXTRA_KEY);
             if (transport != null) {
                 update.put("transport", transport);
+            }
+            // 黄历与 confirmation 是同一份数据：plan_update 先到也能先渲染卡片
+            if (almanac != null) {
+                update.put("almanac", almanac);
             }
             ctx.emit("plan_update", update);
         }
@@ -924,7 +932,7 @@ public class AgentEngine {
         }
     }
 
-    private String composePlanMessage(AgentPlan plan) {
+    private String composePlanMessage(AgentPlan plan, AlmanacInfo almanac) {
         if (IntentResult.PLAN_TRIP.equals(plan.getIntent()) && plan.getTripDraft() != null) {
             List<ItineraryItem> added = plan.getOperations().stream()
                     .filter(op -> PlanOperation.ADD.equals(op.getType()))
@@ -937,7 +945,7 @@ public class AgentEngine {
             String message = appendTransport(
                     MessageTemplates.planTrip(plan.getTripDraft(), (int) attractions, (int) restaurants, hasHotel, total),
                     plan);
-            return appendAlmanac(message, plan);
+            return appendAlmanac(message, almanac);
         }
         if (IntentResult.MODIFY_ITINERARY.equals(plan.getIntent())) {
             WeatherInfo weather = plan.getExtras().get("weather") instanceof WeatherInfo w ? w : null;
@@ -965,28 +973,47 @@ public class AgentEngine {
     }
 
     /**
-     * 黄历摘要：按出发日期查本地黄历，追加在方案文案之后。
+     * 按最终方案的出发日期算一次黄历：文案摘要、plan_update 与 confirmation 载荷共用这份结果。
      *
-     * <p>没有出发日期就不查、不追加；黄历计算失败只降级省略摘要，绝不阻断方案生成与确认。
+     * <p>没有出发日期就不查；黄历计算失败只降级省略摘要与卡片，绝不阻断方案生成与确认。
      */
-    private String appendAlmanac(String message, AgentPlan plan) {
+    private AlmanacInfo resolveAlmanac(AgentPlan plan) {
         LocalDate startDate = plan.getTripDraft() == null ? null : plan.getTripDraft().getStartDate();
-        return appendAlmanac(message, startDate, almanacService);
+        return resolveAlmanac(startDate, almanacService);
     }
 
     /** 包内可见便于单测固定「无日期不调用」与「失败不阻断」两条边界 */
-    static String appendAlmanac(String message, LocalDate startDate, AlmanacService almanacService) {
+    static AlmanacInfo resolveAlmanac(LocalDate startDate, AlmanacService almanacService) {
         if (startDate == null) {
-            return message;
+            return null;
         }
         try {
-            AlmanacInfo almanac = almanacService.forDate(startDate);
-            String summary = MessageTemplates.almanacSummary(almanac);
-            return summary.isEmpty() ? message : message + "\n" + summary;
+            return almanacService.forDate(startDate);
         } catch (RuntimeException e) {
-            log.warn("黄历生成失败，已跳过摘要（不阻断方案）: {}", e.getMessage());
+            log.warn("黄历生成失败，已跳过黄历卡与摘要（不阻断方案）: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** 把黄历挂到确认载荷：没有数据或没有 confirmation 时保持原样，不渲染空壳 */
+    static void attachAlmanac(AgentDtos.AgentResult preview, AlmanacInfo almanac) {
+        if (almanac != null && preview != null && preview.getConfirmation() != null) {
+            preview.getConfirmation().setAlmanac(almanac);
+        }
+    }
+
+    /** 包内可见便于单测直接校验「有日期 / 无日期 / 失败」三种结果 */
+    static String appendAlmanac(String message, LocalDate startDate, AlmanacService almanacService) {
+        return appendAlmanac(message, resolveAlmanac(startDate, almanacService));
+    }
+
+    /** 黄历摘要只做格式化：数据已由 {@link #resolveAlmanac(LocalDate, AlmanacService)} 算过一次 */
+    static String appendAlmanac(String message, AlmanacInfo almanac) {
+        if (almanac == null) {
             return message;
         }
+        String summary = MessageTemplates.almanacSummary(almanac);
+        return summary.isEmpty() ? message : message + "\n" + summary;
     }
 
     /**

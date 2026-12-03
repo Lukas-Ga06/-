@@ -296,6 +296,42 @@
         },
         "type" : "object"
       },
+      "AlmanacInfo" : {
+        "properties" : {
+          "disclaimer" : {
+            "type" : "string"
+          },
+          "ganzhi" : {
+            "type" : "string"
+          },
+          "lunarDate" : {
+            "type" : "string"
+          },
+          "solarDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "suitable" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "travelAdvice" : {
+            "type" : "string"
+          },
+          "unsuitable" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseAccountExport" : {
         "properties" : {
           "code" : {
@@ -1724,6 +1760,9 @@
       },
       "ConfirmationRequest" : {
         "properties" : {
+          "almanac" : {
+            "$ref" : "#/components/schemas/AlmanacInfo"
+          },
           "contentHash" : {
             "type" : "string"
           },

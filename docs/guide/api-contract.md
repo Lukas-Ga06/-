@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -182,5 +182,8 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 
 - springdoc 2.8.13 输出 **OpenAPI 3.1**；项目未声明 `securitySchemes`，认证方式（Cookie/Bearer、SSE 票据）由本文与前端代码说明，schema 不建模。
 - SSE 端点（`/api/agent/stream`）只描述请求参数，不描述事件名与事件 payload；事件契约见前端 `api/agent.ts` 的 `EVENT_NAMES`。
+  `plan_update` / `confirmation` 载荷里的 `almanac`（schema `AlmanacInfo`）是出发日黄历：只作传统文化参考，
+  `suitable` / `unsuitable` 原样透传（不合并不排序），`travelAdvice` 仅表示宜/忌词条里是否出现「出行」，
+  `disclaimer` 必须随卡片原样展示；没有出发日期或黄历计算失败时后端不带该键。
 - 路径参数命名不统一（`{id}` 与 `{tripId}` 并存）是现状；重命名属于破坏性变更，需按第 5 节评估，不要顺手改。
 - 快照不包含示例值（`example`）与错误响应 schema，避免把演示数据固化进契约；错误码以集成测试断言为准。
