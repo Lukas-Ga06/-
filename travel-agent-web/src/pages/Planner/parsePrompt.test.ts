@@ -33,6 +33,30 @@ describe('parsePlanPrompt · 一句话需求解析（P1-02）', () => {
     expect(parsed.budget).toBe(8000);
   });
 
+  it('「从上海出发去西安玩5天」：出发地与目的地同时抽出，出发段不残留', () => {
+    const parsed = parsePlanPrompt('从上海出发去西安玩5天');
+
+    expect(parsed.origin).toBe('上海');
+    expect(parsed.destination).toBe('西安');
+    expect(parsed.days).toBe(5);
+    expect(parsed.confidence.origin).toBe('high');
+    expect(parsed.leftovers).not.toContain('上海');
+    expect(applyParsedToForm(emptyPlanForm(), parsed, '从上海出发去西安玩5天').origin).toBe('上海');
+    // 已识别摘要里出现出发地
+    expect(describeParsed(parsed)).toContain('从上海出发');
+  });
+
+  it('显式「出发地：北京」与「由广州启程」都认', () => {
+    expect(parsePlanPrompt('出发地：北京，去成都玩三天').origin).toBe('北京');
+    expect(parsePlanPrompt('由广州启程去长沙').origin).toBe('广州');
+  });
+
+  it('没有出发句式时 origin 为 null，且时间词/人数词不误报出发地', () => {
+    expect(parsePlanPrompt('去杭州玩三天').origin).toBeNull();
+    expect(parsePlanPrompt('从明天开始规划杭州行程').origin).toBeNull();
+    expect(parsePlanPrompt('从两人出发去杭州').origin).toBeNull();
+  });
+
   it('日期范围与天数一致时不报冲突', () => {
     const parsed = parsePlanPrompt('上海三日游，11月21日-11月23日');
 

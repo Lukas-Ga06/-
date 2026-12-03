@@ -108,6 +108,13 @@ describe('planDraft · 草稿读写', () => {
         updatedAt: 1,
         form: { destination: '上海' },
       }),
+      // 旧草稿没有 origin 字段（出发地上线前保存的草稿）：按坏草稿拒绝
+      JSON.stringify({
+        version: DRAFT_VERSION,
+        step: 1,
+        updatedAt: 1,
+        form: { ...filledForm(), origin: undefined },
+      }),
       // 字段类型不对：interests 应为数组
       JSON.stringify({
         version: DRAFT_VERSION,
@@ -138,6 +145,8 @@ describe('planDraft · 草稿读写', () => {
   it('空表单不算可用草稿，填过内容或进过第 2 步才算', () => {
     expect(hasRequirementInput(emptyPlanForm())).toBe(false);
     expect(hasRequirementInput(filledForm())).toBe(true);
+    // 出发地也算用户输入：只有它非空时就值得存草稿
+    expect(hasRequirementInput({ ...emptyPlanForm(), origin: '上海' })).toBe(true);
 
     expect(isDraftUsable(null)).toBe(false);
     expect(isDraftUsable(createDraft(emptyPlanForm(), 1))).toBe(false);

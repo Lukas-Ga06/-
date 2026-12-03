@@ -105,6 +105,7 @@ export function stepIssue(step: PlannerStep, form: PlanFormState): string | null
 export function hasRequirementInput(form: PlanFormState): boolean {
   return Boolean(
     form.destination.trim() ||
+    form.origin.trim() ||
     form.notes.trim() ||
     form.locked.trim() ||
     form.focus.length > 0 ||
@@ -237,6 +238,8 @@ export function isPlanFormState(value: unknown): value is PlanFormState {
   if (!isRecord(value)) return false;
   if (value.mode !== 'guides' && value.mode !== 'scratch') return false;
   if (typeof value.destination !== 'string') return false;
+  // origin 是后来加的字段：旧草稿没有它，直接按坏草稿拒绝（与逐字段校验的既有口径一致）
+  if (typeof value.origin !== 'string') return false;
   if (!isFiniteNumberOrNull(value.days)) return false;
   if (!isStringOrNull(value.startDate) || !isStringOrNull(value.endDate)) return false;
   if (!isCompanion(value.companion)) return false;

@@ -12,14 +12,17 @@ vi.mock('../../../api/city', () => ({ searchCities: cityApi.searchCities }));
 
 interface HarnessProps {
   onChange: (destination: string) => void;
+  /** 出发地改动回调（可选）：验证出发地输入的回传行为 */
+  onOriginChange?: (origin: string) => void;
 }
 
 /** 用真实受控表单包一层：验证的是「输入 → 补全 → 回填」的完整行为，而不是 mock 的 patch */
-function Harness({ onChange }: HarnessProps) {
+function Harness({ onChange, onOriginChange }: HarnessProps) {
   const [form, setForm] = useState<PlanFormState>(() => ({ ...emptyPlanForm() }));
   const patch = (partial: Partial<PlanFormState>) => {
     setForm((prev) => ({ ...prev, ...partial }));
     if (partial.destination !== undefined) onChange(partial.destination);
+    if (partial.origin !== undefined) onOriginChange?.(partial.origin);
   };
   return <PlanStepBasics form={form} patch={patch} parsedPrompt={null} onClearParsed={() => {}} />;
 }
@@ -122,5 +125,26 @@ describe('PlanStepBasics · 目的地自由搜索与在线补全', () => {
     expect(onChange).toHaveBeenLastCalledWith('秘境小城');
     // 没有候选时下拉不强行弹出「暂无数据」，也不出现任何在线标签
     await waitFor(() => expect(screen.queryByText('在线')).toBeNull());
+  });
+});
+
+describe('PlanStepBasics · 出发地（可选）', () => {
+  it('出发地输入回传 patch，与目的地共用同一套城市补全', async () => {
+    cityApi.searchCities.mockResolvedValue([
+      { name: '苏州', lat: null, lng: null, source: 'builtin' },
+    ]);
+    const onOriginChange = vi.fn();
+    render(<Harness onChange={() => {}} onOriginChange={onOriginChange} />);
+
+    const originInput = () => screen.getByTestId('planner-origin') as HTMLInputElement;
+    expect(originInput().value).toBe('');
+    fireEvent.change(originInput(), { target: { value: '苏州' } });
+
+    await waitFor(() => expect(cityApi.searchCities).toHaveBeenCalledWith('苏州'));
+    const option = await screen.findByText('苏州', { selector: 'span.plan3-city-option' });
+    fireEvent.click(option);
+
+    await waitFor(() => expect(onOriginChange).toHaveBeenCalledWith('苏州'));
+    expect(originInput().value).toBe('苏州');
   });
 });

@@ -6,6 +6,7 @@ import {
   BookOutlined,
   CalendarOutlined,
   CloudSyncOutlined,
+  EditOutlined,
   EnvironmentOutlined,
   MoreOutlined,
   ReadOutlined,
@@ -39,6 +40,8 @@ interface Props {
   onOpenExpense: () => void;
   onOpenSchedule: () => void;
   onOpenPlaces: () => void;
+  /** 打开「编辑行程」弹窗：名称/目的地/出发地 */
+  onOpenEdit: () => void;
 }
 
 /**
@@ -65,6 +68,7 @@ export default function TripHeader({
   onOpenExpense,
   onOpenSchedule,
   onOpenPlaces,
+  onOpenEdit,
 }: Props) {
   /**
    * 更多菜单：低频与危险动作收在这里。
@@ -147,7 +151,7 @@ export default function TripHeader({
           <h1>{currentTrip?.name ?? '行程'}</h1>
           <div className="dg-date">
             {currentTrip
-              ? `${currentTrip.destination} · ${daysOf(currentTrip)} 天 · ${currentTrip.partySize ?? 1} 人 · ${tripPhaseLabel(currentTrip)} · ${items.length} 个安排`
+              ? `${currentTrip.origin ? `${currentTrip.origin} → ` : ''}${currentTrip.destination} · ${daysOf(currentTrip)} 天 · ${currentTrip.partySize ?? 1} 人 · ${tripPhaseLabel(currentTrip)} · ${items.length} 个安排`
               : '加载中…'}
           </div>
         </div>
@@ -170,6 +174,15 @@ export default function TripHeader({
         >
           {ongoing ? '记账' : '预算分析'}
         </Button>
+        <Tooltip title="编辑行程信息（名称 / 目的地 / 出发地）">
+          <Button
+            type="text"
+            icon={<EditOutlined />}
+            onClick={onOpenEdit}
+            aria-label="编辑行程"
+            data-testid="trip-edit"
+          />
+        </Tooltip>
         <Tooltip title="更多行程操作">
           <Dropdown trigger={['click']} menu={{ items: tripMenuItems }}>
             <Button icon={<MoreOutlined />} aria-label="更多行程操作" />

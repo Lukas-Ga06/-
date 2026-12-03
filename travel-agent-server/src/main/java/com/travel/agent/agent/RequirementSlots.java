@@ -27,9 +27,10 @@ import java.util.List;
  * @param partySize   同行人数（含儿童，1..20）
  * @param budget      总预算（元）
  * @param startDate   出发日期
+ * @param origin      出发地（可选，城市名；没有「从X出发」信息时为 null，不参与追问与兜底）
  */
 public record RequirementSlots(String destination, Integer days, Integer partySize,
-                               BigDecimal budget, LocalDate startDate) {
+                               BigDecimal budget, LocalDate startDate, String origin) {
 
     /** 天数兜底：与规划器历史默认值一致 */
     public static final int DEFAULT_DAYS = 3;
@@ -44,7 +45,7 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
 
     /** 空槽位：什么都没解析到 */
     public static RequirementSlots empty() {
-        return new RequirementSlots(null, null, null, null, null);
+        return new RequirementSlots(null, null, null, null, null, null);
     }
 
     /**
@@ -70,7 +71,8 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
                 days > 0 ? days : null,
                 party > 0 ? party : null,
                 MessageParser.extractBudget(message),
-                date.explicit() ? date.date() : null);
+                date.explicit() ? date.date() : null,
+                MessageParser.extractOrigin(message));
     }
 
     /**
@@ -87,7 +89,8 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
                 days > 0 ? days : null,
                 effectiveParty(trip.getPartySize()),
                 trip.getBudget(),
-                trip.getStartDate());
+                trip.getStartDate(),
+                blankToNull(trip.getOrigin()));
     }
 
     /** 必填槽位中缺失的键：destination / days / partySize */
@@ -118,7 +121,8 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
                 days == null ? older.days : days,
                 partySize == null ? older.partySize : partySize,
                 budget == null ? older.budget : budget,
-                startDate == null ? older.startDate : startDate);
+                startDate == null ? older.startDate : startDate,
+                origin == null || origin.isBlank() ? older.origin : origin);
     }
 
     /**
@@ -134,7 +138,8 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
                 days == null || days <= 0 ? DEFAULT_DAYS : days,
                 partySize == null || partySize <= 0 ? DEFAULT_PARTY_SIZE : effectiveParty(partySize),
                 budget == null ? DEFAULT_BUDGET : budget,
-                startDate == null ? base.plusDays(1) : startDate);
+                startDate == null ? base.plusDays(1) : startDate,
+                origin);
     }
 
     /** 是否与另一组槽位在「必填项」上完全相同（用于判断本轮有没有补到新信息） */
