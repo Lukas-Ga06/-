@@ -540,9 +540,10 @@ select coalesce(sum(p.sizeBytes), 0) from TripPhoto p where p.userId = :userId
 删行程只解绑 `trip_id`，不删足迹；手工足迹的 `itinerary_item_id` 为空（唯一键允许多个 NULL）。
 
 V38 追加 6 个补充列（`province` / `district` / `stay_days` / `companions` / `transport_mode` /
-`per_capita_cost`）：**六列全部可空**，因为 V35 存量行与行程同步产生的足迹只有地点和到访时间，
-省份、停留天数、同行人数、交通方式、人均花费都不是能从行程推出来的事实。空值统一表示「未补录」，
-前端只对有值的行做省份筛选与年度小结；`companions` 的 `0` 是明确取值（独自出行），与 NULL（未填）不同。
+`per_capita_cost`）：**六列全部可空**。`province` 在新建或行程同步命中城市白名单时按确定性映射自动补全
+（映射与优先级见 [能力边界](capability-boundaries.md) §1.3），其余五列是用户自述、推不出来：V35 存量行与
+行程同步产生的足迹只有地点和到访时间。空值统一表示「未补录」，前端只对有值的行做省份筛选与年度小结；
+`companions` 的 `0` 是明确取值（独自出行），与 NULL（未填）不同。
 `idx_footprint_user_province` 在 V38 脚本与实体 `@Index` 里都声明了（索引名与列一致）；Hibernate `ddl-auto=validate`
 不校验索引，建索引的事实来源是脚本，注解让实体契约与之一致。
 
@@ -557,7 +558,7 @@ V38 追加 6 个补充列（`province` / `district` / `stay_days` / `companions`
 | `latitude` / `longitude` | `DOUBLE` | 是 | WGS-84 坐标 |
 | `visited_at` | `DATETIME` | 否 | **只认真实到访时间**；计划时间不算到访 |
 | `note` | `VARCHAR(500)` | 是 | 备注 |
-| `province` | `VARCHAR(50)` | 是 | V38：省级行政区**全称**（`北京市` / `内蒙古自治区` / `香港特别行政区` …，共 34 个），与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的 `properties.name` 逐字一致；空 = 未补录（历史行与行程同步行都是空）。索引 `idx_footprint_user_province` 服务「按省份筛足迹」的等值查询 |
+| `province` | `VARCHAR(50)` | 是 | V38：省级行政区**全称**（`北京市` / `内蒙古自治区` / `香港特别行政区` …，共 34 个），与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的 `properties.name` 逐字一致；新建 / 行程同步命中城市白名单时自动补全，启动时对 `province IS NULL` 的存量行按同一映射回填一次；空 = 表外城市且用户未补录。索引 `idx_footprint_user_province` 服务「按省份筛足迹」的等值查询 |
 | `district` | `VARCHAR(100)` | 是 | V38：区 / 县全称，自由文本（不校验行政区划目录） |
 | `stay_days` | `INT` | 是 | V38：本次停留天数，非空时 ≥ 1 |
 | `companions` | `INT` | 是 | V38：同行人数，**不含本人**（合计人数 = `companions + 1`）；非空时 ≥ 0，`0` = 独自出行 |

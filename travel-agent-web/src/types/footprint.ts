@@ -59,7 +59,8 @@ export interface FootprintPayload {
   stayDays?: number | null;
   /** 同行人数，不含本人 */
   companions?: number | null;
-  transportMode?: TransportMode | null;
+  /** 修改时传空串 = 清空；省略/null = 保持原值（新增时空串与 null 都表示未填） */
+  transportMode?: TransportMode | '' | null;
   /** 人均花费；合计 = perCapitaCost × (companions + 1) */
   perCapitaCost?: number | null;
   /** 标签名列表：修改时不传 = 保持原样；传空数组 = 清空；单条最多 10 个 */

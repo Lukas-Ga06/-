@@ -38,6 +38,9 @@ async function ensureMapRegistered(): Promise<MapChartModule> {
 interface Props {
   byProvince: FootprintProvinceStat[];
   onSelectProvince?: (province: string) => void;
+  /** 还没有省份的足迹条数：地图无数据时用它区分「没有足迹」与「足迹缺省份」 */
+  missingProvinceCount?: number;
+  onFillProvince?: () => void;
 }
 
 /**
@@ -45,8 +48,14 @@ interface Props {
  *
  * <p>分档按省份的「城市数」：1 城 / 2–3 城 / 4–9 城 / ≥10 城；只给有足迹的省份上色，
  * 点击有足迹的省份跳记录页并带 province 筛选；无足迹省份保持灰色、不可点（点了只会得到空列表）。
+ * byProvince 为空但 missingProvinceCount &gt; 0 时如实说明是省份未补录，并给补录入口。
  */
-export default function ProvinceMap({ byProvince, onSelectProvince }: Props) {
+export default function ProvinceMap({
+  byProvince,
+  onSelectProvince,
+  missingProvinceCount = 0,
+  onFillProvince,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<EChartsType | null>(null);
   const themeMode = useThemeStore((s) => s.mode);
@@ -191,7 +200,25 @@ export default function ProvinceMap({ byProvince, onSelectProvince }: Props) {
           </div>
         )}
         {!loading && !error && byProvince.length === 0 && (
-          <div className="province-map-overlay province-map-empty">还没有足迹，地图先留白</div>
+          <div className="province-map-overlay province-map-empty">
+            {missingProvinceCount > 0 ? (
+              <>
+                <span>{missingProvinceCount} 条足迹还没有省份，补录后地图会按省份着色</span>
+                {onFillProvince ? (
+                  <Button
+                    size="small"
+                    className="province-map-fill"
+                    data-testid="province-map-fill"
+                    onClick={onFillProvince}
+                  >
+                    去补录
+                  </Button>
+                ) : null}
+              </>
+            ) : (
+              <span>还没有足迹，地图先留白</span>
+            )}
+          </div>
         )}
       </div>
     </section>
