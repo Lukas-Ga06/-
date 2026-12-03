@@ -39,7 +39,7 @@ const API = 'https://api.github.com';
  * 分支保护里要设为「必需」的检查名。
  * 必须与 Actions 页面显示的 check run 名称**逐字相同**（含中文全角括号），
  * 来自 ci.yml / codeql.yml 的 job `name:`。
- * 观察期 job（e2e-device）刻意不在列表内；visual 已于 2026-11-29 转硬门禁。
+ * e2e-device 已于 2026-12-01 结束观察期转正（观察期数据见 ci.yml 注释）；visual 已于 2026-11-29 转硬门禁。
  */
 const REQUIRED_CHECKS = [
   'Backend / mvn verify（测试 + 覆盖率 + Checkstyle + SpotBugs）',
@@ -50,6 +50,7 @@ const REQUIRED_CHECKS = [
   'Security / 依赖漏洞',
   'Security / gitleaks 密钥扫描',
   'E2E / Playwright smoke（后端 H2 + 前端 preview）',
+  'E2E / 弱网(CDP) + 多端并发（隔离后端）',
   'Visual / 页面截图回归（Linux 基线）',
   'Analyze (java-kotlin)',
   'Analyze (javascript-typescript)',
