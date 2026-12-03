@@ -2,7 +2,7 @@
 
 - **文档性质**：On-call 处置手册，与 `docs/operations/alerts.yml` 一一对应
 - **适用版本**：`travel-agent-server` 0.1.0（Spring Boot 3.5.16，V2.2 HEAD）
-- **最后验证**：2026-12-03（§20/§22 补 MCP 每日配额 `max-calls-per-day` 与 `dayCalls` 读数）
+- **最后验证**：2026-12-03（§20/§22 补 MCP 每日配额 `max-calls-per-day` 与 `dayCalls` 读数；附录 E 增 RTO/RPO 建议值）
 - **关联**：[告警规则](alerts.yml) ｜ [Dashboard](grafana-travel-agent.json)
 - **对应关系**：每个 `## N. AlertName` 就是 `alerts.yml` 里 `runbook_url` 的小节锚点（`#N-alertname-pX`），改标题必须同步改 YAML。
 
@@ -666,6 +666,32 @@ UNION ALL SELECT 'rag_document', COUNT(*) FROM rag_document WHERE user_id=<userI
 - 应用日志与 nginx 访问日志不应含被删内容；nginx 已用 `without_args`（待容器验证）。`docker compose logs web | grep 'ticket='` 应无命中。
 - **备份库仍可能有历史数据**，这是预期而非残留故障；按备份保留周期过期，不要为了“清零”删备份。
 - 取证只保留计数、userId、traceId、对象清单，不复制正文/照片。
+
+---
+
+## 附录 E：RTO/RPO 目标建议（待业务确认）
+
+> 2026-12-03 复核。下列数值是**建议值**，不是已承诺目标；业务确认后才能写入发布记录与对客材料。
+
+### E.1 实测基线（单机逻辑备份）
+
+- 2026-11-23 MySQL 8.4.10 / 48.8 MB / 28 表 / 关键表 142,200 行：dump 1.01–1.25s、restore 4.06–5.07s、行数校验 4.17s、应用启动并 `validate` 12.09s，技术 RTO≈16s（不含发现、决策与切换）。
+- 备份脚本：`scripts/backup-drill.ps1`；当前 compose 没有内置定时备份，需要宿主机 cron / systemd 调度，并做**异机或对象存储保留**——同盘备份不防磁盘故障。
+- 照片对象不在 MySQL dump 内：照片的 RTO/RPO 还取决于 S3 / 对象存储的生命周期、版本与跨区复制策略。
+
+### E.2 建议目标
+
+| 级别 | RTO | RPO | 前提与说明 | 状态 |
+| --- | --- | --- | --- | --- |
+| B 受控灰度 | ≤ 30 min | ≤ 1 h | 小时级全量 dump（当前数据量秒级）+ 异机保留 + 值班人能按本文恢复；30 min 含发现与决策缓冲 | 建议值，待业务确认 |
+| C 公网 v1 | ≤ 15 min | ≤ 15 min | 需要 MySQL binlog / PITR + 自动切换或多可用区；当前单机 compose 不具备 | 不具备，需架构升级 |
+
+### E.3 确认与落地
+
+- [ ] 业务确认 E.2 的数值（或给出替代值），并写入发布记录。
+- [ ] 落地定时备份与「最近成功时间」外部监控（当前无指标，见告警矩阵「备份失败」行）。
+- [ ] 每季度至少一次恢复演练，记录 dump / restore / RTO 与证据路径。
+- [ ] 隐私政策与对客承诺的目标值保持一致；未确认前不得对外承诺 RTO/RPO。
 
 ---
 
