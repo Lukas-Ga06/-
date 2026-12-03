@@ -1,6 +1,6 @@
 # 架构与核心设计（Agent 引擎 / RAG / 工具层 / SSE）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-25 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-02 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
 
 一句话导读：本文从源码出发，讲清一条用户消息如何穿过 Controller → AgentEngine 状态机 → 四 Agent → ToolInvoker / RagService / LlmClient，并以「preview → Diff → 确认 → commit」的方式落到数据库。
 
@@ -587,9 +587,9 @@ RAG 不再只是独立的「知识问答」：Planner 在规划/修改时**直�
 | `tool_call` | `ToolInvoker.invoke:34` | `tool`、`args` |
 | `tool_result` | `ToolInvoker.invoke:39` | `tool`、`result`（null 时序列化为字符串 `"null"`） |
 | `rag_result` | `TravelQueryHandler.answerKnowledge` / `PlannerAgent.knowledgeCitations` | `sources`（去重标题列表）+ `citations`（P1：`documentId/version/chunkId/score/source/title/snippet`） |
-| `plan_update` | `planAndPresent:461` | `diff`（`PlanDiff`）、`budget`（`BudgetSummary`） |
+| `plan_update` | `planAndPresent` | `diff`（`PlanDiff`）、`budget`（`BudgetSummary`）、`transport`（`TransportCompareResult`；本轮没有对比时不带该键） |
 | `focus` | `planAndPresent:464` | `AgentFocus` |
-| `confirmation` | `planAndPresent:467` | `ConfirmationRequest`：`planId`、`summary`、`riskLevel` |
+| `confirmation` | `planAndPresent` | `ConfirmationRequest`：`planId`、`summary`、`riskLevel`、`transport`（火车 vs 自驾结构化对比，可空） |
 | `budget_degraded` | `AgentContext.recordBudgetDegradation:157` | `stage`、`detail`、`remainingMs`（预算耗尽后的降级说明） |
 | `complete` | `AgentEngine.complete:942` | 整个 `AgentResult` |
 | `error` | `AgentEngine:231,243` / `AgentController:150` | `message` |

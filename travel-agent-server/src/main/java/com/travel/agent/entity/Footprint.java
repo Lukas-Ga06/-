@@ -21,10 +21,11 @@ import java.util.Set;
  * 由完成行程项自动同步（以及 V35 对存量 visited_at 的回填）。同一用户同一行程项至多一条
  * （唯一键 {@code uk_footprint_user_item}），所以「重置回未开始」只删自动足迹、不碰手工足迹。
  *
- * <p>扩展字段（V38）的取值来源：行程同步只写 {@code companions}（{@code trip.party_size - 1}，
- * 用户的声明值），{@code province} / {@code district} / {@code stayDays} / {@code transportMode} /
- * {@code perCapitaCost} 一律留 NULL 等用户手工补记，不按行程内容推断。全部可空，
- * NULL 表示「没填」，与 0（例如独自出行）区分。
+ * <p>扩展字段（V38）的取值来源：{@code province} 按城市白名单（{@code data/city-provinces.json}）
+ * 补空值，用户填过的永远优先，不从区县/景点名推断；{@code companions} 由行程同步按
+ * {@code trip.party_size - 1} 写入（用户的声明值）；{@code district} / {@code stayDays} /
+ * {@code transportMode} / {@code perCapitaCost} 一律留 NULL 等用户手工补记。
+ * 全部可空，NULL 表示「没填」，与 0（例如独自出行）区分。
  */
 @Entity
 @Table(name = "footprint", indexes = {

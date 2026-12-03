@@ -32,6 +32,9 @@ public class TripDtos {
         private String name;
         @Size(max = 200, message = "长度不能超过 200 个字符")
         private String destination;
+        /** 出发地（可选）：null=不改；空串=清空（update 语义），create 时空白按 null 落库 */
+        @Size(max = 200, message = "长度不能超过 200 个字符")
+        private String origin;
         @Pattern(regexp = "^\\d{4}-\\d{2}-\\d{2}$", message = "格式需为 yyyy-MM-dd")
         private String startDate;  // yyyy-MM-dd
         @Pattern(regexp = "^\\d{4}-\\d{2}-\\d{2}$", message = "格式需为 yyyy-MM-dd")
@@ -120,6 +123,8 @@ public class TripDtos {
         private Long id;
         private String name;
         private String destination;
+        /** 出发地（可空）：null = 未设置 */
+        private String origin;
         private String startDate;
         private String endDate;
         private BigDecimal budget;
@@ -145,6 +150,7 @@ public class TripDtos {
                     .id(trip.getId())
                     .name(trip.getName())
                     .destination(trip.getDestination())
+                    .origin(trip.getOrigin())
                     .startDate(trip.getStartDate() == null ? null : trip.getStartDate().toString())
                     .endDate(trip.getEndDate() == null ? null : trip.getEndDate().toString())
                     .budget(trip.getBudget())

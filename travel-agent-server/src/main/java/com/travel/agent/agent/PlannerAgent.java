@@ -10,6 +10,7 @@ import com.travel.agent.model.CityCatalog;
 import com.travel.agent.llm.LlmProperties;
 import com.travel.agent.model.Hotel;
 import com.travel.agent.model.Restaurant;
+import com.travel.agent.model.TransportCompareResult;
 import com.travel.agent.model.WeatherInfo;
 import com.travel.agent.model.WeatherLookup;
 import com.travel.agent.rag.RagCitation;
@@ -18,8 +19,11 @@ import com.travel.agent.service.BudgetService;
 import com.travel.agent.service.ItineraryService;
 import com.travel.agent.service.OperationHistoryService;
 import com.travel.agent.service.TravelCatalogService;
+import com.travel.agent.service.transport.TransportCompareRequest;
+import com.travel.agent.service.transport.TransportCompareService;
 import com.travel.agent.tool.ToolInvoker;
 import com.travel.agent.util.CityNames;
+import com.travel.agent.util.ErrorSummary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -66,6 +70,8 @@ public class PlannerAgent {
     private final AgentTaskRecorder taskRecorder;
     /** P1：静态旅行知识进入规划证据链（带 documentId/version/chunkId/score/source） */
     private final RagService ragService;
+    /** 火车 vs 自驾真实对比：代码固定路径调用，模型只解释结果 */
+    private final TransportCompareService transportCompareService;
 
     public AgentPlan plan(AgentContext ctx, IntentResult intent, Trip trip) {
         String message = ctx.getMessage() == null ? "" : ctx.getMessage();
@@ -140,9 +146,14 @@ public class PlannerAgent {
                     "出发日期 " + startDate + " 已经过去了，请确认年份或换一个日期。");
         }
 
+        // 交通对比（真实数据）：出发地与需求槽位同源（Trip.origin 由槽位落库），拿不到就不猜。
+        // 放在结构化规划之前，摘要才能作为证据进入模型提示；服务内部已按侧降级，这里再兜一层异常。
+        TransportCompareResult transport = compareTransport(slots.origin(), city.name(), startDate, partySize);
+
         TripDraft draft = TripDraft.builder()
                 .name(city.name() + days + "日游")
                 .destination(city.name())
+                .origin(slots.origin())
                 .startDate(startDate)
                 .days(days)
                 .partySize(partySize)
@@ -159,19 +170,23 @@ public class PlannerAgent {
         // P1：RAG 进入规划证据链。无论 LLM 是否可用都先检索静态旅行知识，
         // 命中的引用（documentId/version/chunkId/score/source）随方案进入 extras 与 SSE。
         List<RagCitation> citations = knowledgeCitations(ctx, city.name(), message);
-        List<String> researchNotes = List.of();
+        List<String> researchNotes = new ArrayList<>();
         if (llmProperties.usable()) {
             if (timeBudget.allows(AgentBudget.MIN_RESEARCH_STEP_MS)) {
-                researchNotes = researchFacts(ctx, city, draft, budget);
+                researchNotes = new ArrayList<>(researchFacts(ctx, city, draft, budget));
             } else {
                 ctx.recordBudgetDegradation(AgentBudget.STAGE_RESEARCH,
                         "预算不足，跳过研究取证（未调用只读工具）");
             }
         }
+        // 交通摘要进证据链：模型只解释这些数字，不参与计算
+        if (transport != null) {
+            researchNotes.add(MessageTemplates.transportSummary(transport));
+        }
         if (llmProperties.usable()) {
             if (timeBudget.allows(AgentBudget.MIN_STRUCTURED_PLAN_MS)) {
                 AgentPlan structured = tryStructuredNewTrip(ctx, intent, city, trip, draft, days, budget, message,
-                        researchNotes, timeBudget);
+                        researchNotes, transport, timeBudget);
                 if (structured != null) {
                     attachKnowledge(structured, citations);
                     return structured;
@@ -227,6 +242,9 @@ public class PlannerAgent {
         extras.put("total", total);
         extras.put("days", days);
         extras.put("citations", citations);
+        if (transport != null) {
+            extras.put(TransportCompareResult.EXTRA_KEY, transport);
+        }
 
         return AgentPlan.builder()
                 .planId(UUID.randomUUID().toString())
@@ -678,7 +696,8 @@ public class PlannerAgent {
     /** 结构化新行程：LLM 输出的条目序列 → REMOVE（重规划）+ ADD 计划；失败返回 null 走规则路径 */
     private AgentPlan tryStructuredNewTrip(AgentContext ctx, IntentResult intent, CityCatalog city,
                                            Trip trip, TripDraft draft, int days, BigDecimal budget, String message,
-                                           List<String> researchNotes, AgentBudget timeBudget) {
+                                           List<String> researchNotes, TransportCompareResult transport,
+                                           AgentBudget timeBudget) {
         StructuredPlanner.TripDraftView view = new StructuredPlanner.TripDraftView(
                 city.name(), days, draft.getStartDate(), budget,
                 BudgetService.effectiveParty(draft.getPartySize()), draft.getPreferences());
@@ -714,6 +733,9 @@ public class PlannerAgent {
         extras.put("hotelName", hotelName);
         extras.put("total", total);
         extras.put("days", days);
+        if (transport != null) {
+            extras.put(TransportCompareResult.EXTRA_KEY, transport);
+        }
         String warnings = parse.warnings().isEmpty() ? ""
                 : "（模型输出已按候选清单校正：" + String.join("；", parse.warnings().stream().limit(2).toList()) + "）";
         return AgentPlan.builder()
@@ -798,6 +820,24 @@ public class PlannerAgent {
                         + "替换方案：" + String.join("，", replacements) + warnings)
                 .extras(extras)
                 .build();
+    }
+
+    /**
+     * 交通对比：出发地只从消息里解析（{@code Trip} 没有 origin 字段），解析不到就不做对比。
+     * 任何异常都吞掉只留日志——交通是增强信息，不能把规划打成失败。
+     */
+    private TransportCompareResult compareTransport(String origin, String destination,
+                                                    LocalDate startDate, int partySize) {
+        if (origin == null || origin.isBlank()) {
+            return null;
+        }
+        try {
+            return transportCompareService.compare(
+                    new TransportCompareRequest(origin, destination, startDate, partySize));
+        } catch (RuntimeException e) {
+            log.warn("交通对比失败，跳过（不影响规划）: {}", ErrorSummary.describe(e));
+            return null;
+        }
     }
 
     /** 结构化输出逐天补打车交通：按条目坐标链估算，与规则路径的交通条目口径一致 */

@@ -25,10 +25,11 @@ import java.util.Set;
  * <p>口径：只有真的到访才写足迹（{@code visitedAt} 为空时视为「现在到访」，由 from-itinerary 显式触发）；
  * 计划中的地点不会被推断成到访。
  *
- * <p>V38 扩展字段：只写 {@code companions}（{@code trip.partySize - 1}，不含本人；partySize 为空
- * 时保持 null），其余五列（province / district / stayDays / transportMode / perCapitaCost）不动，
- * 留给用户手工补记 —— upsert 只覆盖固定的快照字段，不会把用户后来补的取值抹成 null。
- * companions 与 cityName / placeName 一样属于「行程声明的快照」，再次同步会按当前 partySize 重算。
+ * <p>V38 扩展字段：{@code province} 只在为空时按 {@link CityProvinceResolver} 的城市白名单补，
+ * 用户填过（或手工改过）的省份永远优先，重新同步不会覆盖；{@code district} / {@code stayDays} /
+ * {@code transportMode} / {@code perCapitaCost} 不动，留给用户手工补记。{@code companions}
+ * （{@code trip.partySize - 1}，不含本人；partySize 为空时保持 null）与 cityName / placeName
+ * 一样属于「行程声明的快照」，再次同步会按当前 partySize 重算。
  */
 @Service
 @RequiredArgsConstructor
@@ -36,6 +37,7 @@ public class FootprintItinerarySync {
 
     private final FootprintRepository footprintRepository;
     private final TripRepository tripRepository;
+    private final CityProvinceResolver cityProvinceResolver;
 
     /**
      * 完成行程项 → 生成或更新自动足迹。按 {@code (userId, itineraryItemId)} 唯一键幂等：
@@ -55,6 +57,10 @@ public class FootprintItinerarySync {
                         .build());
         footprint.setTripId(trip.getId());
         footprint.setCityName(truncate(trip.getDestination(), 100));
+        // 只补空着的 province：用户补录的值优先，重新同步不能把「用户选的省」换成白名单猜测
+        if (footprint.getProvince() == null || footprint.getProvince().isBlank()) {
+            footprint.setProvince(cityProvinceResolver.resolve(trip.getDestination()));
+        }
         footprint.setPlaceName(truncate(item.getTitle(), 200));
         footprint.setLatitude(item.getLatitude());
         footprint.setLongitude(item.getLongitude());

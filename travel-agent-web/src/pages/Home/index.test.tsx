@@ -40,15 +40,26 @@ function point(patch: Partial<TripMapPoint> = {}): TripMapPoint {
     name: '上海两日游',
     destination: '上海',
     status: 'CONFIRMED',
-    startDate: '2026-12-01',
-    endDate: '2026-12-02',
+    // 区间横跨今天（昨天出发、明天返程）：组件按「start<=today<=end」派生进行中，
+    // 写死日历日期会在日期翻过区间后让 nextTrip 变空、home-open-trip 消失
+    startDate: localIso(-1),
+    endDate: localIso(1),
     budget: 3000,
     lat: 31.23,
     lng: 121.47,
-    phase: 'UPCOMING',
+    phase: 'ONGOING',
     visited: false,
     ...patch,
   };
+}
+
+/** 本地时区的 yyyy-MM-dd：组件 today 用 dayjs 本地口径，测试日期不能拿 UTC 拼（0-8 点会错位一天） */
+function localIso(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
 }
 
 function renderPage() {
@@ -127,7 +138,7 @@ describe('Home · 首屏收敛（阶段 B）', () => {
   });
 
   it('进行中的行程优先于未来行程', async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localIso(0);
     api.getTripsMap.mockResolvedValue([
       point({ tripId: 9, name: '未来的杭州', destination: '杭州', startDate: '2099-01-01' }),
       point({

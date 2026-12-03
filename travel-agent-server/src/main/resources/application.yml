@@ -107,6 +107,10 @@ travel:
     max-per-trip: ${PHOTO_MAX_PER_TRIP:200}
     # 单用户照片总容量上限（字节，默认 500MB）
     max-bytes-per-user: ${PHOTO_MAX_BYTES_PER_USER:524288000}
+  transport:
+    # 自驾费用估算参数（不是实时结算）：这两个值必须随费用一起展示，别把估算当报价
+    fuel-consumption-per-100km: ${TRANSPORT_FUEL_CONSUMPTION:7.5}
+    fuel-price-per-liter: ${TRANSPORT_FUEL_PRICE:8.0}
   rate-limit:
     # 简单限流：登录/注册按 IP，Agent 与上传按用户，窗口内超过阈值返回 429
     enabled: ${RATE_LIMIT_ENABLED:true}
@@ -208,6 +212,23 @@ travel:
         max-calls-per-minute: ${MCP_AMAP_MAX_CALLS_PER_MINUTE:0}   # 跨 run 配额；0 = 不限（压高德 10021）
         failure-threshold: ${MCP_AMAP_FAILURE_THRESHOLD:0}          # 连续失败打开熔断；0 = 关闭
         cooldown-ms: ${MCP_AMAP_COOLDOWN_MS:60000}                  # 熔断冷却；结束后放行一次半开探测
+
+      # 12306 车次查询（stdio，npm 包 12306-mcp）：默认关闭。
+      # 为什么不用 ModelScope 上那个托管镜像：它的启动初始化需要解析 kyfw.12306.cn/otn/lcQuery/init
+      # 里的 lc_search_url，该地址现在 302 跳登录页，服务启动即退出（2026-12-02 实测 12306-mcp-server@1.0.1）。
+      # 上游 12306-mcp 仍在维护（0.3.10），契约已用真实探针验证（见 src/test/resources/mcp/train12306/）。
+      # 开启前需本机能访问 kyfw.12306.cn；npx 首启会下载包，timeout-ms 给到 40s。
+      - name: train12306
+        enabled: ${MCP_12306_ENABLED:false}
+        command: ["npx", "-y", "12306-mcp@0.3.10"]
+        read-only: true
+        timeout-ms: ${MCP_12306_TIMEOUT_MS:40000}
+        # 只放行车次查询与相对日期：中转/经停/站码工具当前没有消费方，不开白名单外的大门
+        allow-tools: ${MCP_12306_ALLOW_TOOLS:get-tickets,get-current-date}
+        # 一次规划可能触发多次车次查询，且配额窗口跨 run：30/分钟起步，上线后按实测调整
+        max-calls-per-minute: ${MCP_12306_MAX_CALLS_PER_MINUTE:30}
+        failure-threshold: ${MCP_12306_FAILURE_THRESHOLD:3}         # 连续 3 次失败即打开熔断，快速失败不白等超时
+        cooldown-ms: ${MCP_12306_COOLDOWN_MS:60000}
   # 知识库版本化（batch10 / C；契约文档已随文档精简移除，见 git 历史）
   rag:
     # 除 ACTIVE 版本外，额外保留最近 N 个历史版本的 chunk（更老的 INACTIVE 版本块由每日任务清理；

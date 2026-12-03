@@ -17,6 +17,7 @@ import type { FootprintExportFormat } from '../../api/footprint';
 import type { Footprint, FootprintYearCount, ImportReport } from '../../types/footprint';
 import FootprintFilters from './FootprintFilters';
 import type { FootprintFilterValues } from './FootprintFilters';
+import FootprintFormModal from './FootprintFormModal';
 import FootprintTimeline from './FootprintTimeline';
 import FootprintWaterfall from './FootprintWaterfall';
 import ImportDialog from './ImportDialog';
@@ -192,13 +193,17 @@ export default function RecordsPage() {
 
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
   const filterKey = useMemo(() => serializeFilters(filters), [filters]);
-  // 导入成功要连时间线缓存一起作废：筛选没变时 FootprintTimeline 不会重新上报年份，
-  // 只 bump 列表 / 年份 token 会让时间线继续显示导入前的数据。
+  // 写入（导入/编辑）要连时间线缓存一起作废：筛选没变时 FootprintTimeline 不会重新上报年份，
+  // 只 bump 列表 / 年份 token 会让时间线继续显示写入前的数据。
   const [dataReloadToken, setDataReloadToken] = useState(0);
   const timelineKey = `${filterKey}#${dataReloadToken}`;
   const view: RecordsView = searchParams.get('view') === 'timeline' ? 'timeline' : 'waterfall';
   const hasFilters = FILTER_KEYS.some((key) => filters[key] !== undefined);
   const [importOpen, setImportOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<{
+    item: Footprint;
+    focus?: 'province';
+  } | null>(null);
 
   const applyParams = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -289,13 +294,26 @@ export default function RecordsPage() {
 
   const retryList = () => setListReloadToken((token) => token + 1);
 
-  const handleImported = useCallback((report: ImportReport) => {
-    if (report.dryRun) return;
-    // 列表、年份统计、时间线按年缓存是三条独立数据链路，必须一起失效才会显示导入后的数据
+  /** 列表、年份统计、时间线按年缓存是三条独立数据链路，必须一起失效才能显示写入后的数据 */
+  const refreshAll = useCallback(() => {
     setListReloadToken((token) => token + 1);
     setYearsReloadToken((token) => token + 1);
     setDataReloadToken((token) => token + 1);
   }, []);
+
+  const handleImported = useCallback(
+    (report: ImportReport) => {
+      if (report.dryRun) return;
+      refreshAll();
+    },
+    [refreshAll],
+  );
+
+  /** 编辑保存后同样要刷新三条链路：省份补录会同时改动列表、年份统计与时间线 */
+  const handleEdited = useCallback(() => {
+    setEditTarget(null);
+    refreshAll();
+  }, [refreshAll]);
 
   const loadMore = () => {
     if (listState.loading || listState.loadingMore || !listState.pagination?.hasMore) return;
@@ -433,6 +451,7 @@ export default function RecordsPage() {
           totalsByYear={timelineCache.totalsByYear}
           loadingYears={timelineCache.loadingYears}
           onYearVisible={requestYear}
+          onEdit={(item) => setEditTarget({ item })}
         />
       </div>
     );
@@ -470,6 +489,7 @@ export default function RecordsPage() {
         loadingMore={listState.loadingMore}
         hasMore={listState.pagination?.hasMore ?? false}
         onLoadMore={loadMore}
+        onEdit={(item, focus) => setEditTarget({ item, focus })}
       />
     );
   }
@@ -542,6 +562,15 @@ export default function RecordsPage() {
           open={importOpen}
           onClose={() => setImportOpen(false)}
           onImported={handleImported}
+        />
+
+        <FootprintFormModal
+          open={editTarget !== null}
+          mode="edit"
+          footprint={editTarget?.item ?? null}
+          initialFocus={editTarget?.focus}
+          onClose={() => setEditTarget(null)}
+          onSaved={handleEdited}
         />
       </div>
     </AppShell>

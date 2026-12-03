@@ -8,7 +8,7 @@ import { useStatusQueueStore } from '../../store/statusQueueStore';
 import { useAgentScope } from '../../hooks/useAgentScope';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { undoTrip } from '../../api/agent';
-import { getBudgetExecution, updateItemStatus } from '../../api/trip';
+import { getBudgetExecution, updateItemStatus, updateTrip } from '../../api/trip';
 import { listTripPlaces } from '../../api/place';
 import type { BudgetExecution } from '../../types/expense';
 import { totalCost, type ItineraryStatus, type TripPlace } from '../../types/trip';
@@ -20,6 +20,7 @@ import TripHeader from './components/TripHeader';
 import TripWorkspace from './components/TripWorkspace';
 import TripDrawers from './components/TripDrawers';
 import TripModals from './components/TripModals';
+import TripEditModal, { type TripEditValues } from './components/TripEditModal';
 import TripUndoLayer from './components/TripUndoLayer';
 import CityPlaceDrawer from './components/CityPlaceDrawer';
 import Schedule from '../Schedule';
@@ -67,6 +68,7 @@ export default function TripPage() {
   const loadItinerary = useTripStore((s) => s.loadItinerary);
   const loadRouteLegs = useTripStore((s) => s.loadRouteLegs);
   const syncTrip = useTripStore((s) => s.syncTrip);
+  const loadTrips = useTripStore((s) => s.loadTrips);
   const clearCurrent = useTripStore((s) => s.clearCurrent);
 
   // 离线待同步队列（§7.3 第 4 条）：队列条目叠在服务端数据上，
@@ -96,6 +98,9 @@ export default function TripPage() {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetExecution, setBudgetExecution] = useState<BudgetExecution | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  /** 「编辑行程」弹窗（名称/目的地/出发地） */
+  const [editOpen, setEditOpen] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
   /** 日程已并入行程详情：侧栏「更多」里以抽屉打开，不再占一级导航/独立 Tab */
   const [scheduleOpen, setScheduleOpen] = useState(false);
   /** 城市与地点管理抽屉；地点同时作为地图上的独立标记 */
@@ -363,6 +368,31 @@ export default function TripPage() {
     }
   };
 
+  /**
+   * 编辑行程元数据（名称/目的地/出发地）：origin 空串 = 清空（后端约定）。
+   * 成功后 syncTrip 按版本刷新详情，列表缓存异步对齐；409 走统一冲突收尾。
+   */
+  const onSaveEdit = async (values: TripEditValues) => {
+    if (!tripId) return;
+    setEditSaving(true);
+    try {
+      await updateTrip(tripId, values);
+      await syncTrip(tripId);
+      message.success('行程已更新');
+      setEditOpen(false);
+      loadTrips().catch(() => undefined);
+    } catch (e: any) {
+      if (isTripConflict(e)) {
+        setEditOpen(false);
+        await onTripConflict();
+      } else {
+        message.error(e?.message || '保存行程信息失败');
+      }
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   // 路书导出走同源 GET：登录态在 httpOnly Cookie 里，顶层导航会自动携带（经 vite 代理到后端）
   const onExportGuidebook = () => {
     if (!tripId || Number.isNaN(tripId)) return;
@@ -392,6 +422,7 @@ export default function TripPage() {
           onOpenExpense={() => setExpenseOpen(true)}
           onOpenSchedule={() => setScheduleOpen(true)}
           onOpenPlaces={() => setPlaceOpen(true)}
+          onOpenEdit={() => setEditOpen(true)}
         />
 
         <TripWorkspace
@@ -428,6 +459,13 @@ export default function TripPage() {
         onConfirm={onConfirm}
         onCancel={() => cancel()}
         loading={streaming}
+      />
+      <TripEditModal
+        open={editOpen}
+        trip={currentTrip}
+        saving={editSaving}
+        onSave={(values) => void onSaveEdit(values)}
+        onCancel={() => setEditOpen(false)}
       />
       <TripUndoLayer undo={undo} onAction={onUndoStatus} onExpire={() => setUndo(null)} />
       <CityPlaceDrawer

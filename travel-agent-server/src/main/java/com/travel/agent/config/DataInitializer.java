@@ -33,38 +33,38 @@ public class DataInitializer implements ApplicationRunner {
     private static final String DEMO_PASSWORD = "demo123";
     private static final int TOTAL_FOOTPRINTS = 60;
 
-    /** 30 城演示足迹：省份用 {@link Footprint#PROVINCES} 的全称逐字对齐，坐标取城市中心 */
+    /** 30 城演示足迹：省份用 {@link Footprint#PROVINCES} 的全称逐字对齐，区县取景点所在行政区的全称，坐标取城市中心 */
     private static final List<CitySeed> CITY_SEEDS = List.of(
-            new CitySeed("浙江省", "杭州", "西湖", 30.2741, 120.1551),
-            new CitySeed("浙江省", "宁波", "东钱湖", 29.8683, 121.5440),
-            new CitySeed("浙江省", "温州", "雁荡山", 27.9938, 120.6994),
-            new CitySeed("浙江省", "绍兴", "鲁迅故里", 30.0303, 120.5802),
-            new CitySeed("浙江省", "嘉兴", "南湖", 30.7522, 120.7550),
-            new CitySeed("浙江省", "湖州", "太湖", 30.8703, 120.0933),
-            new CitySeed("浙江省", "金华", "横店影视城", 29.0792, 119.6474),
-            new CitySeed("浙江省", "台州", "神仙居", 28.6564, 121.4208),
-            new CitySeed("浙江省", "丽水", "古堰画乡", 28.4672, 119.9229),
-            new CitySeed("浙江省", "舟山", "普陀山", 29.9853, 122.2072),
-            new CitySeed("四川省", "成都", "宽窄巷子", 30.5728, 104.0668),
-            new CitySeed("四川省", "乐山", "乐山大佛", 29.5521, 103.7656),
-            new CitySeed("四川省", "绵阳", "越王楼", 31.4675, 104.6796),
-            new CitySeed("四川省", "宜宾", "蜀南竹海", 28.7602, 104.6308),
-            new CitySeed("江苏省", "南京", "中山陵", 32.0603, 118.7969),
-            new CitySeed("江苏省", "苏州", "拙政园", 31.2989, 120.5853),
-            new CitySeed("广东省", "广州", "广州塔", 23.1291, 113.2644),
-            new CitySeed("广东省", "深圳", "深圳湾", 22.5431, 114.0579),
-            new CitySeed("云南省", "昆明", "滇池", 24.8801, 102.8329),
-            new CitySeed("云南省", "大理", "洱海", 25.6065, 100.2676),
-            new CitySeed("北京市", "北京", "故宫", 39.9042, 116.4074),
-            new CitySeed("上海市", "上海", "外滩", 31.2304, 121.4737),
-            new CitySeed("天津市", "天津", "五大道", 39.0842, 117.2009),
-            new CitySeed("重庆市", "重庆", "洪崖洞", 29.5630, 106.5516),
-            new CitySeed("福建省", "厦门", "鼓浪屿", 24.4798, 118.0894),
-            new CitySeed("贵州省", "贵阳", "甲秀楼", 26.6470, 106.6302),
-            new CitySeed("陕西省", "西安", "兵马俑", 34.3416, 108.9398),
-            new CitySeed("湖南省", "长沙", "橘子洲", 28.2282, 112.9388),
-            new CitySeed("广西壮族自治区", "桂林", "漓江", 25.2736, 110.2900),
-            new CitySeed("山东省", "青岛", "栈桥", 36.0671, 120.3826));
+            new CitySeed("浙江省", "杭州", "西湖区", "西湖", 30.2741, 120.1551),
+            new CitySeed("浙江省", "宁波", "鄞州区", "东钱湖", 29.8683, 121.5440),
+            new CitySeed("浙江省", "温州", "乐清市", "雁荡山", 27.9938, 120.6994),
+            new CitySeed("浙江省", "绍兴", "越城区", "鲁迅故里", 30.0303, 120.5802),
+            new CitySeed("浙江省", "嘉兴", "南湖区", "南湖", 30.7522, 120.7550),
+            new CitySeed("浙江省", "湖州", "吴兴区", "太湖", 30.8703, 120.0933),
+            new CitySeed("浙江省", "金华", "东阳市", "横店影视城", 29.0792, 119.6474),
+            new CitySeed("浙江省", "台州", "仙居县", "神仙居", 28.6564, 121.4208),
+            new CitySeed("浙江省", "丽水", "莲都区", "古堰画乡", 28.4672, 119.9229),
+            new CitySeed("浙江省", "舟山", "普陀区", "普陀山", 29.9853, 122.2072),
+            new CitySeed("四川省", "成都", "青羊区", "宽窄巷子", 30.5728, 104.0668),
+            new CitySeed("四川省", "乐山", "市中区", "乐山大佛", 29.5521, 103.7656),
+            new CitySeed("四川省", "绵阳", "游仙区", "越王楼", 31.4675, 104.6796),
+            new CitySeed("四川省", "宜宾", "长宁县", "蜀南竹海", 28.7602, 104.6308),
+            new CitySeed("江苏省", "南京", "玄武区", "中山陵", 32.0603, 118.7969),
+            new CitySeed("江苏省", "苏州", "姑苏区", "拙政园", 31.2989, 120.5853),
+            new CitySeed("广东省", "广州", "海珠区", "广州塔", 23.1291, 113.2644),
+            new CitySeed("广东省", "深圳", "南山区", "深圳湾", 22.5431, 114.0579),
+            new CitySeed("云南省", "昆明", "西山区", "滇池", 24.8801, 102.8329),
+            new CitySeed("云南省", "大理", "大理市", "洱海", 25.6065, 100.2676),
+            new CitySeed("北京市", "北京", "东城区", "故宫", 39.9042, 116.4074),
+            new CitySeed("上海市", "上海", "黄浦区", "外滩", 31.2304, 121.4737),
+            new CitySeed("天津市", "天津", "和平区", "五大道", 39.0842, 117.2009),
+            new CitySeed("重庆市", "重庆", "渝中区", "洪崖洞", 29.5630, 106.5516),
+            new CitySeed("福建省", "厦门", "思明区", "鼓浪屿", 24.4798, 118.0894),
+            new CitySeed("贵州省", "贵阳", "南明区", "甲秀楼", 26.6470, 106.6302),
+            new CitySeed("陕西省", "西安", "临潼区", "兵马俑", 34.3416, 108.9398),
+            new CitySeed("湖南省", "长沙", "岳麓区", "橘子洲", 28.2282, 112.9388),
+            new CitySeed("广西壮族自治区", "桂林", "象山区", "漓江", 25.2736, 110.2900),
+            new CitySeed("山东省", "青岛", "市南区", "栈桥", 36.0671, 120.3826));
 
     /** 三个演示账号各自覆盖的全局下标区间：demo 按顺序覆盖全部 30 城，demo2 / demo3 按步长 7 抽样 */
     private static final List<DemoUser> DEMO_USERS = List.of(
@@ -130,6 +130,7 @@ public class DataInitializer implements ApplicationRunner {
                     .cityName(city.city())
                     .placeName(city.place())
                     .province(city.province())
+                    .district(city.district())
                     .latitude(city.latitude())
                     .longitude(city.longitude())
                     .visitedAt(visitedAt(i))
@@ -173,7 +174,8 @@ public class DataInitializer implements ApplicationRunner {
         return BigDecimal.valueOf(80 + (i * 37) % 1921).setScale(2);
     }
 
-    private record CitySeed(String province, String city, String place, double latitude, double longitude) {
+    private record CitySeed(String province, String city, String district, String place,
+                            double latitude, double longitude) {
     }
 
     private record DemoUser(String username, String nickname, int from, int to) {

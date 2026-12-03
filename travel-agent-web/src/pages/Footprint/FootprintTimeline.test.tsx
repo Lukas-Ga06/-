@@ -204,6 +204,27 @@ describe('FootprintTimeline · 年度分节', () => {
   });
 });
 
+describe('FootprintTimeline · 编辑入口', () => {
+  it('提供 onEdit 时每条记录都有编辑按钮，点击回传该条足迹', () => {
+    const onEdit = vi.fn();
+    renderTimeline({ onEdit });
+
+    const buttons = screen.getAllByRole('button', { name: /^编辑 / });
+    expect(buttons).toHaveLength(2);
+
+    fireEvent.click(buttons[1]);
+
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 2, placeName: '外滩' }));
+  });
+
+  it('没有 onEdit 时不渲染编辑按钮', () => {
+    renderTimeline();
+
+    expect(screen.queryByRole('button', { name: /^编辑 / })).toBeNull();
+  });
+});
+
 describe('FootprintTimeline · 单年上限截断提示', () => {
   it('分页总数大于已加载条数时提示只显示了最近一页', () => {
     renderTimeline({ totalsByYear: { 2025: 240 } });

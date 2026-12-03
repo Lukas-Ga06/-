@@ -168,4 +168,65 @@ class TripLifecycleTest extends IntegrationTestSupport {
                 .andReturn();
         assertThat(body(second).path("data").path("version").asLong()).isEqualTo(versionBefore + 1);
     }
+
+    @Test
+    @DisplayName("出发地：创建可带 origin；更新 null=不改、空串=清空、非空=覆盖")
+    void originCreateUpdateAndClear() throws Exception {
+        Account account = registerNew();
+        LocalDate today = LocalDate.now();
+
+        // 创建带出发地
+        String createBody = objectMapper.writeValueAsString(Map.of(
+                "name", "出发地测试",
+                "destination", "杭州",
+                "origin", "苏州",
+                "startDate", today.plusDays(3).toString(),
+                "endDate", today.plusDays(5).toString()));
+        MvcResult created = mockMvc.perform(post("/api/trips")
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isOk())
+                .andReturn();
+        long tripId = body(created).path("data").path("id").asLong();
+        assertThat(body(created).path("data").path("origin").asText()).isEqualTo("苏州");
+
+        // 更新请求不带 origin：不改
+        mockMvc.perform(put("/api/trips/" + tripId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("budget", 3200))))
+                .andExpect(status().isOk());
+        MvcResult unchanged = mockMvc.perform(get("/api/trips/" + tripId)
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(body(unchanged).path("data").path("origin").asText()).isEqualTo("苏州");
+
+        // 更新 origin 为非空：覆盖
+        mockMvc.perform(put("/api/trips/" + tripId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("origin", "上海"))))
+                .andExpect(status().isOk());
+        MvcResult changed = mockMvc.perform(get("/api/trips/" + tripId)
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(body(changed).path("data").path("origin").asText()).isEqualTo("上海");
+
+        // 更新 origin 为空串：清空（库里与响应都不留空字符串）
+        mockMvc.perform(put("/api/trips/" + tripId)
+                        .header("Authorization", account.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"origin\":\"\"}"))
+                .andExpect(status().isOk());
+        MvcResult cleared = mockMvc.perform(get("/api/trips/" + tripId)
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(body(cleared).path("data").path("origin").isNull()).isTrue();
+        Trip persisted = tripRepository.findById(tripId).orElseThrow();
+        assertThat(persisted.getOrigin()).isNull();
+    }
 }

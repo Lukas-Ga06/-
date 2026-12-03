@@ -92,6 +92,7 @@ class RequirementSlotsTest {
         assertThat(slots.partySize()).isEqualTo(2);
         assertThat(slots.budget()).isEqualByComparingTo("5000");
         assertThat(slots.startDate()).isEqualTo(LocalDate.now().plusDays(1));
+        assertThat(slots.origin()).isEqualTo("太原");
         assertThat(slots.missingRequired()).isEmpty();
     }
 
@@ -121,14 +122,58 @@ class RequirementSlotsTest {
     @Test
     @DisplayName("合并：新消息优先，旧槽位只补空")
     void mergesNewOverOld() {
-        RequirementSlots older = new RequirementSlots("上海", 3, 2, null, null);
-        RequirementSlots newer = new RequirementSlots(null, 5, null, null, null);
+        RequirementSlots older = new RequirementSlots("上海", 3, 2, null, null, null);
+        RequirementSlots newer = new RequirementSlots(null, 5, null, null, null, "南京");
 
         RequirementSlots merged = newer.fillMissingFrom(older);
 
         assertThat(merged.destination()).isEqualTo("上海");
         assertThat(merged.days()).isEqualTo(5);
         assertThat(merged.partySize()).isEqualTo(2);
+        assertThat(merged.origin()).isEqualTo("南京");
+    }
+
+    @Test
+    @DisplayName("合并：新槽位说了出发地时优先新值，新槽位没说沿用旧值")
+    void mergesOriginNewOverOld() {
+        RequirementSlots older = new RequirementSlots("上海", 3, 2, null, null, "北京");
+        RequirementSlots newer = new RequirementSlots(null, 5, null, null, null, null);
+
+        assertThat(newer.fillMissingFrom(older).origin()).isEqualTo("北京");
+        assertThat(newer.fillMissingFrom(older).withDefaults(LocalDate.now()).origin()).isEqualTo("北京");
+    }
+
+    @Test
+    @DisplayName("出发地：一句话「从太原出发」会进槽位；无从句/停用词不产出")
+    void parsesOriginFromMessage() {
+        assertThat(RequirementSlots.fromMessage("从太原出发到香港").origin()).isEqualTo("太原");
+        assertThat(RequirementSlots.fromMessage("出发地：上海，去杭州玩三天").origin()).isEqualTo("上海");
+        assertThat(RequirementSlots.fromMessage("帮我规划杭州三日游").origin()).isNull();
+        assertThat(RequirementSlots.fromMessage("从明天开始规划杭州行程").origin()).isNull();
+        assertThat(RequirementSlots.fromMessage("从两人出发去杭州").origin()).isNull();
+    }
+
+    @Test
+    @DisplayName("兜底不给出发地兜底：withDefaults 后 origin 仍为 null")
+    void originHasNoDefault() {
+        LocalDate today = LocalDate.of(2026, 11, 18);
+        RequirementSlots resolved = RequirementSlots.fromMessage("帮我规划杭州行程").withDefaults(today);
+
+        assertThat(resolved.origin()).isNull();
+    }
+
+    @Test
+    @DisplayName("从已有行程取槽位：原行程的出发地一并带入（重新规划沿用）")
+    void takesOriginFromTrip() {
+        com.travel.agent.entity.Trip trip = com.travel.agent.entity.Trip.builder()
+                .destination("杭州")
+                .origin("苏州")
+                .build();
+
+        RequirementSlots slots = RequirementSlots.fromTrip(trip);
+
+        assertThat(slots.destination()).isEqualTo("杭州");
+        assertThat(slots.origin()).isEqualTo("苏州");
     }
 
     @Test

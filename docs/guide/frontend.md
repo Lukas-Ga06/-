@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-11-30 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -66,14 +66,15 @@ travel-agent-web/
     │   ├── knowledge.ts       # 旅行知识库：录入 / 检索 / 版本 / 回滚
     │   ├── assistant.ts       # 日程 + 系统状态（办公类接口已删除）
     │   ├── reminder.ts / photo.ts              # 提醒看板、行程照片（原图带票据）
-    ├── components/            # 48 个文件（27 个目录，含组件测试），见第 7 节
+    ├── components/            # 36 个目录 / 86 个文件（含组件测试与组件样式），见第 7 节
     ├── hooks/                 # useIntersection（CountUp 入视口才动画）、useOnlineStatus（离线提示条）
-    ├── lib/                   # reminderNotify.ts、coords.ts、echarts.ts、chartTheme.ts 及其测试
+    ├── lib/                   # reminderNotify.ts、coords.ts、echarts.ts、chartTheme.ts、transport.ts、almanac.ts 及其测试
     ├── pages/                 # 15 个页面目录（较重的 Planner/Trip 已拆出 components/ 子目录），见第 4 节
     ├── store/                 # 11 个文件（5 个 store + 测试）
     ├── styles/                # 固定 @import 顺序的样式入口（见 §2.1）
     ├── test/setup.ts          # node 环境补内存 Storage，供 zustand persist 使用
-    └── types/                 # 7 个类型文件：trip / agent / expense / memo / assistant / knowledge / review
+    └── types/                 # 12 个类型文件：trip / agent / transport / almanac / expense / memo /
+                               #   assistant / knowledge / review / footprint / wishlist / api-contract
 ```
 
 ### 2.1 样式结构（2026-11-23 收敛）
@@ -254,13 +255,16 @@ P1 起日程可带可空 `tripId`/`itineraryItemId`/`travelDay`，确认后的 A
 统计条 + 左侧行程时间线 + 右侧地图卡（按行程/按城市、刷新、回放）；
 页头分段导航直达「足迹 / 记录墙 / 心愿单 / 统计」，侧栏仍保留「行程 / 足迹 / 日记」三段切换。
 地图仍按行程聚合真实打卡（`getTripsMap`，只认 `visited === true`，计划地点与计划日期都不算「去过」）；
-「足迹」段来自 `GET /api/footprints`，支持手工新增/删除、按城市/到访时间展示、每个足迹的照片墙；
+「足迹」段来自 `GET /api/footprints`，支持手工新增/编辑/删除、按城市/到访时间展示、每个足迹的照片墙；
+记录墙与列表卡片都可打开编辑弹窗补录 V38 字段（「待补省份」按钮会聚焦省份选择框）；
 「日记」段来自 `GET /api/diaries`，按日期新增/编辑/删除，并可上传日记照片。
 照片统一走 `media-read` 短期票据（`useAccessTicket`），足迹/日记照片与行程照片共用同一套配额。
 `spendByTrip` 仍来自 `getExpenseOverview`，用于城市抽屉里展示计划 vs 实际。
 组件：`FootprintMap`（maplibre 球体投影 + 高德栅格底图，运行时探测 `setProjection`，旧版本退回平面 3D；
 底图由 `VITE_FOOTPRINT_BASEMAP` 控制，默认 `amap`，设 `osm` 可退回原 OSM/OpenFreeMap）；
 `FootprintRecords` / `DiaryList` / `PhotoWall` 分别承载足迹记录、日记列表与照片墙。
+`/footprint/stats` 复用 `GET /api/footprints/stats`：指标卡 + 省份地图 + 四张图；省份缺失时显示
+「N 条足迹还没有省份」的缺口提示与补录入口，省份/花费没有数据时不渲染空 canvas，改为说明卡。
 
 ### 4.9 Assistant（全局抽屉 + `/assistant` 兜底）
 
@@ -340,6 +344,8 @@ action：`setAuth(token, user)`（登录成功后写入）、`setUser(user)`（`
 | `streaming` | 是否在流式接收；为 true 时输入框禁用 |
 | `stage` | 阶段文案，由 `STAGE_TEXT` 映射事件名 |
 | `pendingConfirm` | `status === 'NEED_CONFIRMATION'` 时挂起，驱动 `PlanDiff` |
+| `previewTransport` | 本轮 `plan_update` / `confirmation` 事件里的交通对比；流式阶段先渲染对比卡，收尾清空后由结果自带的 `confirmation.transport` 接管（载荷先经 `lib/transport.ts` 校验） |
+| `previewAlmanac` | 本轮 `plan_update` / `confirmation` 事件里的出发日黄历；与 `previewTransport` 完全对称：先到先用、解析失败不覆盖已有值，收尾 / 中止 / 切作用域 / 新会话清空，收尾后由 `confirmation.almanac` 接管（载荷先经 `lib/almanac.ts` 校验） |
 | `lastFocus` | 地图/时间轴要飞到的目标（`AgentFocus`） |
 | `committedTripId` | 确认后新建行程的 id，供跳转 |
 | `conversationId` | 会话记忆标识（UUID），后端据此做指代消解 |
@@ -464,9 +470,9 @@ Agent 的执行过程通过 SSE 推给前端，前端再把「过程」变成阶
 | `replan` | `{attempt, issues[]}` | 审核未通过，进入有限重规划 | 时间线「规划」阶段 |
 | `tool_call` / `tool_result` | `{tool, args}` / `{tool, result}` | 工具调用前后（`ToolInvoker`） | stage「调用工具 X…」/「工具 X 执行完成」；`search_city_online` 特判为联网查询文案；`result` 为 `null`/`"null"` 时时间线写「未返回数据」 |
 | `rag_result` | `{sources, citations}` | 知识库检索后 | stage「检索旅游知识库…」+ 时间线展示引用 |
-| `plan_update` | `{diff, budget}` | 方案预览产出 | stage「生成方案对比…」 |
+| `plan_update` | `{diff, budget, transport?, almanac?}` | 方案预览产出 | stage「生成方案对比…」；带 `transport` 时写 `previewTransport` 并渲染交通对比卡，带 `almanac` 时写 `previewAlmanac` 并渲染黄历卡 |
 | `focus` | `AgentFocus` | 需要定位时 | **除 stage 外还写 `lastFocus`**，驱动地图 `flyTo` 与时间轴滚动；不单独成时间线行 |
-| `confirmation` | `ConfirmationRequest` | 需要用户确认 | stage「等待你的确认…」 |
+| `confirmation` | `ConfirmationRequest`（含可空 `transport` / `almanac`） | 需要用户确认 | stage「等待你的确认…」；`transport` / `almanac` 与 `plan_update` 是同一份数据，任一路径先到即用 |
 | `budget_degraded` | `{stage, detail, remainingMs}` | 预算（时间或花费）耗尽、跳过某阶段（`AgentContext.recordBudgetDegradation`） | 时间线「降级」阶段 + 折叠态降级结论；**状态压过 complete**，不显示成绿色完成 |
 | `delegate` / `recover` / `conflict` | `{taskId, receiver, taskType, …}` | 任务图委派 / 回收重派 / 前置未完成被拒 | 时间线「冲突/重派」阶段（`conflict` 是错误档，状态降级） |
 | `complete` | `AgentResult` | **每轮必有，最后一条** | 终止流、追加 assistant 气泡、按 status 设 `pendingConfirm`/`committedTripId`；时间线结论按 `status` 写（FAILED 不写成「完成」） |
@@ -474,7 +480,7 @@ Agent 的执行过程通过 SSE 推给前端，前端再把「过程」变成阶
 | `error` | `{message, code?}` | 服务端主动报错（含线程池 503） | **过程警告**：写 `warnings` 与时间线「降级」阶段，**不终止**（后端随后还会发 `complete`） |
 | `resume_timeout` | `{runId, lastEventId, message}` | 仅续传端点：等待 120s 仍未终态 | 按终止处理，提示「连接中断且运行超时，可稍后查看运行记录」 |
 
-**`complete` 携带的 `AgentResult`（`types/agent.ts`）是渲染核心**：`status`（`COMPLETED` / `NEED_CONFIRMATION` / `FAILED`）、`focus`、`diff`（`{changes[], budgetBefore, budgetAfter}`）、`budget`、`confirmation`（`{planId, summary, riskLevel}`）、`warnings`。前端几乎不按 intent 分支渲染，只按 **`status` + `diff` + `confirmation` + `focus`** 决定 UI —— 这是后端的明确契约。
+**`complete` 携带的 `AgentResult`（`types/agent.ts`）是渲染核心**：`status`（`COMPLETED` / `NEED_CONFIRMATION` / `FAILED`）、`focus`、`diff`（`{changes[], budgetBefore, budgetAfter}`）、`budget`、`confirmation`（`{planId, summary, riskLevel, contentHash?, transport?, almanac?}`）、`warnings`。前端几乎不按 intent 分支渲染，只按 **`status` + `diff` + `confirmation` + `focus`** 决定 UI —— 这是后端的明确契约。
 
 **三条终止路径的判定**（`dispatchFrame`，GET / POST 共用）：
 `complete` → `onComplete`；`cancelled` → `onCancelled`；**连接层中断**（EventSource `onerror` 无 data、
@@ -605,10 +611,14 @@ export function clearAccessTicketCache(): void;                                 
 | `Timeline` | `Timeline/index.tsx` | `trip`, `items`, `focus`, `routeLegs?`, `onItemStatusChange?`, `statusBusyId?`, `pendingSyncIds?` | 时间轴：按 Day 分组，点击选中元素写入 `uiStore`；收到 `focus` 自动切 Day 并滚动；顶部「下一项」卡片给主动作；`pendingSyncIds` 命中的条目显示「待同步」 |
 | `ItineraryCard` | `ItineraryCard/index.tsx` | `item`, `selected?`, `onClick?`, `onStatusChange?`, `statusBusy?`, `pendingSync?` | 行程条目卡片：类型徽标 + 标题 + 花费 + 标签 + 简介；P1 状态徽标与「开始/完成/跳过/重置」按钮，展示实际开始/完成时间；`pendingSync` 时状态旁标「待同步」并给卡片 `data-pending` |
 | `PlanDiff` | `PlanDiff/index.tsx` | `open`, `result`, `onConfirm`, `onCancel`, `loading?` | 方案确认弹窗：ADD/REMOVE/MODIFY diff 行、预算前后、HIGH 风险提示；P1 起展示 `result.citations`（知识依据），空数组不渲染 |
+| `TransportCompareCard` | `TransportCompareCard/index.tsx` | `compare: TransportCompareResult` | 交通对比卡（火车 vs 自驾）：车次/到发站/历时/票价口径、自驾距离/油费估算/过路费口径、数据来源与查询时间；只排版后端数据，不计算不排序；明确「非全量、不购票、不锁座」边界 |
+| `AlmanacCard` | `AlmanacCard/index.tsx` | `almanac: AlmanacInfo` | 出发日黄历卡：公历/农历日期、干支、出行项、宜/忌词条、来源与免责提示；宜/忌原样透传（不合并不排序、不缩写成吉/凶），`travelAdvice` 只表示词条里是否含「出行」；`disclaimer` 原样展示；没有数据时不渲染 |
+| `ExternalProviderStatus` | `ExternalProviderStatus/index.tsx` | `providers: ProviderStatus[]`, `queriedAt?` | 外部数据源状态行：严格按后端 `not_configured / not_called / available / no_results / unavailable / error` 词表展示，未知状态标「状态未知」；未调用不等于可用、无结果不是失败；无状态行时整块不渲染。`TransportCompareCard` 底部组合它 |
 | `BudgetChart` | `BudgetChart/index.tsx` | `items`, `budget?` | ECharts 双图：按类型饼图 + 按天柱图 |
 | `BudgetExecution` | `BudgetExecution/index.tsx` | `data: BudgetExecution \| null` | 预算执行摘要：预算/计划/实际/偏差四宫格 + 分类对账（`data` 为空不渲染） |
 | `ExpensePanel` | `ExpensePanel/index.tsx` | `tripId`, `budget`, `planned`, `autoFocusAmount?` | 行程记账面板：增删改支出、分类统计图、预算对比进度 |
-| `FootprintRecords` | `pages/Footprint/FootprintRecords.tsx` | `footprints`, `loading`, `ticket`, `onChanged` | 足迹记录列表 + 手工新增 + 删除 + 单条足迹照片抽屉 |
+| `FootprintRecords` | `pages/Footprint/FootprintRecords.tsx` | `footprints`, `loading`, `ticket`, `onChanged` | 足迹记录列表 + 手工新增/编辑 + 删除 + 单条足迹照片抽屉 |
+| `FootprintFormModal` | `pages/Footprint/FootprintFormModal.tsx` | `open`, `mode`, `footprint?`, `initialFocus?`, `onClose`, `onSaved` | 新增/编辑足迹共用弹窗：记录墙与足迹页复用同一份字段、预填与提交语义 |
 | `DiaryList` | `pages/Footprint/DiaryList.tsx` | `diaries`, `loading`, `ticket`, `onChanged` | 旅行日记列表 + 新增/编辑/删除 + 日记照片抽屉 |
 | `PhotoWall` | `pages/Footprint/PhotoWall.tsx` | `photos`, `ticket`, `uploading`, `onUpload`, `onDelete` | 足迹/日记共用照片墙：上传、缩略图（带票据）、删除 |
 | `FootprintMap` | `FootprintMap/index.tsx` | 见 7.3 | 全屏足迹地图（球体/平面 3D、城市标记、按时间回放） |

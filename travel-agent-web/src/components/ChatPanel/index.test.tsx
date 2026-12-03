@@ -49,6 +49,8 @@ afterEach(() => {
     messages: [],
     streaming: false,
     stage: null,
+    previewTransport: null,
+    previewAlmanac: null,
     activity: [],
     warnings: [],
     lastExecution: null,
@@ -560,5 +562,89 @@ describe('ChatPanel · 核心输入、上下文与会话边界', () => {
     const textarea = screen.getByPlaceholderText(/输入旅行需求/) as HTMLTextAreaElement;
     expect(textarea.value).toBe('  帮我查上海明天天气  ');
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatPanel · 交通对比预览（plan_update / confirmation 载荷）', () => {
+  const transport = {
+    departure: '太原',
+    destination: '北京',
+    travelDate: '2026-12-20',
+    passengers: 2,
+    options: [
+      {
+        type: 'train' as const,
+        name: 'G602',
+        fromStation: '太原南',
+        toStation: '北京西',
+        departTime: '08:00',
+        arriveTime: '11:12',
+        durationMinutes: 192,
+        estimatedCost: 476,
+        costDescription: '二等座 ¥238 × 2 人（余票：有）',
+        dataSource: 'mcp-train12306',
+        available: true,
+      },
+    ],
+    train: { provider: 'train', status: 'available', hint: null },
+    driving: { provider: 'driving', status: 'not_configured', hint: '未配置高德数据源' },
+    queriedAt: '2026-12-02T21:00:00Z',
+  };
+
+  it('生成中且收到对比时渲染预览卡（先于 confirmation 弹窗）', () => {
+    useAgentStore.setState({
+      streaming: true,
+      stage: '等待你的确认…',
+      previewTransport: transport,
+    });
+    renderPanel();
+
+    expect(screen.getByTestId('chat-transport-preview')).toBeTruthy();
+    expect(screen.getByTestId('transport-compare-card')).toBeTruthy();
+    expect(screen.getByText('G602')).toBeTruthy();
+    expect(screen.getByText('未配置')).toBeTruthy();
+  });
+
+  it('本轮收尾后不再渲染预览：确认弹窗接管同一份对比数据', () => {
+    useAgentStore.setState({ streaming: false, previewTransport: transport });
+    renderPanel();
+
+    expect(screen.queryByTestId('chat-transport-preview')).toBeNull();
+    expect(screen.queryByTestId('transport-compare-card')).toBeNull();
+  });
+});
+
+describe('ChatPanel · 黄历预览（plan_update / confirmation 载荷）', () => {
+  const almanac = {
+    solarDate: '2026-12-20',
+    lunarDate: '二〇二六年十一月十二',
+    ganzhi: '丙午年 庚子月 戊辰日',
+    suitable: ['祭祀', '出行'],
+    unsuitable: ['开市'],
+    travelAdvice: '宜出行',
+    source: 'lunar-java（本地计算）',
+    disclaimer: '黄历仅作传统文化参考，不构成交通、天气或安全判断依据。',
+  };
+
+  it('生成中且收到黄历时渲染预览卡（先于 confirmation 弹窗）', () => {
+    useAgentStore.setState({
+      streaming: true,
+      stage: '等待你的确认…',
+      previewAlmanac: almanac,
+    });
+    renderPanel();
+
+    expect(screen.getByTestId('chat-almanac-preview')).toBeTruthy();
+    expect(screen.getByTestId('almanac-card')).toBeTruthy();
+    expect(screen.getByText('2026年12月20日')).toBeTruthy();
+    expect(screen.getByText(almanac.disclaimer)).toBeTruthy();
+  });
+
+  it('本轮收尾后不再渲染预览：确认弹窗接管同一份黄历数据', () => {
+    useAgentStore.setState({ streaming: false, previewAlmanac: almanac });
+    renderPanel();
+
+    expect(screen.queryByTestId('chat-almanac-preview')).toBeNull();
+    expect(screen.queryByTestId('almanac-card')).toBeNull();
   });
 });

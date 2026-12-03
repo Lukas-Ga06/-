@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Tag } from 'antd';
+import { Button, Tag } from 'antd';
+import { EditOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import RunStatus from '../../components/RunStatus';
 import { TRANSPORT_MODES } from '../../types/footprint';
@@ -15,6 +16,8 @@ export interface FootprintTimelineProps {
   totalsByYear?: Partial<Record<number, number>>;
   loadingYears?: readonly number[];
   onYearVisible: (year: number) => void;
+  /** 每条记录提供编辑入口；缺省时不渲染编辑按钮 */
+  onEdit?: (item: Footprint) => void;
 }
 
 /** 视口外扩 160px 提前上报年份，滚动到该年附近才开始拉数据 */
@@ -83,7 +86,12 @@ function YearSummary({ group }: { group: FootprintYearGroup }) {
   );
 }
 
-function TimelineRecord({ item }: { item: Footprint }) {
+interface TimelineRecordProps {
+  item: Footprint;
+  onEdit?: (item: Footprint) => void;
+}
+
+function TimelineRecord({ item, onEdit }: TimelineRecordProps) {
   const transport = transportLabel(item.transportMode);
   const companions = companionsLabel(item.companions);
   const city = item.cityName?.trim();
@@ -105,6 +113,16 @@ function TimelineRecord({ item }: { item: Footprint }) {
         >
           {perCapitaLabel(item.perCapitaCost)}
         </span>
+        {onEdit ? (
+          <Button
+            type="text"
+            size="small"
+            className="fpt-record-edit"
+            icon={<EditOutlined />}
+            aria-label={`编辑 ${item.placeName}`}
+            onClick={() => onEdit(item)}
+          />
+        ) : null}
       </div>
     </li>
   );
@@ -120,6 +138,7 @@ export default function FootprintTimeline({
   totalsByYear = {},
   loadingYears = [],
   onYearVisible,
+  onEdit,
 }: FootprintTimelineProps) {
   const [activeYear, setActiveYear] = useState<number | null>(years[0]?.year ?? null);
   const notifiedYears = useRef(new Set<number>());
@@ -230,7 +249,7 @@ export default function FootprintTimeline({
                 items.length > 0 ? (
                   <ul className="fpt-records">
                     {items.map((item) => (
-                      <TimelineRecord key={item.id} item={item} />
+                      <TimelineRecord key={item.id} item={item} onEdit={onEdit} />
                     ))}
                   </ul>
                 ) : (

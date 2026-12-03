@@ -17,8 +17,9 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 内置可调用工具白名单：{@code ocr_invoice} 能进提示词目录，也能被模型选为 {@code INVOKE_TOOL}；
- * 未注册或不在白名单的工具一律交回规则引擎，绝不执行模型编造的工具名。
+ * 内置可调用工具白名单：{@code ocr_invoice} 与 {@code query_almanac} 能进提示词目录，
+ * 也能被模型选为 {@code INVOKE_TOOL}；未注册或不在白名单的工具一律交回规则引擎，
+ * 绝不执行模型编造的工具名。
  *
  * <p>纯单测：脚本化 {@link LlmClient}，不发网络请求（R6）。
  */
@@ -110,6 +111,21 @@ class IntentAgentBuiltinToolTest {
     }
 
     @Test
+    @DisplayName("白名单内置工具 query_almanac 可被模型选为 INVOKE_TOOL")
+    void almanacToolIsAccepted() {
+        ScriptedLlm llm = new ScriptedLlm(
+                "{\"intent\":\"INVOKE_TOOL\",\"target\":\"NONE\",\"tool\":\"query_almanac\","
+                        + "\"args\":{\"date\":\"2026-12-03\"}}");
+
+        IntentResult result = intentAgent(llm, new StubTool("query_almanac"))
+                .detect(context("12月3日黄历怎么样"), null);
+
+        assertThat(result.getIntent()).isEqualTo(IntentResult.INVOKE_TOOL);
+        assertThat(result.getToolName()).isEqualTo("query_almanac");
+        assertThat(result.getToolArgs()).containsEntry("date", "2026-12-03");
+    }
+
+    @Test
     @DisplayName("未注册或不在白名单的工具名交回规则引擎（不执行模型编造的工具）")
     void nonWhitelistedToolsFallBackToRules() {
         String ghost = "{\"intent\":\"INVOKE_TOOL\",\"target\":\"NONE\",\"tool\":\"random_tool\",\"args\":{}}";
@@ -130,10 +146,12 @@ class IntentAgentBuiltinToolTest {
     @DisplayName("提示词目录只列可调用工具：内置白名单在内，普通内置工具与同名兜底文案按注册情况切换")
     void promptListsOnlyInvokableTools() {
         ScriptedLlm withTools = new ScriptedLlm("{\"intent\":\"CHITCHAT\",\"target\":\"NONE\"}");
-        intentAgent(withTools, new StubTool("ocr_invoice"), new StubTool("query_weather"))
+        intentAgent(withTools, new StubTool("ocr_invoice"), new StubTool("query_almanac"),
+                new StubTool("query_weather"))
                 .detect(context("你好"), null);
         String prompt = promptOf(withTools);
         assertThat(prompt).contains("ocr_invoice");
+        assertThat(prompt).contains("query_almanac");
         assertThat(prompt).contains(STUB_DESCRIPTION);
         assertThat(prompt).contains("只读");
         // 内置发票工具进目录后，「报销/入账」仍必须留在 RECORD_INVOICE（生成待确认方案），不能被 INVOKE_TOOL 抢走

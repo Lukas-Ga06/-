@@ -1514,6 +1514,17 @@ export interface components {
             tripId?: number;
             warnings?: string[];
         };
+        AlmanacInfo: {
+            disclaimer?: string;
+            ganzhi?: string;
+            lunarDate?: string;
+            /** Format: date */
+            solarDate?: string;
+            source?: string;
+            suitable?: string[];
+            travelAdvice?: string;
+            unsuitable?: string[];
+        };
         ApiResponseAccountExport: {
             /** Format: int32 */
             code?: number;
@@ -2029,11 +2040,13 @@ export interface components {
             planId: string;
         };
         ConfirmationRequest: {
+            almanac?: components["schemas"]["AlmanacInfo"];
             contentHash?: string;
             planId?: string;
             requiresAcknowledgement?: boolean;
             riskLevel?: string;
             summary?: string;
+            transport?: components["schemas"]["TransportCompareResult"];
         };
         Conversation: {
             conversationId?: string;
@@ -2465,6 +2478,11 @@ export interface components {
             bio?: string;
             nickname?: string;
         };
+        ProviderStatus: {
+            hint?: string;
+            provider?: string;
+            status?: string;
+        };
         ProvinceStat: {
             /** Format: int64 */
             cityCount?: number;
@@ -2666,6 +2684,37 @@ export interface components {
             taskId?: string;
             toolName?: string;
         };
+        TransportCompareResult: {
+            departure?: string;
+            destination?: string;
+            driving?: components["schemas"]["ProviderStatus"];
+            options?: components["schemas"]["TransportOption"][];
+            /** Format: int32 */
+            passengers?: number;
+            /** Format: date-time */
+            queriedAt?: string;
+            train?: components["schemas"]["ProviderStatus"];
+            /** Format: date */
+            travelDate?: string;
+        };
+        TransportOption: {
+            arriveTime?: string;
+            available?: boolean;
+            costDescription?: string;
+            dataSource?: string;
+            departTime?: string;
+            distanceKm?: number;
+            /** Format: int32 */
+            durationMinutes?: number;
+            estimatedCost?: number;
+            fromStation?: string;
+            name?: string;
+            /** Format: date-time */
+            queriedAt?: string;
+            toStation?: string;
+            type?: string;
+            unavailableReason?: string;
+        };
         TransportStat: {
             /** Format: int64 */
             count?: number;
@@ -2799,6 +2848,7 @@ export interface components {
             destination?: string;
             endDate?: string;
             name?: string;
+            origin?: string;
             /** Format: int32 */
             partySize?: number;
             startDate?: string;
@@ -2813,6 +2863,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             name?: string;
+            origin?: string;
             /** Format: int32 */
             partySize?: number;
             phase?: string;

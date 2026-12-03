@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   listFootprints: vi.fn(),
   listDiaries: vi.fn(),
   createFootprint: vi.fn(),
+  updateFootprint: vi.fn(),
   deleteFootprint: vi.fn(),
   listTags: vi.fn(),
   listFootprintPhotos: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock('../../api/footprint', () => ({
   listFootprints: api.listFootprints,
   listDiaries: api.listDiaries,
   createFootprint: api.createFootprint,
+  updateFootprint: api.updateFootprint,
   deleteFootprint: api.deleteFootprint,
   listTags: api.listTags,
   listFootprintPhotos: api.listFootprintPhotos,
@@ -271,5 +273,70 @@ describe('Footprint · 足迹照片入口（按城市 / 时间线）', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: '日记' }));
     expect(await screen.findByText(/今天绕着西湖走了一圈/)).toBeTruthy();
+  });
+
+  it('足迹记录可编辑：弹窗预填、保存调用 PUT 后刷新列表', async () => {
+    api.getTripsMap.mockResolvedValue([SHANGHAI]);
+    api.listFootprints.mockResolvedValue({
+      items: [
+        {
+          id: 9,
+          placeName: '西湖',
+          cityName: '杭州',
+          visitedAt: '2026-11-20T10:30:00',
+          source: 'manual',
+          province: null,
+        },
+      ],
+      pagination: null,
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('radio', { name: '足迹' }));
+    expect(await screen.findByText('西湖')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑 西湖' }));
+    expect(await screen.findByTestId('footprint-form-modal')).toBeTruthy();
+    expect((screen.getByPlaceholderText('例如 西湖') as HTMLInputElement).value).toBe('西湖');
+    expect((screen.getByPlaceholderText('例如 杭州') as HTMLInputElement).value).toBe('杭州');
+
+    fireEvent.click(screen.getByTestId('footprint-form-submit'));
+
+    await waitFor(() =>
+      expect(api.updateFootprint).toHaveBeenCalledWith(
+        9,
+        expect.objectContaining({
+          placeName: '西湖',
+          cityName: '杭州',
+          province: '',
+          visitedAt: '2026-11-20T10:30:00',
+          tags: [],
+        }),
+      ),
+    );
+    expect(await screen.findByText('已更新足迹')).toBeTruthy();
+    await waitFor(() => expect(api.listFootprints).toHaveBeenCalledTimes(2));
+  });
+
+  it('添加足迹：共享弹窗提交 createFootprint 后刷新列表', async () => {
+    api.getTripsMap.mockResolvedValue([SHANGHAI]);
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('radio', { name: '足迹' }));
+    fireEvent.click(await screen.findByRole('button', { name: /添加足迹/ }));
+    expect(await screen.findByTestId('footprint-form-modal')).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText('例如 西湖'), { target: { value: '鼓浪屿' } });
+    fireEvent.click(screen.getByTestId('footprint-form-submit'));
+
+    await waitFor(() =>
+      expect(api.createFootprint).toHaveBeenCalledWith(
+        expect.objectContaining({ placeName: '鼓浪屿', transportMode: null, tags: [] }),
+      ),
+    );
+    expect(await screen.findByText('已添加足迹')).toBeTruthy();
+    await waitFor(() => expect(api.listFootprints).toHaveBeenCalledTimes(2));
   });
 });

@@ -2,7 +2,11 @@ package com.travel.agent.agent;
 
 import com.travel.agent.dto.AgentDtos;
 import com.travel.agent.dto.BudgetDtos;
+import com.travel.agent.model.ProviderStatus;
+import com.travel.agent.model.TransportCompareResult;
+import com.travel.agent.model.TransportOption;
 import com.travel.agent.model.WeatherInfo;
+import com.travel.agent.model.almanac.AlmanacInfo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -43,6 +47,22 @@ public final class MessageTemplates {
         return sb.toString();
     }
 
+    /**
+     * 黄历摘要：日期、农历、干支与出行宜忌，末尾固定附传统文化提示。
+     *
+     * <p>没有黄历信息时返回空串，调用方据此不追加任何文字；宜忌明细留在工具结果里，
+     * 规划文案只给与出行相关的一句，避免把长列表塞进确认消息。
+     */
+    public static String almanacSummary(AlmanacInfo info) {
+        if (info == null) {
+            return "";
+        }
+        String solar = info.solarDate() == null ? ""
+                : info.solarDate().format(DateTimeFormatter.ofPattern("yyyy年M月d日"));
+        return "黄历参考（" + solar + "）：农历" + info.lunarDate() + "，" + info.ganzhi()
+                + "，" + info.travelAdvice() + "。" + info.disclaimer();
+    }
+
     /** 没有可用真实天气时的修改文案：<b>不提天气</b>。
      * 拿不到真实天气就绝不写「因为下雨」——那会让用户以为做过天气判断（ADR-006）。
      */
@@ -67,6 +87,67 @@ public final class MessageTemplates {
         sb.append("建议调整：").append(String.join("，", replacements)).append("。");
         sb.append("请在方案对比中确认修改。");
         return sb.toString();
+    }
+
+    /**
+     * 交通对比摘要：只说查到的数字与口径，不替用户做选择。
+     *
+     * <p>火车最多列两趟（再多会撑爆消息），自驾一条；任一侧不可用只写「暂无数据 + 原因」，
+     * 不编数字。票价与余票是查询当时的结果，所以末尾必须带时效提示。
+     */
+    public static String transportSummary(TransportCompareResult result) {
+        if (result == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("交通对比（").append(result.departure()).append(" → ")
+                .append(result.destination());
+        if (result.travelDate() != null) {
+            sb.append(" · ").append(result.travelDate());
+        }
+        if (result.passengers() > 1) {
+            sb.append("，").append(result.passengers()).append(" 人");
+        }
+        sb.append("）：");
+
+        List<TransportOption> trains = result.options().stream()
+                .filter(option -> "train".equals(option.type())).limit(2).toList();
+        List<TransportOption> driving = result.options().stream()
+                .filter(option -> "driving".equals(option.type())).limit(1).toList();
+
+        if (trains.isEmpty()) {
+            sb.append("火车：").append(unavailable(result.train(), "暂无可用车次")).append("；");
+        } else {
+            sb.append("火车 ").append(trains.stream().map(MessageTemplates::trainLine)
+                    .collect(Collectors.joining("；"))).append("；");
+        }
+        if (driving.isEmpty()) {
+            sb.append("自驾：").append(unavailable(result.driving(), "暂无路线数据")).append("。");
+        } else {
+            TransportOption option = driving.get(0);
+            sb.append("自驾 ").append(option.costDescription())
+                    .append("，全程约 ").append(option.durationMinutes() == null ? "-" : option.durationMinutes())
+                    .append(" 分钟。");
+        }
+        if (!trains.isEmpty()) {
+            sb.append("火车票价为 12306 查询结果，票价与余票可能变化，以 12306 为准。");
+        }
+        return sb.toString();
+    }
+
+    private static String trainLine(TransportOption option) {
+        return option.name() + " " + option.fromStation() + " " + option.departTime() + "→"
+                + option.toStation() + " " + option.arriveTime()
+                + (option.durationMinutes() == null ? "" : "（约 " + option.durationMinutes() + " 分钟）")
+                + "，" + option.costDescription();
+    }
+
+    private static String unavailable(ProviderStatus status, String fallback) {
+        if (status == null) {
+            return fallback;
+        }
+        return status.hint() == null || status.hint().isBlank()
+                ? "暂无数据"
+                : "暂无数据（" + status.hint() + "）";
     }
 
     public static String budgetSummary(String tripName, int itemCount, AgentDtos.BudgetSummary budget, BigDecimal tripBudget) {

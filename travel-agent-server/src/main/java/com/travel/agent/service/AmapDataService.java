@@ -18,6 +18,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -392,7 +393,30 @@ public class AmapDataService {
         // MCP 通道若返回同构 JSON 也会走到这里；没有 steps/polyline 时给空列表（fail-soft，不造假点）。
         List<double[]> geometry = PolylineSimplify.simplify(
                 collectPolyline(first), POLYLINE_TOLERANCE_METERS, POLYLINE_MAX_POINTS);
-        return new AmapRoute(dist, dur, geometry);
+        return new AmapRoute(dist, dur, geometry, parseTolls(first));
+    }
+
+    /**
+     * 过路费（元）：高德 REST 放在 {@code route.paths[0].tolls}，可能是字符串或数字。
+     *
+     * <p>缺字段、空串、非数字一律返回 null（=「没有这个数据」），不折成 0 元——
+     * 0 元会让「未收费」与「不知道」混为一谈，费用对比就失真了。
+     */
+    private BigDecimal parseTolls(JsonNode path) {
+        JsonNode node = path.path("tolls");
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        String raw = node.asText("").trim();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw);
+        } catch (NumberFormatException e) {
+            log.debug("高德过路费不是数字，按不可用处理: {}", LogText.line(raw));
+            return null;
+        }
     }
 
     /** 拼接 paths[0] 下所有 step 的 polyline，返回 WGS-84 的 [lat, lng] 序列（已去重相邻重合点） */

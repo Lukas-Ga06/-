@@ -3,6 +3,7 @@ package com.travel.agent.util;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -45,11 +46,16 @@ public final class CityNames {
     private static final Set<String> LONG_CITY_NAMES = Set.of(
             "巴音郭楞蒙古", "博尔塔拉蒙古", "克孜勒苏柯尔克孜", "伊犁哈萨克", "大兴安岭", "锡林郭勒");
 
-    /** 「从 A 出发去/到 B」「A 出发的 B」：出发地不是目的地，先整段剥掉。 */
+    /** 「从 A 出发去/到 B」「A 出发的 B」：出发地不是目的地，先整段剥掉。捕获组 1 = 出发地。 */
     private static final Pattern ORIGIN_FROM = Pattern.compile(
-            "^(?:.*?)(?:从|自|由)\\s*[\\u4e00-\\u9fa5]{2,4}\\s*(?:出发|启程|动身)\\s*(?:的|地)?\\s*(?:去|到|前往|飞往|赶赴)?\\s*");
+            "^(?:.*?)(?:从|自|由)\\s*([\\u4e00-\\u9fa5]{2,4})\\s*(?:出发|启程|动身)\\s*(?:的|地)?\\s*(?:去|到|前往|飞往|赶赴)?\\s*");
     private static final Pattern ORIGIN_BARE = Pattern.compile(
-            "^(?:.*?)[\\u4e00-\\u9fa5]{2,4}\\s*(?:出发|启程|动身)\\s*(?:的|地)?\\s*(?:去|到|前往|飞往|赶赴)?\\s*");
+            "^(?:.*?)([\\u4e00-\\u9fa5]{2,4})\\s*(?:出发|启程|动身)\\s*(?:的|地)?\\s*(?:去|到|前往|飞往|赶赴)?\\s*");
+
+    /** 出发地抽取的停用词：人称/时间词能通过 isPlausibleName，但绝不可能是出发城市 */
+    private static final Set<String> ORIGIN_STOPWORDS = Set.of(
+            "一人", "两人", "三人", "四人", "大家", "我们", "你们", "他们", "她们",
+            "明天", "今天", "后天", "早上", "中午", "晚上", "这里", "哪里", "几个");
 
     private CityNames() {
     }
@@ -122,6 +128,32 @@ public final class CityNames {
             stripped = ORIGIN_BARE.matcher(text).replaceFirst("");
         }
         return stripped.isBlank() ? text : stripped;
+    }
+
+    /**
+     * 抽取「从 A 出发去/到 B」「A 出发的 B」里的出发地 A；没有出发句式返回 null。
+     *
+     * <p>与 {@link #stripOriginClause} 共用同一对正则（先 FROM 后 BARE），保证
+     * 「抽取出发地」与「剥掉出发地从句」的口径永远一致。命中后经 {@link #isPlausibleName}
+     * 与停用词（一人/我们/明天 这类能通过字面校验的人称/时间词）双重把关。
+     */
+    public static String originCity(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String candidate = originCandidate(text, ORIGIN_FROM);
+        if (candidate == null) {
+            candidate = originCandidate(text, ORIGIN_BARE);
+        }
+        if (candidate == null || ORIGIN_STOPWORDS.contains(candidate) || !isPlausibleName(candidate)) {
+            return null;
+        }
+        return normalize(candidate);
+    }
+
+    private static String originCandidate(String text, Pattern pattern) {
+        Matcher m = pattern.matcher(text);
+        return m.find() ? m.group(1) : null;
     }
 
     /**

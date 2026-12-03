@@ -19,6 +19,8 @@ export type FieldConfidence = 'high' | 'low' | 'missing';
 
 export interface ParsedPlanPrompt {
   destination: string | null;
+  /** 出发地：仅认「出发地：X」与「从X出发/启程/动身」两类句式 */
+  origin: string | null;
   days: number | null;
   startDate: string | null;
   endDate: string | null;
@@ -28,6 +30,7 @@ export interface ParsedPlanPrompt {
   interests: string[];
   confidence: {
     destination: FieldConfidence;
+    origin: FieldConfidence;
     days: FieldConfidence;
     people: FieldConfidence;
     budget: FieldConfidence;
@@ -193,6 +196,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
   const source = (text ?? '').trim();
   const confidence: ParsedPlanPrompt['confidence'] = {
     destination: 'missing',
+    origin: 'missing',
     days: 'missing',
     people: 'missing',
     budget: 'missing',
@@ -200,6 +204,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
   };
   const result: ParsedPlanPrompt = {
     destination: null,
+    origin: null,
     days: null,
     startDate: null,
     endDate: null,
@@ -249,6 +254,27 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
       // 只说了「亲子」没说几个人：记 1 个孩子待确认，不编造大人数量
       result.kids = 1;
       confidence.people = 'low';
+    }
+  }
+
+  // ---------- 1.5) 出发地：必须在目的地之前抽走，否则「从上海出发去西安」的
+  // 出发段会残留进 leftovers，甚至被城市兜底误当目的地 ----------
+  const explicitOrigin = rest.match(/出发地\s*[:：]\s*([\u4e00-\u9fa5]{2,6})/);
+  if (explicitOrigin) {
+    const candidate = cleanCity(explicitOrigin[1]);
+    if (candidate) {
+      result.origin = candidate;
+      confidence.origin = 'high';
+      consume(explicitOrigin[0]);
+    }
+  }
+  if (!result.origin) {
+    const depart = rest.match(/(?:从|自|由)\s*([\u4e00-\u9fa5]{2,4})\s*(?:出发|启程|动身)/);
+    const candidate = depart?.[1] ? cleanCity(depart[1]) : null;
+    if (candidate) {
+      result.origin = candidate;
+      confidence.origin = 'high';
+      consume(depart?.[0]);
     }
   }
 
@@ -392,6 +418,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
 
   result.matched =
     result.destination !== null ||
+    result.origin !== null ||
     result.days !== null ||
     result.startDate !== null ||
     result.budget !== null ||
@@ -415,6 +442,7 @@ export function applyParsedToForm(
     ...base,
     mode: 'scratch',
     destination: parsed.destination ?? base.destination,
+    origin: parsed.origin ?? base.origin,
     days: parsed.days ?? base.days,
     startDate: parsed.startDate ?? base.startDate,
     endDate: parsed.endDate ?? base.endDate,
@@ -431,6 +459,7 @@ export function applyParsedToForm(
 export function describeParsed(parsed: ParsedPlanPrompt): string[] {
   const parts: string[] = [];
   if (parsed.destination) parts.push(parsed.destination);
+  if (parsed.origin) parts.push(`从${parsed.origin}出发`);
   if (parsed.startDate && parsed.endDate) parts.push(`${parsed.startDate} 至 ${parsed.endDate}`);
   if (parsed.days) parts.push(`${parsed.days} 天`);
   if (parsed.adults + parsed.kids > 0) {

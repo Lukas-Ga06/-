@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-01 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -24,6 +24,7 @@
 | 路线 / 转场 | haversine 直线估算 | `estimated` | `source=estimated`；真实路况不可得时不画实线 |
 | 价格 | 本地参考价，无房态/库存 | `reference-estimate` | 价格旁固定免责声明 |
 | 天气 | **Open-Meteo 真实预报**（免费、无需 Key） | `real` | 不可用即如实说明；依赖天气的修改直接拒绝（见 §3） |
+| 黄历 | **lunar-java 本地历法计算**（农历 / 干支 / 宜忌） | `local`（传统文化参考） | `source=lunar-java（本地计算）`；固定附「传统文化参考」提示（见 §1.8） |
 | 地图 | 未配 `VITE_AMAP_KEY` 时走 OSM / OpenFreeMap 底图 | 可降级 | 地图不可用时明确提示「时间轴仍可用」 |
 
 空闲时段查询（`QUERY_FREE_TIME`）同样是本地确定性计算：窗口固定 08:00–22:00；只有开始时间的日程与行程条目按 1 小时估算占用（与 `PlanInspector#endOf` 同口径），没有具体时间的日程不阻塞、只在回答里列为「未计入占用」；日期范围默认明天、最多 7 天，建议槽位从空闲段起点按 30 分钟对齐、每天最多 2 个。
@@ -66,21 +67,27 @@
 ### 1.3 足迹口径（V38 / V39 起）
 
 - **真数据是「到过」，补充字段是自述**：足迹的地点、坐标与 `visitedAt` 来自手工记录或完成行程项后的自动同步，
-  是「真的到过」的事实；V38 的 `province` / `district` / `stay_days` / `companions` / `transport_mode` /
-  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。
+  是「真的到过」的事实；V38 的 `district` / `stay_days` / `companions` / `transport_mode` /
+  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。`province` 例外：命中城市白名单时
+  按确定性映射自动补全（见下），其余情况仍以用户补录为准。
 - **`companions` 不含本人**：同行人数只数别人，合计人数 = `companions + 1`；`0` 是明确的「独自出行」且参与合计（按 1 人），
   NULL 表示未填、不参与合计——两者不能混为一谈。
 - **年度花费是估算，不是记账**：合计 = `Σ per_capita_cost × (companions + 1)`，NULL 跳过；界面与文案必须标「估算」。
   真实支出以 `expense` 账本为准（口径见 §1.1），两者不会自动对账。
-- **行程同步只补 `companions`**：`FootprintItinerarySync.upsertFromItinerary` 只写 `companions = max(trip.partySize - 1, 0)`
-  （`partySize` 为空时保持 NULL）；`province` / `district` / `stay_days` / `transport_mode` / `per_capita_cost` 保持 NULL，
-  因为 `CityAtlas` 城市目录没有省份信息、`item_type=transport` 不区分具体交通方式、行程预算 ≠ 实际花费、单个地点的停留天数推不出来。
-  其余五列不会被同步抹掉；`companions` 属于行程声明的快照字段，重复同步 / 重新打卡会按当前 `partySize` 重算——
-  用户手工改过 `companions` 后再同步同一行程项，会被行程值覆盖（其余五列保留）。
+- **行程同步补 `companions` 与可确定省份**：`FootprintItinerarySync.upsertFromItinerary` 写
+  `companions = max(trip.partySize - 1, 0)`（`partySize` 为空时保持 NULL）；`province` 仅在原值为空时
+  按城市白名单补（`CityProvinceResolver`）。`district` / `stay_days` / `transport_mode` / `per_capita_cost`
+  仍保持 NULL，因为区县、具体交通方式、实际花费与单个地点的停留天数都推不出来。
+  用户补录的 `province` 优先，重复同步 / 重新打卡不会覆盖；`companions` 属于行程声明的快照字段，
+  会按当前 `partySize` 重算。
 - **省份只认 34 个省级行政区全称**：与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的
-  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称。
-- **缺省份的自动足迹按「待补省份」处理**：省份筛选与年度小结只统计 `province` 有值的行；不要从城市名反推省份，
-  也不要把未补录合并成「其他」——足迹列表对缺省份的行标「待补省份」，提醒用户补录，空值保持空。
+  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称；
+  自动补省也只写这 34 个全称之一。
+- **自动补省只认城市白名单**：`travel-agent-server/src/main/resources/data/city-provinces.json` 收录直辖市、
+  省会/首府、行程目录 30 城与常见旅游城市（76 个键，含「市」后缀别名）；命中才补，表外城市 / 区县 / 景点名
+  一律不猜。手工新增未传省份时同样按城市补；修改接口不补——用户把省份清空就是明确表示「不知道」，不能被悄悄填回。
+  存量行（`province IS NULL`）在应用启动时按同一映射回填一次，幂等；回填失败只记 error 日志、不阻断启动。
+  表外城市保持空并在足迹列表标「待补省份」，由用户在编辑弹窗补录，不合并成「其他」。
 - **年份聚合按 `visited_at` 的本地年份**：`GET /api/footprints/years` 不做时区换算，与界面展示的日期口径一致。
 - **标签是用户私有词表（V39）**：同一用户同名标签忽略大小写复用同一行；单条足迹最多 10 个标签、单个标签名最多 20 字；联想候选最多 10 条，按绑定足迹数降序、同频按名称升序。
 - **删标签只解绑**：删除标签不删除足迹；删足迹 / 注销账号会清理绑定行，不留悬空引用。
@@ -108,17 +115,24 @@
 
 ### 1.6 统计口径（M3 起）
 
-- **里程是估算**：按到访时间正序，对相邻两个**有坐标**的足迹做球面大圆距离（`GeoUtils.haversineKm`，
-  地球半径 6371km）累加，得到的是城市坐标直线距离，不是道路/航线距离；无坐标足迹跳过且**不清空**
-  上一个有效点，条数单独返回 `excludedCount`。
-- **花费是估算**：`Σ per_capita_cost × (companions + 1)`；`companions` 缺失按独自计（不猜同行人数），
-  人均花费缺失跳过并计数 `missingCostCount`。不是记账流水，不能当报销依据。
+- **里程是估算**：按到访时间正序（同一时刻按 id 升序）对相邻两个**有坐标**的足迹做球面大圆距离
+  （`GeoUtils.haversineKm`，地球半径 6371km）累加，得到的是相邻到访点的城市坐标直线距离，不是道路/航线
+  距离；无坐标足迹跳过且**不清空**上一个有效点，条数单独返回 `excludedCount`；结果四舍五入到 0.1km。
+- **花费是估算**：`Σ per_capita_cost × (companions + 1)`，按 `visitedAt` 的本地年份分年汇总并取两位小数；
+  `companions` 缺失按独自计（不猜同行人数），人均花费缺失跳过并计数 `missingCostCount`。
+  不是记账流水，不能当报销依据。
 - **交通占比不静默丢样本**：`transport_mode` 为空的足迹归入 `unset`，占比分母是全部足迹。
 - **省份/城市维度只认非空字段**：`province` / `cityName` 为空的足迹不计入省份分布与城市数，
-  但仍计入总足迹数与年度维度；地图复用 `byProvince`，不单独开接口。
+  但仍计入总足迹数与年度维度；地图复用 `byProvince`，不单独开接口。命中城市白名单的自动足迹会在写入时补省，
+  写入后仍为空的记录在统计页按差额提示「N 条还没有省份」并给记录页补录入口，不把缺失当成「去过 0 个省份」。
 - **省份地图分档（M4）**：按该省去重城市数分四档（1 / 2–3 / 4–9 / ≥10 城）；只给有足迹的省份
-  上色并允许点击跳记录页 `province` 筛选，无足迹省份保持灰色、不可点。地图模块按需加载，
-  不进 app shell 预缓存。
+  上色并允许点击跳记录页 `province` 筛选，无足迹省份（没有 `value`）保持灰色、点击不跳转。
+  地图模块按需加载，不进 app shell 预缓存；GeoJSON 拉取失败显示「地图数据加载失败」与重试，
+  失败结果不缓存（重试会重新拉取），失败/空态都只遮住地图卡、不影响其余统计。
+- **九段线不算省份**：`travel-agent-web/public/geo/china-provinces.json` 的 35 个要素 = 34 个省级要素
+  + 1 条九段线（`properties.name` 为空、`adcode=100000_JD`）。GeoJSON 原样注册给 echarts（九段线照常
+  画在底图上），但地图 series 的 `data` 只来自 `byProvince`，因此九段线不参与四档着色、不计入省份数；
+  点击时因 `name` 为空被忽略，不会触发省份筛选跳转。
 - **地图是增强导航，不是唯一入口（M4 定位）**：省份筛选的规范入口是记录页的筛选栏（常规表单控件、
   键盘可达）；地图只做「一眼看到分布」的可视化增强。地图 canvas 没有可聚焦元素、不进入 Tab 顺序，
   因此不构成键盘陷阱。`/footprint/stats` 当前不在 axe 扫描白名单（`/login`、`/`、`/travel`、
@@ -142,8 +156,22 @@
 - **xlsx 导入的 `province` / `transportMode` 必填**：导入复用 `validateForImport` 与手工写入同一套校验，
   用户手改表格清空这两列会让该行进入 `errors`（skip 模式不中断其余行，overwrite 先在内存校验、
   任何一行失败整体回滚）；JSON 导入同字段同样必填。
-- **交付状态（2026-11-30）**：导入/导出目前只有 API（`GET /api/footprints/export`、`POST /api/footprints/import`），
-  记录页还没有按钮；M5 前端批次落地前，用户无法在界面上自助迁移数据。
+- **交付状态（2026-12-03）**：记录墙已挂「导出」下拉（JSON / xlsx，同源直链下载，浏览器自动带
+  httpOnly Cookie）与「导入」弹窗（dryrun / skip / overwrite 三模式，dryrun 只预览、不写库，
+  导入报告在弹窗内展示），用户可在界面上自助迁移数据；导入仍不重建照片（见上）。
+
+### 1.8 黄历口径（lunar-java 本地计算）
+
+- **纯本地计算**：农历转换、干支与宜忌来自 `cn.6tail:lunar:1.7.8`，不联网、不消耗模型调用；
+  固定版本便于回归，升级时先复核闰月 / 春节 / 年末的固定日期断言。
+- **两种入口，一份数据**：规划有出发日期时在方案文案追加「黄历参考」；问答经只读工具
+  `query_almanac`（`date` 可省略，默认今天）返回完整宜忌词条。两者都走 `AlmanacService`。
+- **只作传统文化参考**：`travelAdvice` 只判断宜/忌词条里是否出现「出行」（两侧同时出现按忌处理），
+  不参与交通、天气、安全或行程可行性判断；所有对用户可见的结果固定附免责提示。
+- **没有日期就不生成**：规划没有出发日期时不查询、不追加；黄历计算失败只省略摘要，
+  不阻断方案生成与确认。
+- **宜忌是库的原始词条，不是我们的结论**：`suitable` / `unsuitable` 原样透传，不做语义合并；
+  「宜出行」只表示词条中出现「出行」，不代表对具体行程的吉凶判断。
 
 ## 2. 可选增强（显式配置后才生效）
 
@@ -153,6 +181,8 @@
 | 语义 Embedding | `EMBEDDING_ENABLED=true` + `EMBEDDING_API_KEY` | 真实语义检索 | 进程内**永久锁存**回本地哈希；切换模型必须清库重建（见 [架构](architecture.md) §7） |
 | 高德 POI / 路线 | `AMAP_KEY`（Web 服务 Key） | 真实 POI、驾车路线与折线 | QPS 限流/失败时回落估算并标注 `source=estimated`；状态接口 `routeProvider` 如实报 `estimated` |
 | 高德 MCP | `MCP_ENABLED=true` + `AMAP_MAPS_API_KEY` | 模型可调用 `mcp_amap_*` 工具 | 单个 server 失败只告警，不影响启动 |
+| 12306 车次 | `MCP_12306_ENABLED=true`（本机需能访问 `kyfw.12306.cn`） | 真实车次、到发站、历时与二等座票价/余票文本，进入火车 vs 自驾对比 | 未开启时火车侧状态 `not_configured`；包启动失败/查询超时为 `unavailable`，自驾侧照常返回 |
+| 自驾费用估算 | 默认生效，可用 `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` 调参 | 油费 = 距离 × 百公里油耗 × 油价；过路费取高德返回值 | 过路费缺失时只报油费并标注「不含过路费」，**不折成 0 元**；估算参数随费用一起展示 |
 | 前端高德底图 | `VITE_AMAP_KEY` + `VITE_AMAP_SECURITY_CODE` | JS API 地图与真实折线 | 回退 OSM 底图 |
 | Redis 限流 | `RATE_LIMIT_STORE=redis` | 多实例共享配额 | fail-open 放行并记指标 |
 | S3 照片 | `PHOTOS_STORE=s3` + `S3_*` | 对象存储 | 写入失败返回 500，不静默丢文件 |
@@ -228,6 +258,7 @@
 | 「路线未配高德时为本地估算，界面标注 estimated」 | 「高德实时路线」 |
 | 「酒店价格为参考估算，无实时库存」 | 「实时房价」 |
 | 「配置后可选择的发票识别：识别结果先给你核对，确认后才落账」 | 「自动报销 / 发票自动入账（无需核对）」 |
+| 「黄历宜忌只作传统文化参考，不影响行程安排」 | 「按黄历择日决定能否出行」 |
 | 「桌面 Web 布局（≤1080px 收成图标栏）；手机可打开但不承诺移动布局」 | 「移动端 App」「手机端体验完整」 |
 
 相关文档：[真实外部验收](../ACCEPTANCE.md) · [架构与核心设计](architecture.md) · [开发与配置](../DEVELOPMENT.md)
