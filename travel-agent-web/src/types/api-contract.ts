@@ -25,6 +25,7 @@ import type {
 } from '../api/agent';
 import type { AddItemPayload, ItineraryItem, ItineraryPrice, Trip } from './trip';
 import type { ProviderStatus, TransportCompareResult, TransportOption } from './transport';
+import type { AlmanacInfo } from './almanac';
 
 /** 按 schema 名取生成类型，例如 `ApiSchema<'TripResponse'>`。 */
 export type ApiSchema<Name extends keyof components['schemas']> = components['schemas'][Name];
@@ -164,4 +165,14 @@ export type TransportCompareShapeMatchesSchema = Assert<
 >;
 export type ProviderStatusShapeMatchesSchema = Assert<
   SameShape<ProviderStatus, ApiSchema<'ProviderStatus'>>
+>;
+
+// ==================== 黄历（plan_update / confirmation 载荷） ====================
+
+/**
+ * 黄历是 SSE 事件里的结构化数据：后端改字段时，卡片会静默渲染成空白或少了免责提示，
+ * 因此这里在编译期锁住形状（可选/可空差异由 DeepNormalize 抹平）。
+ */
+export type AlmanacInfoShapeMatchesSchema = Assert<
+  SameShape<AlmanacInfo, ApiSchema<'AlmanacInfo'>>
 >;

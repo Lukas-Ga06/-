@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import PlanDiff from './index';
 import type { AgentResult } from '../../types/agent';
 import type { TransportCompareResult } from '../../types/transport';
+import type { AlmanacInfo } from '../../types/almanac';
 
 afterEach(cleanup);
 
@@ -288,5 +289,67 @@ describe('PlanDiff · 交通对比（confirmation.transport）', () => {
     await waitFor(() => expect(screen.getByTestId('plan-diff-dialog')).toBeTruthy());
     expect(screen.queryByTestId('plan-diff-transport')).toBeNull();
     expect(screen.queryByTestId('transport-compare-card')).toBeNull();
+  });
+});
+
+describe('PlanDiff · 黄历（confirmation.almanac）', () => {
+  const DISCLAIMER = '黄历仅作传统文化参考，不构成交通、天气或安全判断依据。';
+  const almanac: AlmanacInfo = {
+    solarDate: '2026-12-20',
+    lunarDate: '二〇二六年十一月十二',
+    ganzhi: '丙午年 庚子月 戊辰日',
+    suitable: ['祭祀', '出行'],
+    unsuitable: ['开市'],
+    travelAdvice: '宜出行',
+    source: 'lunar-java（本地计算）',
+    disclaimer: DISCLAIMER,
+  };
+
+  it('确认弹窗渲染黄历卡，日期、词条与免责提示原样展示', async () => {
+    render(
+      <PlanDiff
+        open
+        result={result({
+          confirmation: {
+            planId: 'plan-1',
+            summary: '将新增 2 个景点',
+            riskLevel: 'LOW',
+            almanac,
+          },
+        })}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('plan-diff-dialog')).toBeTruthy());
+    expect(screen.getByTestId('plan-diff-almanac')).toBeTruthy();
+    expect(screen.getByTestId('almanac-card')).toBeTruthy();
+    expect(screen.getByText('2026年12月20日')).toBeTruthy();
+    expect(screen.getByText(DISCLAIMER)).toBeTruthy();
+    expect(screen.getByTestId('almanac-suitable').textContent).toContain('出行');
+    expect(screen.getByTestId('almanac-unsuitable').textContent).toContain('开市');
+  });
+
+  it('没有黄历时确认弹窗不渲染空壳（无出发日期 / 计算失败降级）', async () => {
+    render(
+      <PlanDiff
+        open
+        result={result({
+          confirmation: {
+            planId: 'plan-1',
+            summary: '将新增 2 个景点',
+            riskLevel: 'LOW',
+            almanac: null,
+          },
+        })}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('plan-diff-dialog')).toBeTruthy());
+    expect(screen.queryByTestId('plan-diff-almanac')).toBeNull();
+    expect(screen.queryByTestId('almanac-card')).toBeNull();
   });
 });
