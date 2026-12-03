@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -166,8 +167,10 @@ public final class MessageParser {
     /**
      * 提取出发地：显式「出发地：X」优先（结构化表单编译出的需求行），
      * 再认「从/自/由 X 出发/启程/动身」「X 出发的」句式——后者与
-     * {@link CityNames#stripOriginClause} 共用同一对正则，抽取与剥取口径一致。
-     * 没有出发信息返回 null。
+     * {@link CityNames#stripOriginClause} 共用同一对正则，抽取与剥取口径一致；
+     * 都不命中时补一档「A 到 B」（「太原到北京」是交通对比最常见的说法），
+     * 这一档用停用词与目的地比对兜住误报（「明天到北京」的「明天」不是出发地）。
+     * 没有出发信息返回 null，不猜城市。
      */
     public static String extractOrigin(String text) {
         if (text == null || text.isBlank()) {
@@ -180,7 +183,22 @@ public final class MessageParser {
                 return city;
             }
         }
-        return CityNames.originCity(text);
+        String city = CityNames.originCity(text);
+        return city != null ? city : originBeforeDestination(text);
+    }
+
+    /** 「A 到/至/→ B」里的 A：只作已知句式的兜底，候选必须像城市且不能是目的地本身 */
+    private static String originBeforeDestination(String text) {
+        String destination = guessCityName(text);
+        Matcher matcher = ORIGIN_BEFORE_DESTINATION.matcher(text);
+        while (matcher.find()) {
+            String candidate = cleanCityCandidate(matcher.group(1));
+            if (candidate != null && !NOT_CITY_WORDS.contains(candidate)
+                    && !CityNames.matches(candidate, destination)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /** 取 end 位置之前最近的一段文字，按城市名规则清洗；这是「X 日游」句式的落点 */
@@ -313,6 +331,12 @@ public final class MessageParser {
             "(?:去|到|前往|飞往|抵达|赶赴)\\s*([\\u4e00-\\u9fa5]{2,12})");
     private static final Pattern TRIP_WORD = Pattern.compile(
             "([0-9一二两三四五六七八九十]{1,4}日游|周末游|亲子游|游)");
+    /** 「A 到/至/→ B」的 A：兜底句式，配合停用词与目的地比对防误报 */
+    private static final Pattern ORIGIN_BEFORE_DESTINATION = Pattern.compile(
+            "([\\u4e00-\\u9fa5]{2,4})\\s*(?:到|至|→)\\s*[\\u4e00-\\u9fa5]{2,4}");
+    /** 形如城市名但不是城市的词：日期与代词（「明天到北京」的「明天」不是出发地） */
+    private static final Set<String> NOT_CITY_WORDS = Set.of(
+            "明天", "今天", "后天", "昨天", "周末", "明年", "下周", "我们", "你们", "他们", "自己", "这里", "那里");
     private static final Pattern LEADING_HAN = Pattern.compile("^([\\u4e00-\\u9fa5]{2,12})");
     private static final Pattern DAY_IN_TEXT = Pattern.compile(
             "[0-9一二两三四五六七八九十]{1,4}(?:天|日)(?:一夜|晚)?");

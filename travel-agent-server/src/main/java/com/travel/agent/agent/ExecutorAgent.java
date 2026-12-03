@@ -8,6 +8,7 @@ import com.travel.agent.entity.Expense;
 import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.entity.Trip;
 import com.travel.agent.exception.BusinessException;
+import com.travel.agent.model.TransportCompareResult;
 import com.travel.agent.service.BudgetService;
 import com.travel.agent.service.ExpenseService;
 import com.travel.agent.service.ItineraryService;
@@ -154,7 +155,10 @@ public class ExecutorAgent {
                 .warnings(new ArrayList<>())
                 .citations(citationsOf(plan))
                 .confirmation(AgentDtos.ConfirmationRequest.builder()
-                        .planId(plan.getPlanId()).summary(summary).riskLevel(risk.name()).build())
+                        .planId(plan.getPlanId()).summary(summary).riskLevel(risk.name())
+                        .transport(plan.getExtras().get(TransportCompareResult.EXTRA_KEY)
+                                instanceof TransportCompareResult transport ? transport : null)
+                        .build())
                 .build();
     }
 

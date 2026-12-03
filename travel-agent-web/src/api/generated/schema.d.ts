@@ -2034,6 +2034,7 @@ export interface components {
             requiresAcknowledgement?: boolean;
             riskLevel?: string;
             summary?: string;
+            transport?: components["schemas"]["TransportCompareResult"];
         };
         Conversation: {
             conversationId?: string;
@@ -2465,6 +2466,11 @@ export interface components {
             bio?: string;
             nickname?: string;
         };
+        ProviderStatus: {
+            hint?: string;
+            provider?: string;
+            status?: string;
+        };
         ProvinceStat: {
             /** Format: int64 */
             cityCount?: number;
@@ -2665,6 +2671,37 @@ export interface components {
             success?: boolean;
             taskId?: string;
             toolName?: string;
+        };
+        TransportCompareResult: {
+            departure?: string;
+            destination?: string;
+            driving?: components["schemas"]["ProviderStatus"];
+            options?: components["schemas"]["TransportOption"][];
+            /** Format: int32 */
+            passengers?: number;
+            /** Format: date-time */
+            queriedAt?: string;
+            train?: components["schemas"]["ProviderStatus"];
+            /** Format: date */
+            travelDate?: string;
+        };
+        TransportOption: {
+            arriveTime?: string;
+            available?: boolean;
+            costDescription?: string;
+            dataSource?: string;
+            departTime?: string;
+            distanceKm?: number;
+            /** Format: int32 */
+            durationMinutes?: number;
+            estimatedCost?: number;
+            fromStation?: string;
+            name?: string;
+            /** Format: date-time */
+            queriedAt?: string;
+            toStation?: string;
+            type?: string;
+            unavailableReason?: string;
         };
         TransportStat: {
             /** Format: int64 */

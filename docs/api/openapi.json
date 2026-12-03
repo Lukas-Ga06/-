@@ -1738,6 +1738,9 @@
           },
           "summary" : {
             "type" : "string"
+          },
+          "transport" : {
+            "$ref" : "#/components/schemas/TransportCompareResult"
           }
         },
         "type" : "object"
@@ -2904,6 +2907,20 @@
         },
         "type" : "object"
       },
+      "ProviderStatus" : {
+        "properties" : {
+          "hint" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ProvinceStat" : {
         "properties" : {
           "cityCount" : {
@@ -3400,6 +3417,90 @@
             "type" : "string"
           },
           "toolName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TransportCompareResult" : {
+        "properties" : {
+          "departure" : {
+            "type" : "string"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "driving" : {
+            "$ref" : "#/components/schemas/ProviderStatus"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransportOption"
+            },
+            "type" : "array"
+          },
+          "passengers" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "queriedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "train" : {
+            "$ref" : "#/components/schemas/ProviderStatus"
+          },
+          "travelDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TransportOption" : {
+        "properties" : {
+          "arriveTime" : {
+            "type" : "string"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "costDescription" : {
+            "type" : "string"
+          },
+          "dataSource" : {
+            "type" : "string"
+          },
+          "departTime" : {
+            "type" : "string"
+          },
+          "distanceKm" : {
+            "type" : "number"
+          },
+          "durationMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "estimatedCost" : {
+            "type" : "number"
+          },
+          "fromStation" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "queriedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "toStation" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "unavailableReason" : {
             "type" : "string"
           }
         },
