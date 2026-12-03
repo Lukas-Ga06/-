@@ -14,9 +14,10 @@ import './stats.css';
 const TRANSPORT_LABELS: Record<string, string> = {
   flight: '飞机',
   train: '火车',
-  car: '自驾',
+  drive: '自驾',
   bus: '大巴',
   ship: '轮船',
+  walk: '步行',
   other: '其他',
   unset: '未填',
 };
