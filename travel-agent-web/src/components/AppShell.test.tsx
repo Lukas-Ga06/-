@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({ getMemoOpenCount: vi.fn(), signOut: vi.fn() }));
 
 vi.mock('../api/memo', () => ({ getMemoOpenCount: api.getMemoOpenCount }));
 vi.mock('../api/auth', () => ({ signOut: api.signOut }));
+vi.mock('../api/ticket', () => ({ useAccessTicket: () => 'media-ticket' }));
 vi.mock('./ReminderBell', () => ({ default: () => <button type="button">提醒</button> }));
 
 function renderShell(active: NavModule = 'home', path = '/') {
@@ -118,5 +119,42 @@ describe('AppShell · 信息架构（改造方案 §2）', () => {
     expect(container.querySelector('.app-tabbar')).toBeNull();
     const nav = container.querySelector('nav[aria-label="主导航"]');
     expect(nav?.className).toBe('sb-modules');
+  });
+});
+
+describe('AppShell · 侧栏账户区（V41 已上传头像）', () => {
+  it('有 avatarUrl 时渲染带 media-read 票据的头像图', () => {
+    useAuthStore.setState({
+      user: { id: 1, username: 'demo', nickname: '演示', avatarUrl: '/api/users/1/avatar/raw' },
+      authChecked: true,
+    });
+
+    const { container } = renderShell();
+
+    const img = container.querySelector('.sb-avatar img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toBe('/api/users/1/avatar/raw?ticket=media-ticket');
+    // alt 必须为空：按钮本身有 aria-label="账户菜单"，非空 alt 会触发 axe 的 label-content-name-mismatch
+    expect(img?.getAttribute('alt')).toBe('');
+  });
+
+  it('没有 avatarUrl 时回退昵称首字，不渲染 img', () => {
+    const { container } = renderShell();
+
+    const avatar = container.querySelector('.sb-avatar');
+    expect(avatar?.querySelector('img')).toBeNull();
+    expect(avatar?.textContent).toBe('演');
+  });
+
+  it('昵称为空串时名称回落用户名，不渲染空白', () => {
+    useAuthStore.setState({
+      user: { id: 1, username: 'demo', nickname: '' },
+      authChecked: true,
+    });
+
+    const { container } = renderShell();
+
+    expect(container.querySelector('.sb-user-name')?.textContent).toBe('demo');
+    expect(container.querySelector('.sb-avatar')?.textContent).toBe('d');
   });
 });
