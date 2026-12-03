@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import dayjs from 'dayjs';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from 'antd';
 import Home from './index';
@@ -34,14 +35,18 @@ vi.mock('../../components/AppShell', () => ({
 vi.mock('../../components/CityDrawer', () => ({ default: () => null }));
 vi.mock('../../components/FootprintMap', () => ({ default: () => <div data-testid="fp-map" /> }));
 
+/**
+ * 默认行程是「明天出发」的相对日期：写死某一天会在跨天后变成过去行程，
+ * 首页就不再展示「下一次旅行」卡（2026-12-03 曾因此打红本文件）。
+ */
 function point(patch: Partial<TripMapPoint> = {}): TripMapPoint {
   return {
     tripId: 1,
     name: '上海两日游',
     destination: '上海',
     status: 'CONFIRMED',
-    startDate: '2026-12-01',
-    endDate: '2026-12-02',
+    startDate: dayjs().add(1, 'day').format('YYYY-MM-DD'),
+    endDate: dayjs().add(2, 'day').format('YYYY-MM-DD'),
     budget: 3000,
     lat: 31.23,
     lng: 121.47,
@@ -127,7 +132,8 @@ describe('Home · 首屏收敛（阶段 B）', () => {
   });
 
   it('进行中的行程优先于未来行程', async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    // 用本地日期：toISOString() 是 UTC，当地 00:00-08:00（UTC+8）会差一天
+    const today = dayjs().format('YYYY-MM-DD');
     api.getTripsMap.mockResolvedValue([
       point({ tripId: 9, name: '未来的杭州', destination: '杭州', startDate: '2099-01-01' }),
       point({
