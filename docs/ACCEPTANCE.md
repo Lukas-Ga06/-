@@ -12,7 +12,7 @@
 | 真实 S3 兼容存储 | **PASS**（2026-11-30） | — | 已通过：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true；行程照片原图 sha256 写读一致、删除 404；**足迹照片缩略图**写读（JPEG 7277B）与删除 404 同链路通过 |
 | 真实 MySQL 导入导出 round-trip | **PASS**（2026-11-30） | — | 5000 行 dryrun → import → export → 再导入实跑，见 §4；已固化为 `MYSQL_IT` 测试（普通 `mvn test` 跳过），一条命令 `scripts/mysql-it.ps1` |
 | 真实 MySQL 账号注销逐表残留 | **PASS**（2026-12-01） | — | 注销漏删 `agent_run_spend` / `trip_budget` 已修；schema 驱动的逐表回归在 H2 与 MySQL 实机修复前同红、修复后同绿，见 §5；已固化进 `scripts/mysql-it.ps1` 与 CI `mysql-migration` job |
-| 告警真实渠道送达 | **BLOCKED** | `ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空（本地 Sink 链路 13/13 PASS 已验） | 三个真实 webhook URL + 值班人确认收到 |
+| 告警真实渠道送达 | **BLOCKED** | 2026-12-03 本地 Sink 链路复跑 13/13 PASS；`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，真实渠道未验 | 三个真实 webhook URL + 值班人确认收到 |
 | 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
 | 真实航班动态（飞常准） | **PASS**（2026-12-03；余额差待控制台人工核对） | — | 真实查询返回可展示航班，401 / 无结果 / 参数错误形态已核对；按次计费 50 credits/次，本机探针 5 次付费调用估算 ¥2.5；平台账单接口用 API Key 访问返回 401，余额差需登录控制台核对，见 §7 |
 | 真实通用搜索（Tavily） | **PASS**（2026-12-03） | — | 真实调用可用，结果经 http(s) / 标题 / 摘要过滤后可展示；按 Tavily 条款不公开性能与评测读数，详细读数只留本机 `.evidence/`，见 §8 |
@@ -46,6 +46,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.
 
 通过标准：真实端点返回 2xx，且值班人在真实渠道**亲眼确认**收到 firing 与 resolved 后回填。
 注意：`-Mode synthetic` 含 resolved 等待，约 5–6 分钟；脚本必须以 UTF-8 with BOM 保存（PS 5.1 无 BOM 会解析失败）。
+
+**2026-12-03 复跑（本地 Sink，不触真实渠道）**：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -OutDir .evidence\alert-routing-20261203` 退出码 0，13 项全 PASS：critical 9.4s 送达、抑制生效、warning / info / 兜底路由正确、critical 与 warning 的 resolved 在 249.6s 送达（受 `group_interval` 5m 约束，不是丢消息）、info 不发送 resolved。证据 `.evidence/alert-routing-20261203/summary.md`（本机、gitignore）。
+**结论仍是 BLOCKED**：本地 Sink 证明「配置与链路正确」，不证明「真渠道到人」；缺三个真实 webhook 与主 / 备值班人确认。
 
 ## 3. 真实 Embedding + RAG 质量
 

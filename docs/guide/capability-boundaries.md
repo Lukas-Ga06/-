@@ -264,13 +264,15 @@
 
 | # | 缺口 | 现状 | 关闭动作 | 归属 |
 | --- | --- | --- | --- | --- |
-| 1 | 告警真实渠道送达 | 本地 Sink 13/13 PASS；`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，真实渠道 BLOCKED（[ACCEPTANCE](../ACCEPTANCE.md) §2） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 值班人在真实渠道确认收到 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
-| 2 | 生产 Key 容器内复验 | 高德 REST / MCP 只在本机验过；生产 Web 服务 Key 未进容器 | 生产 `.env` → `docker compose up -d` → `/api/system/status` 逐项核对 | 工程（需生产 Key） |
-| 3 | RTO/RPO 目标值 | 备份恢复演练已实测（48.8 MB / 28 表，restore 5.07 s，应用对恢复库 validate 通过）；目标值未定 | 业务确认后写入发布记录 | 运营方 |
+| 1 | 告警真实渠道送达 | 2026-12-03 复跑本地 Sink 13/13 PASS（critical 9.4s 送达、抑制生效、resolved 249.6s 受 group_interval 约束）；真实渠道仍 **BLOCKED**：`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，主/备值班人未定（[ACCEPTANCE](../ACCEPTANCE.md) §2） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 值班人在真实渠道确认收到 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
+| 2 | 生产 Key 容器内复验 | compose 已透传航班 / 搜索的开关、Key 与配额（2026-12-03 `docker compose config` 校验通过）；本机 Docker Desktop 的 WSL 服务被禁用（`WSL/ERROR_SERVICE_DISABLED`），daemon 起不来，容器内实跑 **BLOCKED**；生产 Key 仍未提供 | 在可用 Docker 主机上用生产 `.env` → `docker compose up -d` → `/api/system/status` 逐项核对 | 工程（需生产 Key + 可用 Docker） |
+| 3 | RTO/RPO 目标值 | 单机实测（48.8 MB / 28 表）：dump 1.01–1.25s、restore 4.06–5.07s、应用 validate 12.09s，技术 RTO≈16s；建议灰度 RTO ≤30min / RPO ≤1h（小时级全量 + 异机保留），公网 RTO ≤15min / RPO ≤15min（需 binlog/PITR + 自动切换，当前单机不具备）；**目标值待业务确认**，见 [runbook](../operations/runbook.md) 附录 E | 业务确认后写入发布记录，并落地定时备份与异机保留 | 运营方 / 工程 |
 | 4 | 法务与许可 | `docs/legal/` 已随文档精简删除；隐私政策 5 个占位（运营主体 / 注册地址 / 隐私邮箱 / 生效日期 / 版本号）、留存期等 5 项裁定、许可证路线均未定（签署单见 git 历史 `2bc4c3d^:docs/legal/signoff-sheet.md`） | 法务定稿 → 回填占位 → 隐私页上线 | 运营方 / 法务（外部） |
 | 5 | 生产环境 | 主机 / 域名 / 备案 / TLS 证书在仓库内无记录；`.env.production.example` 的 `CORS_ALLOWED_ORIGINS` 仍是占位域名 | 确定部署目标；面向国内公网需先完成 ICP 备案 | 运营方 |
 | 6 | 发布记录与生产回滚 | 回滚只在本机演练过（N-1 jar，RTO≈15 s，无需恢复数据库） | 生产环境回滚一次；发布记录写 commit / 迁移版本 / 门禁链接 / 真实验收结果 / 已知风险 | 工程（#5 就绪后） |
 | 7 | 灰度观察 | 未开始 | 灰度名单 + 反馈渠道 + 值班表 → 观察 1–2 周无 P0/P1 → 决定公网日期 | 共同 |
+
+**2026-12-03 推进记录**：#1 本地链路重新演练 PASS（证据 `.evidence/alert-routing-20261203/summary.md`），阻塞只剩真实 webhook 与值班人；#2 修掉「容器不传航班 / 搜索 Key」的接线缺口并静态验证 `docker compose config`，实际容器复验因本机 WSL/Docker 不可用而阻塞；#3 给出可执行的目标建议与实测依据。三项都**没有**关闭，不得在对外材料里写成「已具备灰度」。
 
 不阻断本轮内部演示、但对外发布前要有结论的项：真实发票 OCR 识别率未知（见 §5 表格）；真实 Embedding 切换后知识库需清库重建（数据删除，待授权，见 §4）；移动端只承诺桌面布局，真机验收为可选批次；航班（飞常准）与 Tavily 搜索已在 2026-12-03 完成真实 provider 验收（[ACCEPTANCE](../ACCEPTANCE.md) §7 / §8），但在 PR #68 中默认关闭，不计入任何发布级别；启用前需配置生产 Key 并确认上游条款义务。
 
