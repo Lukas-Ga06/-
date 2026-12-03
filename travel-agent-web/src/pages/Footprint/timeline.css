@@ -201,6 +201,18 @@
   color: var(--text-3);
 }
 
+.fpt-record-edit.ant-btn {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--text-3);
+}
+
+.fpt-record-edit.ant-btn:hover {
+  color: var(--text);
+}
+
 .fpt-placeholder {
   margin: 0;
   padding: var(--sp-4);

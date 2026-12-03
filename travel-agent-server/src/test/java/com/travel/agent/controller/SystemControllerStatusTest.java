@@ -386,6 +386,32 @@ class SystemControllerStatusTest {
     }
 
     @Test
+    @DisplayName("时间戳：整分钟也保留秒（toString 会省略 :ss），毫秒仍被截掉")
+    void wholeMinuteTimestampsKeepSeconds() {
+        // 秒=0 且带毫秒：OffsetDateTime.toString() 会输出 2026-11-27T21:55+08:00（丢掉 :00），
+        // 状态页与秒级正则都会解析失败；固定格式必须始终输出 :ss。
+        OffsetDateTime wholeMinute = OffsetDateTime.of(2026, 11, 27, 21, 55, 0, 987_000_000,
+                ZoneOffset.ofHours(8));
+
+        RouteService route = mock(RouteService.class);
+        when(route.provider()).thenReturn("estimated");
+        when(route.configured()).thenReturn(true);
+        when(route.verified()).thenReturn(false);
+        when(route.lastSuccessAt()).thenReturn(wholeMinute);
+        WeatherService weather = mock(WeatherService.class);
+        when(weather.provider()).thenReturn("unavailable");
+        when(weather.lastSuccessAt()).thenReturn(wholeMinute);
+
+        Map<String, Object> data = data(controller(route, weather));
+
+        assertThat(data.get("amapLastVerifiedAt")).isEqualTo("2026-11-27T21:55:00+08:00");
+        assertThat(data.get("weatherLastVerifiedAt")).isEqualTo("2026-11-27T21:55:00+08:00");
+        // 毫秒仍然被截掉：解析回来等于原值去掉纳秒
+        assertThat(OffsetDateTime.parse((String) data.get("amapLastVerifiedAt")))
+                .isEqualTo(wholeMinute.truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    @Test
     @DisplayName("MCP 时间戳：每个 server 自带最近验证成功/失败时间（从未发生为 null）")
     @SuppressWarnings("unchecked")
     void mcpServerTimestampsPerServer() {

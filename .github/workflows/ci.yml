@@ -397,19 +397,16 @@ jobs:
             travel-agent-web/test-results
             travel-agent-web/playwright-report
           retention-days: 7
-  # 弱网 / 多端并发：已改用隔离后端（H2 内存库 + LLM/MCP/AMAP 全关），
-  # 但**仍保持观察模式（continue-on-error）**：剩下的不确定性是共享 runner 上
-  # 弱网耗时阈值的抖动，不是外部 Key 污染。
-  # 转正条件（写进 docs/guide/ci.md，2026-12-06 前复盘）：
-  #   1) 连续 2 周在隔离后端上无「只有 CI 红、本地绿」的抖动。
+  # 弱网 / 多端并发：隔离后端（H2 内存库 + LLM/MCP/AMAP 全关），2026-12-01 转正为硬门禁。
+  # 转正依据（11-22 切隔离起，扫描最新 100 次 run，覆盖至 12-01）：
+  #   - main 分支 e2e-device 0 次失败；「只有 CI 红、本地绿」的弱网耗时抖动 0 例；
+  #   - 21 次 job 红均为非测试因素：Maven Central 429 ×1（已由 mvn package 重试兜底）、
+  #     dependabot 分支构建失败 ×10、特性分支确定性 UI 回归 ×4（合入前已解决）、cancelled ×2；
+  #   - PR #49 合入后 main 连续全绿（含弱网 job 3m15s pass）。
   # 不得并入上面的 `e2e` job —— 桌面门禁口径保持稳定。
-  # 复盘 2026-12-01：至今唯一一次 job 红（run 46644288920）根因是 Maven Central
-  # 429 导致 jar 构建失败，弱网用例未执行——属于基础设施抖动而非测试抖动；
-  # 隔离后端上弱网用例本身 0 次真实失败。保持观察至 2026-12-06 按转正条件判定。
   e2e-device:
-    name: E2E / 弱网(CDP) + 多端并发（隔离后端，观察中）
+    name: E2E / 弱网(CDP) + 多端并发（隔离后端）
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 

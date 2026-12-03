@@ -1,40 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { App, Button, Drawer, Empty, List, Popconfirm, Tag } from 'antd';
+import { CameraOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import {
-  App,
-  Button,
-  DatePicker,
-  Drawer,
-  Empty,
-  Form,
-  Input,
-  InputNumber,
-  List,
-  Modal,
-  Popconfirm,
-  Select,
-  Tag,
-} from 'antd';
-import { CameraOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import dayjs, { type Dayjs } from 'dayjs';
-import {
-  createFootprint,
   deleteFootprint,
   deleteFootprintPhoto,
   listFootprintPhotos,
-  listTags,
   uploadFootprintPhoto,
 } from '../../api/footprint';
 import { TRANSPORT_MODES } from '../../types/footprint';
-import type {
-  Footprint,
-  FootprintPhoto,
-  TagSuggestion,
-  TransportMode,
-} from '../../types/footprint';
+import type { Footprint, FootprintPhoto } from '../../types/footprint';
+import FootprintFormModal from './FootprintFormModal';
 import PhotoWall from './PhotoWall';
-import { PROVINCES } from './provinces';
-
-const PROVINCE_OPTIONS = PROVINCES.map((name) => ({ value: name, label: name }));
 
 /** 交通方式枚举 → 中文标签；后端出现名单外的值时原样展示，不隐藏数据 */
 function transportLabel(mode: Footprint['transportMode']): string | null {
@@ -55,94 +32,23 @@ interface Props {
   onChanged: () => void;
 }
 
-interface FootprintFormValues {
-  placeName: string;
-  cityName?: string;
-  visitedAt: Dayjs;
-  note?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  province?: string;
-  district?: string;
-  stayDays?: number | null;
-  companions?: number | null;
-  transportMode?: TransportMode;
-  perCapitaCost?: number | null;
-  tags?: string[];
-}
+/** 一个弹窗承载新增与编辑：null 表示关闭，避免两份表单状态各说各话 */
+type FormTarget = { mode: 'create' } | { mode: 'edit'; item: Footprint };
 
-/** 足迹记录：手工新增/删除 + 每个足迹的照片墙；自动足迹标注来源，删除后可在行程页重新打卡恢复 */
+/** 足迹记录：手工新增/编辑/删除 + 每个足迹的照片墙；自动足迹标注来源，删除后可在行程页重新打卡恢复 */
 export default function FootprintRecords({ footprints, loading, ticket, onChanged }: Props) {
   const { message } = App.useApp();
-  const [addOpen, setAddOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [form] = Form.useForm<FootprintFormValues>();
+  const [formTarget, setFormTarget] = useState<FormTarget | null>(null);
   const [photoTarget, setPhotoTarget] = useState<Footprint | null>(null);
   const [photos, setPhotos] = useState<FootprintPhoto[]>([]);
   const [photosLoading, setPhotosLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [tagOptions, setTagOptions] = useState<TagSuggestion[]>([]);
 
-  useEffect(() => {
-    let cancelled = false;
-    listTags()
-      .then((rows) => {
-        if (!cancelled) setTagOptions(rows);
-      })
-      .catch(() => {
-        // 联想失败不阻断手工输入：antd 的 tags 模式仍可自由填
-        console.warn('[footprint] 标签联想加载失败，添加足迹时暂不展示候选');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const closeForm = () => setFormTarget(null);
 
-  const openAdd = () => {
-    form.resetFields();
-    form.setFieldsValue({
-      visitedAt: dayjs(),
-      placeName: '',
-      cityName: '',
-      note: '',
-      province: undefined,
-      district: undefined,
-      stayDays: null,
-      companions: null,
-      transportMode: undefined,
-      perCapitaCost: null,
-      tags: [],
-    });
-    setAddOpen(true);
-  };
-
-  const submit = async () => {
-    const values = await form.validateFields();
-    setSaving(true);
-    try {
-      await createFootprint({
-        placeName: values.placeName.trim(),
-        cityName: values.cityName?.trim() || null,
-        visitedAt: values.visitedAt.format('YYYY-MM-DDTHH:mm:ss'),
-        note: values.note?.trim() || null,
-        latitude: values.latitude ?? null,
-        longitude: values.longitude ?? null,
-        province: values.province?.trim() || null,
-        district: values.district?.trim() || null,
-        stayDays: values.stayDays ?? null,
-        companions: values.companions ?? null,
-        transportMode: values.transportMode ?? null,
-        perCapitaCost: values.perCapitaCost ?? null,
-        tags: values.tags ?? [],
-      });
-      setAddOpen(false);
-      message.success('已添加足迹');
-      onChanged();
-    } catch (error) {
-      if (error instanceof Error) message.error(error.message);
-    } finally {
-      setSaving(false);
-    }
+  const afterSaved = () => {
+    setFormTarget(null);
+    onChanged();
   };
 
   const remove = async (id: number) => {
@@ -197,7 +103,12 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
     <div className="fp-records">
       <div className="fp-records-head">
         <span>足迹记录 · {footprints.length} 条</span>
-        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openAdd}>
+        <Button
+          size="small"
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setFormTarget({ mode: 'create' })}
+        >
           添加足迹
         </Button>
       </div>
@@ -228,6 +139,14 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
                     icon={<CameraOutlined />}
                     aria-label={`查看 ${item.placeName} 的照片`}
                     onClick={() => void openPhotos(item)}
+                  />,
+                  <Button
+                    key="edit"
+                    type="text"
+                    size="small"
+                    icon={<EditOutlined />}
+                    aria-label={`编辑 ${item.placeName}`}
+                    onClick={() => setFormTarget({ mode: 'edit', item })}
                   />,
                   <Popconfirm
                     key="delete"
@@ -291,89 +210,13 @@ export default function FootprintRecords({ footprints, loading, ticket, onChange
         />
       )}
 
-      <Modal
-        title="添加足迹"
-        open={addOpen}
-        onCancel={() => setAddOpen(false)}
-        onOk={() => void submit()}
-        confirmLoading={saving}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="placeName"
-            label="地点"
-            rules={[{ required: true, message: '请填写到访地点' }]}
-          >
-            <Input placeholder="例如 西湖" maxLength={200} />
-          </Form.Item>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Form.Item name="cityName" label="城市" style={{ flex: 1 }}>
-              <Input placeholder="例如 杭州" maxLength={100} />
-            </Form.Item>
-            <Form.Item
-              name="visitedAt"
-              label="到访时间"
-              style={{ flex: 1 }}
-              rules={[{ required: true }]}
-            >
-              <DatePicker showTime style={{ width: '100%' }} allowClear={false} />
-            </Form.Item>
-          </div>
-          <div className="fp-form-row">
-            <Form.Item name="province" label="省份">
-              <Select
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                options={PROVINCE_OPTIONS}
-                placeholder="未选可后补"
-              />
-            </Form.Item>
-            <Form.Item name="district" label="区县">
-              <Input placeholder="例如 西湖区" maxLength={100} />
-            </Form.Item>
-          </div>
-          <div className="fp-form-row">
-            <Form.Item name="stayDays" label="停留天数">
-              <InputNumber min={1} precision={0} placeholder="例如 3" />
-            </Form.Item>
-            <Form.Item name="companions" label="同行人数">
-              <InputNumber min={0} precision={0} placeholder="0=独自" />
-            </Form.Item>
-            <Form.Item name="transportMode" label="交通方式">
-              <Select allowClear options={TRANSPORT_MODES} placeholder="未选可后补" />
-            </Form.Item>
-          </div>
-          <div className="fp-form-row">
-            <Form.Item name="perCapitaCost" label="人均花费（元）">
-              <InputNumber min={0} precision={2} step={10} placeholder="例如 800" />
-            </Form.Item>
-          </div>
-          <Form.Item name="tags" label="标签">
-            <Select
-              mode="tags"
-              maxCount={10}
-              tokenSeparators={[',', '，']}
-              placeholder="例如 蜜月、带娃、出差顺路（最多 10 个）"
-              options={tagOptions.map((tag) => ({ value: tag.name, label: tag.name }))}
-            />
-          </Form.Item>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Form.Item name="latitude" label="纬度（可选）" style={{ flex: 1 }}>
-              <InputNumber min={-90} max={90} step={0.000001} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="longitude" label="经度（可选）" style={{ flex: 1 }}>
-              <InputNumber min={-180} max={180} step={0.000001} style={{ width: '100%' }} />
-            </Form.Item>
-          </div>
-          <Form.Item name="note" label="备注">
-            <Input.TextArea rows={2} maxLength={500} showCount />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <FootprintFormModal
+        open={formTarget !== null}
+        mode={formTarget?.mode ?? 'create'}
+        footprint={formTarget?.mode === 'edit' ? formTarget.item : null}
+        onClose={closeForm}
+        onSaved={afterSaved}
+      />
 
       <Drawer
         title={photoTarget ? `照片 · ${photoTarget.placeName}` : '照片'}

@@ -67,21 +67,27 @@
 ### 1.3 足迹口径（V38 / V39 起）
 
 - **真数据是「到过」，补充字段是自述**：足迹的地点、坐标与 `visitedAt` 来自手工记录或完成行程项后的自动同步，
-  是「真的到过」的事实；V38 的 `province` / `district` / `stay_days` / `companions` / `transport_mode` /
-  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。
+  是「真的到过」的事实；V38 的 `district` / `stay_days` / `companions` / `transport_mode` /
+  `per_capita_cost` 是用户补录的描述，系统不核实，也不据此反推行程。`province` 例外：命中城市白名单时
+  按确定性映射自动补全（见下），其余情况仍以用户补录为准。
 - **`companions` 不含本人**：同行人数只数别人，合计人数 = `companions + 1`；`0` 是明确的「独自出行」且参与合计（按 1 人），
   NULL 表示未填、不参与合计——两者不能混为一谈。
 - **年度花费是估算，不是记账**：合计 = `Σ per_capita_cost × (companions + 1)`，NULL 跳过；界面与文案必须标「估算」。
   真实支出以 `expense` 账本为准（口径见 §1.1），两者不会自动对账。
-- **行程同步只补 `companions`**：`FootprintItinerarySync.upsertFromItinerary` 只写 `companions = max(trip.partySize - 1, 0)`
-  （`partySize` 为空时保持 NULL）；`province` / `district` / `stay_days` / `transport_mode` / `per_capita_cost` 保持 NULL，
-  因为 `CityAtlas` 城市目录没有省份信息、`item_type=transport` 不区分具体交通方式、行程预算 ≠ 实际花费、单个地点的停留天数推不出来。
-  其余五列不会被同步抹掉；`companions` 属于行程声明的快照字段，重复同步 / 重新打卡会按当前 `partySize` 重算——
-  用户手工改过 `companions` 后再同步同一行程项，会被行程值覆盖（其余五列保留）。
+- **行程同步补 `companions` 与可确定省份**：`FootprintItinerarySync.upsertFromItinerary` 写
+  `companions = max(trip.partySize - 1, 0)`（`partySize` 为空时保持 NULL）；`province` 仅在原值为空时
+  按城市白名单补（`CityProvinceResolver`）。`district` / `stay_days` / `transport_mode` / `per_capita_cost`
+  仍保持 NULL，因为区县、具体交通方式、实际花费与单个地点的停留天数都推不出来。
+  用户补录的 `province` 优先，重复同步 / 重新打卡不会覆盖；`companions` 属于行程声明的快照字段，
+  会按当前 `partySize` 重算。
 - **省份只认 34 个省级行政区全称**：与前端省份常量、`travel-agent-web/public/geo/china-provinces.json` 的
-  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称。
-- **缺省份的自动足迹按「待补省份」处理**：省份筛选与年度小结只统计 `province` 有值的行；不要从城市名反推省份，
-  也不要把未补录合并成「其他」——足迹列表对缺省份的行标「待补省份」，提醒用户补录，空值保持空。
+  `properties.name` 逐字一致（`北京市` / `内蒙古自治区` / `香港特别行政区` …），不接受「北京」「广东」这类简称；
+  自动补省也只写这 34 个全称之一。
+- **自动补省只认城市白名单**：`travel-agent-server/src/main/resources/data/city-provinces.json` 收录直辖市、
+  省会/首府、行程目录 30 城与常见旅游城市（76 个键，含「市」后缀别名）；命中才补，表外城市 / 区县 / 景点名
+  一律不猜。手工新增未传省份时同样按城市补；修改接口不补——用户把省份清空就是明确表示「不知道」，不能被悄悄填回。
+  存量行（`province IS NULL`）在应用启动时按同一映射回填一次，幂等；回填失败只记 error 日志、不阻断启动。
+  表外城市保持空并在足迹列表标「待补省份」，由用户在编辑弹窗补录，不合并成「其他」。
 - **年份聚合按 `visited_at` 的本地年份**：`GET /api/footprints/years` 不做时区换算，与界面展示的日期口径一致。
 - **标签是用户私有词表（V39）**：同一用户同名标签忽略大小写复用同一行；单条足迹最多 10 个标签、单个标签名最多 20 字；联想候选最多 10 条，按绑定足迹数降序、同频按名称升序。
 - **删标签只解绑**：删除标签不删除足迹；删足迹 / 注销账号会清理绑定行，不留悬空引用。
@@ -109,17 +115,24 @@
 
 ### 1.6 统计口径（M3 起）
 
-- **里程是估算**：按到访时间正序，对相邻两个**有坐标**的足迹做球面大圆距离（`GeoUtils.haversineKm`，
-  地球半径 6371km）累加，得到的是城市坐标直线距离，不是道路/航线距离；无坐标足迹跳过且**不清空**
-  上一个有效点，条数单独返回 `excludedCount`。
-- **花费是估算**：`Σ per_capita_cost × (companions + 1)`；`companions` 缺失按独自计（不猜同行人数），
-  人均花费缺失跳过并计数 `missingCostCount`。不是记账流水，不能当报销依据。
+- **里程是估算**：按到访时间正序（同一时刻按 id 升序）对相邻两个**有坐标**的足迹做球面大圆距离
+  （`GeoUtils.haversineKm`，地球半径 6371km）累加，得到的是相邻到访点的城市坐标直线距离，不是道路/航线
+  距离；无坐标足迹跳过且**不清空**上一个有效点，条数单独返回 `excludedCount`；结果四舍五入到 0.1km。
+- **花费是估算**：`Σ per_capita_cost × (companions + 1)`，按 `visitedAt` 的本地年份分年汇总并取两位小数；
+  `companions` 缺失按独自计（不猜同行人数），人均花费缺失跳过并计数 `missingCostCount`。
+  不是记账流水，不能当报销依据。
 - **交通占比不静默丢样本**：`transport_mode` 为空的足迹归入 `unset`，占比分母是全部足迹。
 - **省份/城市维度只认非空字段**：`province` / `cityName` 为空的足迹不计入省份分布与城市数，
-  但仍计入总足迹数与年度维度；地图复用 `byProvince`，不单独开接口。
+  但仍计入总足迹数与年度维度；地图复用 `byProvince`，不单独开接口。命中城市白名单的自动足迹会在写入时补省，
+  写入后仍为空的记录在统计页按差额提示「N 条还没有省份」并给记录页补录入口，不把缺失当成「去过 0 个省份」。
 - **省份地图分档（M4）**：按该省去重城市数分四档（1 / 2–3 / 4–9 / ≥10 城）；只给有足迹的省份
-  上色并允许点击跳记录页 `province` 筛选，无足迹省份保持灰色、不可点。地图模块按需加载，
-  不进 app shell 预缓存。
+  上色并允许点击跳记录页 `province` 筛选，无足迹省份（没有 `value`）保持灰色、点击不跳转。
+  地图模块按需加载，不进 app shell 预缓存；GeoJSON 拉取失败显示「地图数据加载失败」与重试，
+  失败结果不缓存（重试会重新拉取），失败/空态都只遮住地图卡、不影响其余统计。
+- **九段线不算省份**：`travel-agent-web/public/geo/china-provinces.json` 的 35 个要素 = 34 个省级要素
+  + 1 条九段线（`properties.name` 为空、`adcode=100000_JD`）。GeoJSON 原样注册给 echarts（九段线照常
+  画在底图上），但地图 series 的 `data` 只来自 `byProvince`，因此九段线不参与四档着色、不计入省份数；
+  点击时因 `name` 为空被忽略，不会触发省份筛选跳转。
 - **地图是增强导航，不是唯一入口（M4 定位）**：省份筛选的规范入口是记录页的筛选栏（常规表单控件、
   键盘可达）；地图只做「一眼看到分布」的可视化增强。地图 canvas 没有可聚焦元素、不进入 Tab 顺序，
   因此不构成键盘陷阱。`/footprint/stats` 当前不在 axe 扫描白名单（`/login`、`/`、`/travel`、
@@ -143,8 +156,9 @@
 - **xlsx 导入的 `province` / `transportMode` 必填**：导入复用 `validateForImport` 与手工写入同一套校验，
   用户手改表格清空这两列会让该行进入 `errors`（skip 模式不中断其余行，overwrite 先在内存校验、
   任何一行失败整体回滚）；JSON 导入同字段同样必填。
-- **交付状态（2026-11-30）**：导入/导出目前只有 API（`GET /api/footprints/export`、`POST /api/footprints/import`），
-  记录页还没有按钮；M5 前端批次落地前，用户无法在界面上自助迁移数据。
+- **交付状态（2026-12-03）**：记录墙已挂「导出」下拉（JSON / xlsx，同源直链下载，浏览器自动带
+  httpOnly Cookie）与「导入」弹窗（dryrun / skip / overwrite 三模式，dryrun 只预览、不写库，
+  导入报告在弹窗内展示），用户可在界面上自助迁移数据；导入仍不重建照片（见上）。
 
 ### 1.8 黄历口径（lunar-java 本地计算）
 
@@ -221,10 +235,10 @@
 | 真实 Embedding | 2026-11-29 真实 provider PASS：千问AI平台 `text-embedding-v4`（`maas.qianwenaiapi.com`），`external.degraded=0`；RAG 评估 Recall@5=1.000 / MRR=1.000（与哈希基线 0.857/0.714 不同）；知识库重建待授权（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
 | 真实高德 / MCP | POI/地理编码质量 8/8（2026-11-29 复验 PASS：5 个跨城地标 + 3 个地址，命中/同城/坐标合规）；真实规划链路 PASS（2026-11-29：7 段中 6 段 `amap`、1 段瞬时 QPS 降级；状态页随真实调用翻转为 `amap`）；生产 Key 容器内与长期配额未验 | ❌ 手工验收，未进门禁 |
 | 真实 S3 兼容存储 | 2026-11-29 真实 OSS PASS：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true，上传 → 读回 sha256 一致 → 删除；证据 `.evidence/s3-real-20261129-211502`（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
-| 真实发票 OCR | 未做质量验收：缺百度云 Key（2026-11-27）；CI 只覆盖响应解析与未配置/失败路径，**真实票面识别率未知** | ❌ 手工验收，未进门禁 |
+| 真实发票 OCR | 未做质量验收：百度云 Key 已配置，但缺真实票面样本（`.env.local` 的 `OCR_SAMPLE_INVOICE` 为空，2026-12-03）；CI 只覆盖响应解析与未配置/失败路径，**真实票面识别率未知** | ❌ 手工验收，未进门禁 |
 | 移动端 / Linux 视觉基线 | 移动端布局与模拟套件已移除（2026-11-27）：只承诺桌面布局，手机浏览器仅保证不横向溢出；Linux 视觉基线 2026-11-29 已按当前 UI 重建（9 张，CI `visual` job 为硬门禁） | 移动端 ❌ 不在承诺范围；Linux 基线 ✅ |
 
-**因此：CI 全绿只能证明「离线可回归」，不能证明「真实世界可用」。** 上线分级（内部演示 / 受控灰度 / 公网 v1）以 P0 执行快照 §5 为准。
+**因此：CI 全绿只能证明「离线可回归」，不能证明「真实世界可用」。** 上线分级与剩余缺口见 §5.2。
 
 ### 5.1 账号注销逐表残留：缺陷、修复与真实 MySQL 复核（2026-12-01）
 
@@ -235,6 +249,28 @@
 - **注销仍不覆盖的范围**（边界，不是缺陷）：
   - **6 张退役表**（`daily_report` / `mail_item` / `meeting_minutes` / `invoice` / `learning_artifact` / `health_record`，办公 / 学习 / 健康产品线）：V1 基线建的，没有实体与接口，Flyway 永远不会删它们。注销 API 不碰；H2 测试库（create-drop）里根本不存在，只有 Flyway 管理的真实库才有，孪生用例把它们显式豁免。历史库若仍有某用户的数据，按 `scripts/cleanup-legacy-tables.sql` 先只读盘点、备份后手工删（runbook 附录 D）。
   - **账号级导出 `AccountExportService` 的范围落后于注销**：目前只导出 trip / itinerary_item / expense / memo / schedule_item / 会话 / 个人知识库文档（`rag_document`）/ 行程照片清单。注销会删、但导出**没有**的用户数据：足迹与足迹照片（`footprint` / `footprint_photo`）、标签（`tag` / `footprint_tag`）、日记与日记照片（`travel_diary` / `travel_diary_photo`）、心愿单（`wishlist`）、行程城市与地点（`trip_city` / `trip_place`）、分类预算（`trip_budget`）、行程事件（`trip_event`）、个人资料 V41（`users.bio` / `avatar_key`）、知识库版本与分块（`rag_document_version` / `rag_chunk`）。类注释写的是「范围与 AccountDeletionService 对齐，避免能导出但注销不删或反过来」，当前「注销删了但导不出」这一侧不成立——用户注销前拿不回这部分数据。
+
+### 5.2 上线分级与剩余缺口（2026-12-03 复核）
+
+| 级别 | 现状 | 主要卡点 |
+| --- | --- | --- |
+| A 内部演示（桌面 Web） | **具备** | 无（航班 / 搜索仍默认关闭且未验收，不计入本级别） |
+| B 受控灰度 | **未具备** | 下表 #1–#3 |
+| C 公网 v1 | **未具备** | B 全部 + 下表 #4–#7 |
+
+已关闭的缺口（成果落地、MySQL 8.4 全量迁移与备份恢复、容器冷启动、GitHub 安全开关、LLM 连压测、高德真实链路、账号级数据导出、注销逐表残留、Linux 视觉基线）的读数见 [ACCEPTANCE](../ACCEPTANCE.md) 与 git 历史。
+
+| # | 缺口 | 现状 | 关闭动作 | 归属 |
+| --- | --- | --- | --- | --- |
+| 1 | 告警真实渠道送达 | 本地 Sink 13/13 PASS；`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，真实渠道 BLOCKED（[ACCEPTANCE](../ACCEPTANCE.md) §2） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 值班人在真实渠道确认收到 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
+| 2 | 生产 Key 容器内复验 | 高德 REST / MCP 只在本机验过；生产 Web 服务 Key 未进容器 | 生产 `.env` → `docker compose up -d` → `/api/system/status` 逐项核对 | 工程（需生产 Key） |
+| 3 | RTO/RPO 目标值 | 备份恢复演练已实测（48.8 MB / 28 表，restore 5.07 s，应用对恢复库 validate 通过）；目标值未定 | 业务确认后写入发布记录 | 运营方 |
+| 4 | 法务与许可 | `docs/legal/` 已随文档精简删除；隐私政策 5 个占位（运营主体 / 注册地址 / 隐私邮箱 / 生效日期 / 版本号）、留存期等 5 项裁定、许可证路线均未定（签署单见 git 历史 `2bc4c3d^:docs/legal/signoff-sheet.md`） | 法务定稿 → 回填占位 → 隐私页上线 | 运营方 / 法务（外部） |
+| 5 | 生产环境 | 主机 / 域名 / 备案 / TLS 证书在仓库内无记录；`.env.production.example` 的 `CORS_ALLOWED_ORIGINS` 仍是占位域名 | 确定部署目标；面向国内公网需先完成 ICP 备案 | 运营方 |
+| 6 | 发布记录与生产回滚 | 回滚只在本机演练过（N-1 jar，RTO≈15 s，无需恢复数据库） | 生产环境回滚一次；发布记录写 commit / 迁移版本 / 门禁链接 / 真实验收结果 / 已知风险 | 工程（#5 就绪后） |
+| 7 | 灰度观察 | 未开始 | 灰度名单 + 反馈渠道 + 值班表 → 观察 1–2 周无 P0/P1 → 决定公网日期 | 共同 |
+
+不阻断本轮内部演示、但对外发布前要有结论的项：真实发票 OCR 识别率未知（见 §5 表格）；真实 Embedding 切换后知识库需清库重建（数据删除，待授权，见 §4）；移动端只承诺桌面布局，真机验收为可选批次；航班（飞常准）与 Tavily 搜索在 PR #68 中默认关闭，未做真实 provider 验收，不计入任何发布级别。
 
 ## 6. 对外表述守则
 

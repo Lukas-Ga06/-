@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -84,7 +85,7 @@ class DataInitializerSeedTest {
         assertThat(all).hasSize(60);
         assertThat(all).allSatisfy(row -> {
             assertThat(row.getSource()).isEqualTo(Footprint.SOURCE_MANUAL);
-            assertThat(row.getDistrict()).isNull();
+            assertThat(row.getDistrict()).isNotBlank();
             assertThat(row.getNote()).isNull();
             assertThat(row.getProvince()).isIn(Footprint.PROVINCES);
             assertThat(row.getTransportMode()).isIn(Footprint.TRANSPORT_MODES);
@@ -99,6 +100,9 @@ class DataInitializerSeedTest {
 
         assertThat(all.stream().map(Footprint::getProvince).collect(Collectors.toSet())).hasSize(15);
         assertThat(all.stream().map(Footprint::getCityName).collect(Collectors.toSet())).hasSize(30);
+        // V38 的 district 字段也要被种子覆盖：30 城各填真实区县，且不同区县足够多
+        assertThat(all.stream().map(Footprint::getDistrict).filter(Objects::nonNull)
+                .collect(Collectors.toSet())).hasSizeGreaterThanOrEqualTo(20);
 
         Map<String, Long> cityCountByProvince = all.stream().collect(Collectors.groupingBy(
                 Footprint::getProvince,

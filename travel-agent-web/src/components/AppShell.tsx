@@ -18,6 +18,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { signOut } from '../api/auth';
+import { useAccessTicket } from '../api/ticket';
 import { useThemeStore } from '../store/themeStore';
 import { useUIStore } from '../store/uiStore';
 import { getMemoOpenCount } from '../api/memo';
@@ -69,6 +70,8 @@ export default function AppShell({
   const themeMode = useThemeStore((s) => s.mode);
   const toggleTheme = useThemeStore((s) => s.toggle);
   const openAssistant = useUIStore((s) => s.openAssistant);
+  // V41 已上传头像：<img> 不带 Authorization，读取要走 media-read 票据
+  const ticket = useAccessTicket('media-read');
 
   // 备忘待办角标：AppShell 随页面切换重新挂载，每次导航拉一次最新计数（页内变化由备忘页顶栏实时展示）
   const [memoOpen, setMemoOpen] = useState(0);
@@ -134,6 +137,11 @@ export default function AppShell({
     const tripId = match ? Number(match[1]) : null;
     openAssistant(tripId ? { tripId } : undefined);
   };
+
+  // 头像 URL 拼接口径与 ProfilePage 一致：有头像时带上 media-read 票据
+  const avatarSrc = user?.avatarUrl
+    ? `${user.avatarUrl}${user.avatarUrl.includes('?') ? '&' : '?'}ticket=${encodeURIComponent(ticket ?? '')}`
+    : null;
 
   return (
     <InsideShell.Provider value={true}>
@@ -220,8 +228,14 @@ export default function AppShell({
                 aria-label="账户菜单"
                 aria-haspopup="menu"
               >
-                <span className="sb-avatar">{(user?.nickname || user?.username || '旅')[0]}</span>
-                <span className="sb-user-name">{user?.nickname ?? user?.username}</span>
+                <span className="sb-avatar">
+                  {avatarSrc ? (
+                    <img src={avatarSrc} alt="" />
+                  ) : (
+                    (user?.nickname || user?.username || '旅')[0]
+                  )}
+                </span>
+                <span className="sb-user-name">{user?.nickname || user?.username}</span>
                 <DownOutlined aria-hidden="true" className="sb-user-caret" />
               </button>
             </Dropdown>
