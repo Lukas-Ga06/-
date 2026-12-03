@@ -163,6 +163,6 @@ travel-agent/
 
 - 版本 **0.1.0**（`travel-agent-server` / `travel-agent-web` 同步）。
 - 文档基线 **2026-11-25**；改文档后运行 `node scripts/docs-check.mjs` 校验链接与命令引用。
-- **可发布级别**：当前具备「内部演示」；受控灰度 / 公网 v1 仍缺**真机验收（Android / iOS）**、正式许可与 GitHub 安全门禁等。真实 MySQL 8.4 的全量迁移与备份恢复已于 2026-11-23 实测通过（验收记录见 git 历史）；三类真实外部验收（S3 / 告警真实渠道 / 真实 Embedding）当前 BLOCKED，缺口与重跑命令见 [ACCEPTANCE](docs/ACCEPTANCE.md)。
+- **可发布级别**：当前具备「内部演示」（桌面 Web；手机浏览器仅保证不横向溢出）。受控灰度仍缺：告警真实渠道（3 个 webhook + 主/备值班人）、生产 Key 容器内复验、RTO/RPO 目标值；公网 v1 另缺法务定稿、生产环境（域名 / 备案 / TLS）、发布记录与生产回滚、灰度观察。逐项现状与关闭动作见[能力边界](docs/guide/capability-boundaries.md) §5.2。真实外部验收：S3（阿里 OSS）、真实 Embedding、MySQL 8.4 全量迁移 / 备份恢复 / 足迹导入导出往返 / 注销逐表残留均已实测通过；告警真实渠道、OCR 真票质量、飞常准 / Tavily 仍未验收，缺口与重跑命令见 [ACCEPTANCE](docs/ACCEPTANCE.md)。
 - 仓库采用**专有许可**（见 [LICENSE](LICENSE)）：`Copyright (c) 2026 Travel Agent contributors. All rights reserved.`。**未授予开源许可**；未经版权持有人书面许可，不得复制、分发、修改或用于商业服务。
 - 合规说明：原 `docs/legal/`（隐私政策、第三方服务、数据删除流程等）已随文档精简移除，发布前需重新补齐并经法务确认；历史版本见 git。**账号注销**（`DELETE /api/auth/me`，需密码二次确认）与**账号级数据导出**（`GET /api/auth/me/export`，JSON 快照，照片只给清单）均已实现，接口契约见 `docs/api/openapi.json`。
