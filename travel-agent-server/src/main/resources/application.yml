@@ -255,7 +255,7 @@ travel:
         cooldown-ms: ${MCP_VARIFLIGHT_COOLDOWN_MS:60000}
 
       # Tavily 通用搜索（streamable HTTP）：默认关闭，只作问答的参考证据。
-      # 2026-12-03 实测：10 个旅行问题全部可答、中文源充足、p95 约 300ms（详见 docs）。
+      # 条款禁止未经书面同意对外披露其性能/评测读数，这里不写时延与准确率；验收见 docs/ACCEPTANCE.md §8。
       # 鉴权用 Authorization: Bearer（不要用 URL query 参数，避免 Key 出现在日志/异常里）。
       # 只放行 web search：extract/crawl/map/research 都没有消费方，不开白名单外的大门。
       - name: tavily

@@ -168,7 +168,8 @@ isError 文本（被 `McpAgentTool` 包成 502），必须按文本区分「Key 
 `limit` 生效但 `detail=summary` 不减少字段。**对外口径固定**：可查询真实航班动态，不可预订，仅供参考。
 短途门控：两城直线距离不足 800 km 且火车有结果时不查航班（`not_called`），省掉一次计费调用。
 测试 fixture 全部按真实结构合成（`src/test/resources/mcp/variflight/`），不得提交上游原始样本——
-服务条款禁止公开发布其数据。
+服务条款禁止公开发布其数据。真实调用验收入口：`McpVariflightLiveTest`（`MCP_IT=true` +
+`MCP_VARIFLIGHT_ENABLED=true` + `VARIFLIGHT_API_KEY`，见 [ACCEPTANCE](ACCEPTANCE.md) §7）。
 
 **Tavily 搜索通道**：`tavily` 元素默认 `MCP_TAVILY_ENABLED=false`，传输是 streamable HTTP
 （`https://mcp.tavily.com/mcp/`），鉴权用 `Authorization: Bearer ${TAVILY_API_KEY:}` 头
@@ -176,9 +177,12 @@ isError 文本（被 `McpAgentTool` 包成 502），必须按文本区分「Key 
 extract/crawl/map/research 没有消费方，不开白名单外的大门。免费额度约 1000 credits/月，
 配额配 6/分钟、30/日（≈900/月，留余量）。
 
-2026-12-03 十题实测（旅行时效/交通/政策/营业时间/季节/价格/日历/签证/本地信息）：
-10/10 可答、中文源充足、p95 约 300ms；但样本里也出现过错摘要与电商/营销源
-（例如把京沪高铁时长写成 11 小时），所以**搜索只作参考证据，不得当事实**。
+**条款约束（2026-12-03 核对）**：Tavily 条款允许在自有产品中展示标题 / URL / 摘要，也允许存储结果；
+但**未经书面同意不得对外披露其性能或评测读数**（latency / errors / evaluation），也不得转授 API 访问。
+因此公开仓库只写接入方式与降级口径，不写时延 / 可答率 / 相关性数字；真实读数只留本机 `.evidence/`
+（已 gitignore）。网页结果天然可能过时或不准确，所以**搜索只作参考证据，不得当事实**。
+真实调用验收入口：`McpTavilyLiveTest`（`MCP_IT=true` + `MCP_TAVILY_ENABLED=true` + `TAVILY_API_KEY`，
+见 [ACCEPTANCE](ACCEPTANCE.md) §8）。
 
 接入位置是 `RagService.answer` 的兜底：知识库有可靠命中时**不搜索**（不花配额、内部资料优先），
 只有低相似度拒答路径才调 `SearchService`；搜索不可用就回到原文案并附原因，不把问答打成失败。
