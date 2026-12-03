@@ -233,10 +233,10 @@
 | 真实 Embedding | 2026-11-29 真实 provider PASS：千问AI平台 `text-embedding-v4`（`maas.qianwenaiapi.com`），`external.degraded=0`；RAG 评估 Recall@5=1.000 / MRR=1.000（与哈希基线 0.857/0.714 不同）；知识库重建待授权（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
 | 真实高德 / MCP | POI/地理编码质量 8/8（2026-11-29 复验 PASS：5 个跨城地标 + 3 个地址，命中/同城/坐标合规）；真实规划链路 PASS（2026-11-29：7 段中 6 段 `amap`、1 段瞬时 QPS 降级；状态页随真实调用翻转为 `amap`）；生产 Key 容器内与长期配额未验 | ❌ 手工验收，未进门禁 |
 | 真实 S3 兼容存储 | 2026-11-29 真实 OSS PASS：阿里 OSS `cn-beijing` / bucket `travel-agent-photos` / virtual-hosted / checksum=true，上传 → 读回 sha256 一致 → 删除；证据 `.evidence/s3-real-20261129-211502`（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
-| 真实发票 OCR | 未做质量验收：缺百度云 Key（2026-11-27）；CI 只覆盖响应解析与未配置/失败路径，**真实票面识别率未知** | ❌ 手工验收，未进门禁 |
+| 真实发票 OCR | 未做质量验收：百度云 Key 已配置，但缺真实票面样本（`.env.local` 的 `OCR_SAMPLE_INVOICE` 为空，2026-12-03）；CI 只覆盖响应解析与未配置/失败路径，**真实票面识别率未知** | ❌ 手工验收，未进门禁 |
 | 移动端 / Linux 视觉基线 | 移动端布局与模拟套件已移除（2026-11-27）：只承诺桌面布局，手机浏览器仅保证不横向溢出；Linux 视觉基线 2026-11-29 已按当前 UI 重建（9 张，CI `visual` job 为硬门禁） | 移动端 ❌ 不在承诺范围；Linux 基线 ✅ |
 
-**因此：CI 全绿只能证明「离线可回归」，不能证明「真实世界可用」。** 上线分级（内部演示 / 受控灰度 / 公网 v1）以 P0 执行快照 §5 为准。
+**因此：CI 全绿只能证明「离线可回归」，不能证明「真实世界可用」。** 上线分级与剩余缺口见 §5.2。
 
 ### 5.1 账号注销逐表残留：缺陷、修复与真实 MySQL 复核（2026-12-01）
 
@@ -247,6 +247,28 @@
 - **注销仍不覆盖的范围**（边界，不是缺陷）：
   - **6 张退役表**（`daily_report` / `mail_item` / `meeting_minutes` / `invoice` / `learning_artifact` / `health_record`，办公 / 学习 / 健康产品线）：V1 基线建的，没有实体与接口，Flyway 永远不会删它们。注销 API 不碰；H2 测试库（create-drop）里根本不存在，只有 Flyway 管理的真实库才有，孪生用例把它们显式豁免。历史库若仍有某用户的数据，按 `scripts/cleanup-legacy-tables.sql` 先只读盘点、备份后手工删（runbook 附录 D）。
   - **账号级导出 `AccountExportService` 的范围落后于注销**：目前只导出 trip / itinerary_item / expense / memo / schedule_item / 会话 / 个人知识库文档（`rag_document`）/ 行程照片清单。注销会删、但导出**没有**的用户数据：足迹与足迹照片（`footprint` / `footprint_photo`）、标签（`tag` / `footprint_tag`）、日记与日记照片（`travel_diary` / `travel_diary_photo`）、心愿单（`wishlist`）、行程城市与地点（`trip_city` / `trip_place`）、分类预算（`trip_budget`）、行程事件（`trip_event`）、个人资料 V41（`users.bio` / `avatar_key`）、知识库版本与分块（`rag_document_version` / `rag_chunk`）。类注释写的是「范围与 AccountDeletionService 对齐，避免能导出但注销不删或反过来」，当前「注销删了但导不出」这一侧不成立——用户注销前拿不回这部分数据。
+
+### 5.2 上线分级与剩余缺口（2026-12-03 复核）
+
+| 级别 | 现状 | 主要卡点 |
+| --- | --- | --- |
+| A 内部演示（桌面 Web） | **具备** | 无（航班 / 搜索仍默认关闭且未验收，不计入本级别） |
+| B 受控灰度 | **未具备** | 下表 #1–#3 |
+| C 公网 v1 | **未具备** | B 全部 + 下表 #4–#7 |
+
+已关闭的缺口（成果落地、MySQL 8.4 全量迁移与备份恢复、容器冷启动、GitHub 安全开关、LLM 连压测、高德真实链路、账号级数据导出、注销逐表残留、Linux 视觉基线）的读数见 [ACCEPTANCE](../ACCEPTANCE.md) 与 git 历史。
+
+| # | 缺口 | 现状 | 关闭动作 | 归属 |
+| --- | --- | --- | --- | --- |
+| 1 | 告警真实渠道送达 | 本地 Sink 13/13 PASS；`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，真实渠道 BLOCKED（[ACCEPTANCE](../ACCEPTANCE.md) §2） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 值班人在真实渠道确认收到 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
+| 2 | 生产 Key 容器内复验 | 高德 REST / MCP 只在本机验过；生产 Web 服务 Key 未进容器 | 生产 `.env` → `docker compose up -d` → `/api/system/status` 逐项核对 | 工程（需生产 Key） |
+| 3 | RTO/RPO 目标值 | 备份恢复演练已实测（48.8 MB / 28 表，restore 5.07 s，应用对恢复库 validate 通过）；目标值未定 | 业务确认后写入发布记录 | 运营方 |
+| 4 | 法务与许可 | `docs/legal/` 已随文档精简删除；隐私政策 5 个占位（运营主体 / 注册地址 / 隐私邮箱 / 生效日期 / 版本号）、留存期等 5 项裁定、许可证路线均未定（签署单见 git 历史 `2bc4c3d^:docs/legal/signoff-sheet.md`） | 法务定稿 → 回填占位 → 隐私页上线 | 运营方 / 法务（外部） |
+| 5 | 生产环境 | 主机 / 域名 / 备案 / TLS 证书在仓库内无记录；`.env.production.example` 的 `CORS_ALLOWED_ORIGINS` 仍是占位域名 | 确定部署目标；面向国内公网需先完成 ICP 备案 | 运营方 |
+| 6 | 发布记录与生产回滚 | 回滚只在本机演练过（N-1 jar，RTO≈15 s，无需恢复数据库） | 生产环境回滚一次；发布记录写 commit / 迁移版本 / 门禁链接 / 真实验收结果 / 已知风险 | 工程（#5 就绪后） |
+| 7 | 灰度观察 | 未开始 | 灰度名单 + 反馈渠道 + 值班表 → 观察 1–2 周无 P0/P1 → 决定公网日期 | 共同 |
+
+不阻断本轮内部演示、但对外发布前要有结论的项：真实发票 OCR 识别率未知（见 §5 表格）；真实 Embedding 切换后知识库需清库重建（数据删除，待授权，见 §4）；移动端只承诺桌面布局，真机验收为可选批次；航班（飞常准）与 Tavily 搜索在 PR #68 中默认关闭，未做真实 provider 验收，不计入任何发布级别。
 
 ## 6. 对外表述守则
 
