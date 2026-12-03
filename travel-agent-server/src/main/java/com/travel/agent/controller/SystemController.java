@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +49,13 @@ import java.util.Map;
 @RequestMapping("/api/system")
 @RequiredArgsConstructor
 public class SystemController {
+
+    /**
+     * 时间戳固定格式：秒位恒输出（{@code OffsetDateTime.toString()} 在秒为 0 时会省略 {@code :ss}，
+     * 状态页前端与断言按秒级解析会踩空）；{@code XXX} 保证偏移形如 {@code +08:00} / {@code Z}。
+     */
+    private static final DateTimeFormatter TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
     private final LlmProperties llmProperties;
     private final RateLimitProperties rateLimitProperties;
@@ -197,7 +204,7 @@ public class SystemController {
      * 毫秒/纳秒会让前端展示和运维比对变噪。未发生过的（{@code null}）保持 null。
      */
     private static String isoAt(OffsetDateTime at) {
-        return at == null ? null : at.truncatedTo(ChronoUnit.SECONDS).toString();
+        return at == null ? null : TIMESTAMP_FORMAT.format(at);
     }
 
     /** MCP 提示文案：与 mcpEnabled / mcpConnected / mcpToolCount 口径一致，不夸大接入状态 */
