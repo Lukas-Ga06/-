@@ -8,6 +8,8 @@ import com.travel.agent.entity.Trip;
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.model.TransportCompareResult;
 import com.travel.agent.model.WeatherInfo;
+import com.travel.agent.model.almanac.AlmanacInfo;
+import com.travel.agent.service.almanac.AlmanacService;
 import com.travel.agent.observability.TravelMetrics;
 import com.travel.agent.service.AgentCommandIdempotency;
 import com.travel.agent.service.ConversationService;
@@ -126,6 +128,8 @@ public class AgentEngine {
     private final ItineraryService itineraryService;
     private final ConversationService conversationService;
     private final PlanNarrationService planNarrationService;
+    /** 黄历（本地计算）：只在规划文案里追加参考，不参与行程决策 */
+    private final AlmanacService almanacService;
     private final ToolRegistry toolRegistry;
     private final ToolInvoker toolInvoker;
     private final ObjectMapper objectMapper;
@@ -930,9 +934,10 @@ public class AgentEngine {
             long restaurants = added.stream().filter(i -> ItineraryItem.TYPE_RESTAURANT.equals(i.getItemType())).count();
             boolean hasHotel = added.stream().anyMatch(i -> ItineraryItem.TYPE_HOTEL.equals(i.getItemType()));
             BigDecimal total = plan.getExtras().get("total") instanceof BigDecimal t ? t : BigDecimal.ZERO;
-            return appendTransport(
+            String message = appendTransport(
                     MessageTemplates.planTrip(plan.getTripDraft(), (int) attractions, (int) restaurants, hasHotel, total),
                     plan);
+            return appendAlmanac(message, plan);
         }
         if (IntentResult.MODIFY_ITINERARY.equals(plan.getIntent())) {
             WeatherInfo weather = plan.getExtras().get("weather") instanceof WeatherInfo w ? w : null;
@@ -957,6 +962,31 @@ public class AgentEngine {
         }
         String summary = MessageTemplates.transportSummary(transport);
         return summary.isEmpty() ? message : message + "\n" + summary;
+    }
+
+    /**
+     * 黄历摘要：按出发日期查本地黄历，追加在方案文案之后。
+     *
+     * <p>没有出发日期就不查、不追加；黄历计算失败只降级省略摘要，绝不阻断方案生成与确认。
+     */
+    private String appendAlmanac(String message, AgentPlan plan) {
+        LocalDate startDate = plan.getTripDraft() == null ? null : plan.getTripDraft().getStartDate();
+        return appendAlmanac(message, startDate, almanacService);
+    }
+
+    /** 包内可见便于单测固定「无日期不调用」与「失败不阻断」两条边界 */
+    static String appendAlmanac(String message, LocalDate startDate, AlmanacService almanacService) {
+        if (startDate == null) {
+            return message;
+        }
+        try {
+            AlmanacInfo almanac = almanacService.forDate(startDate);
+            String summary = MessageTemplates.almanacSummary(almanac);
+            return summary.isEmpty() ? message : message + "\n" + summary;
+        } catch (RuntimeException e) {
+            log.warn("黄历生成失败，已跳过摘要（不阻断方案）: {}", e.getMessage());
+            return message;
+        }
     }
 
     /**

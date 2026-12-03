@@ -172,6 +172,14 @@
             <version>4.0.3</version>
         </dependency>
 
+        <!-- 黄历：本地历法计算（农历转换 / 宜忌 / 干支），不联网、不消耗模型调用。
+             固定版本：宜忌与农历数据随上游版本变化，升级时需同步复核固定日期断言。 -->
+        <dependency>
+            <groupId>cn.6tail</groupId>
+            <artifactId>lunar</artifactId>
+            <version>1.7.8</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
