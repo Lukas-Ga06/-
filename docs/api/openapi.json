@@ -3472,6 +3472,9 @@
           "driving" : {
             "$ref" : "#/components/schemas/ProviderStatus"
           },
+          "flight" : {
+            "$ref" : "#/components/schemas/ProviderStatus"
+          },
           "options" : {
             "items" : {
               "$ref" : "#/components/schemas/TransportOption"

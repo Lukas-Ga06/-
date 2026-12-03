@@ -2688,6 +2688,7 @@ export interface components {
             departure?: string;
             destination?: string;
             driving?: components["schemas"]["ProviderStatus"];
+            flight?: components["schemas"]["ProviderStatus"];
             options?: components["schemas"]["TransportOption"][];
             /** Format: int32 */
             passengers?: number;

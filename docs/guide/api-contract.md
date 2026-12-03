@@ -34,7 +34,7 @@ Controller + dto/  ──springdoc──▶  GET /v3/api-docs  ──OpenApiSnap
 | `travel-agent-web/src/types/api-contract.ts` | 手写（类型级断言，无运行时代码） | 是 | `npm run typecheck` |
 | `/swagger-ui/index.html` | springdoc 自动提供 | 否（运行时） | 人工阅读，仅本地/受控环境使用 |
 
-当前快照规模（以实际生成为准，不必手改）：`paths` 77 条、`components.schemas` 149 个、约 178 KB；生成的前端类型约 134 KB。
+当前快照规模（以实际生成为准，不必手改）：`paths` 88 条、`components.schemas` 170 个、约 202 KB；生成的前端类型约 153 KB。
 
 ## 3. 生成 / 更新
 
@@ -182,6 +182,9 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 
 - springdoc 2.8.13 输出 **OpenAPI 3.1**；项目未声明 `securitySchemes`，认证方式（Cookie/Bearer、SSE 票据）由本文与前端代码说明，schema 不建模。
 - SSE 端点（`/api/agent/stream`）只描述请求参数，不描述事件名与事件 payload；事件契约见前端 `api/agent.ts` 的 `EVENT_NAMES`。
+  `plan_update` / `confirmation` 载荷里的 `transport`（schema `TransportCompareResult`）含 `train` / `driving` / `flight`
+  三侧 provider 状态；`flight` 是加法字段，旧载荷没有它时前端不渲染航班分区。航班选项 `estimatedCost` 固定为 null
+  （只查动态、不接票价比价），`costDescription` 必须带出「不含票价、不可预订」。
   `plan_update` / `confirmation` 载荷里的 `almanac`（schema `AlmanacInfo`）是出发日黄历：只作传统文化参考，
   `suitable` / `unsuitable` 原样透传（不合并不排序），`travelAdvice` 仅表示宜/忌词条里是否出现「出行」，
   `disclaimer` 必须随卡片原样展示；没有出发日期或黄历计算失败时后端不带该键。

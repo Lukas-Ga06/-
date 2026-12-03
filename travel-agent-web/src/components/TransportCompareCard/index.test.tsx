@@ -40,6 +40,24 @@ function drivingOption(patch: Partial<TransportOption> = {}): TransportOption {
   };
 }
 
+function flightOption(patch: Partial<TransportOption> = {}): TransportOption {
+  return {
+    type: 'flight',
+    name: 'MU5101',
+    fromStation: '上海浦东',
+    toStation: '北京首都',
+    departTime: '07:25',
+    arriveTime: '09:50',
+    durationMinutes: 145,
+    estimatedCost: null,
+    costDescription: '航班动态不含票价，不可预订；状态：计划；准点率：100.00%；机型：A320',
+    dataSource: 'mcp-variflight',
+    available: true,
+    queriedAt: '2026-12-02T21:00:00Z',
+    ...patch,
+  };
+}
+
 function compare(patch: Partial<TransportCompareResult> = {}): TransportCompareResult {
   return {
     departure: '太原',
@@ -139,13 +157,58 @@ describe('TransportCompareCard', () => {
     expect(screen.queryByText('¥0')).toBeNull();
   });
 
-  it('明确边界：对比不购票、不锁定席位，车次非全量', () => {
+  it('明确边界：对比不购票、不锁定席位、不可预订，车次非全量', () => {
     render(<TransportCompareCard compare={compare()} />);
 
     const text = screen.getByTestId('transport-compare-card').textContent ?? '';
     expect(text).toContain('非全量比较');
-    expect(text).toContain('不会购票或锁定席位');
+    expect(text).toContain('不会购票');
+    expect(text).toContain('预订航班');
+    expect(text).toContain('不可预订');
     expect(text).toContain('非实时结算');
+  });
+
+  it('航班分区：显示航班号、机场、时刻与「无票价」，来源标飞常准', () => {
+    render(
+      <TransportCompareCard
+        compare={compare({
+          options: [trainOption(), flightOption(), drivingOption()],
+          flight: { provider: 'flight', status: 'available', hint: null },
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('transport-group-flight')).toBeTruthy();
+    expect(screen.getByText('MU5101')).toBeTruthy();
+    expect(screen.getByText('上海浦东 → 北京首都')).toBeTruthy();
+    expect(screen.getByText('07:25 - 09:50')).toBeTruthy();
+    // 航班只有动态没有票价：显示「无票价」，绝不能是 ¥0
+    expect(screen.getByText('无票价')).toBeTruthy();
+    expect(screen.queryByText('¥0')).toBeNull();
+    expect(screen.getByText(/飞常准（航班动态）/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '航班' })).toBeTruthy();
+  });
+
+  it('旧载荷没有 flight 状态：不渲染航班分区', () => {
+    render(<TransportCompareCard compare={compare()} />);
+    expect(screen.queryByTestId('transport-group-flight')).toBeNull();
+  });
+
+  it('航班本次未查询（短途门控）：分区保留并给出原因', () => {
+    render(
+      <TransportCompareCard
+        compare={compare({
+          flight: {
+            provider: 'flight',
+            status: 'not_called',
+            hint: '两城直线距离约 400 km 且火车有结果，本次不查询航班',
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('transport-flight-empty').textContent).toContain('本次没有可用航班');
+    expect(screen.getByText(/本次不查询航班/)).toBeTruthy();
   });
 
   it('人数缺失时不展示人数口径（选项自带的票价口径行仍保留）', () => {

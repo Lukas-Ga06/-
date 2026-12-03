@@ -1,0 +1,1 @@
+Flight search results: {'code': 200, 'message': 'Success', 'data': {'error_code': 10, 'error': '暂无数据'}, 'request_id': 'fixture-request-id', 'timestamp': '2026-12-03T13:00:00+08:00'}

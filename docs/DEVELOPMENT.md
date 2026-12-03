@@ -13,6 +13,7 @@
 | `AMAP_KEY` | 可选 | 后端城市 POI 走「大模型生成坐标 + OSM Nominatim」兜底路径，速度较慢；类型为高德「Web 服务」Key |
 | `VITE_AMAP_KEY` / `VITE_AMAP_SECURITY_CODE` | 行程地图必需 | 高德「Web 端(JS API)」Key 与配套安全密钥，写入 `travel-agent-web/.env.local`；未配置时行程地图显示配置提示 |
 | `MCP_ENABLED` / `MCP_12306_ENABLED` | 可选 | 外部 MCP 工具默认不接入；12306 车次走本机 stdio（`npx 12306-mcp`），开启前需本机能访问 `kyfw.12306.cn`，未开启时只用内置工具（详见下文「MCP 外部工具」） |
+| `MCP_VARIFLIGHT_ENABLED` / `VARIFLIGHT_API_KEY` | 可选 | 航班动态默认不接入；开启后走飞常准 streamable HTTP（`X-API-Key`），按次计费（¥0.5/次，6/分钟、40/日两道闸），未开启或 Key 无效时航班侧状态为 `not_configured` / `unavailable`，火车与自驾照常 |
 | `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` | 可选（已设默认） | 自驾油费估算参数（默认 7.5L/100km、8.0 元/L）；只影响交通对比里的估算展示，不接实时油价，必须随费用一起展示参数 |
 | `APP_TIMEZONE` | 可选（已设默认） | 默认 `Asia/Shanghai`；若部署在其他时区需显式覆盖，否则「今天/明天」会按上海时间计算 |
 | `travel.photos.dir` | 可选（已设默认） | 行程照片落盘目录，默认 `data/photos`（已 gitignore）；换对象存储时只需替换 `PhotoStorage` |
@@ -149,8 +150,24 @@ npx 首启会下载包（`timeout-ms` 默认 40s）。工具以 `mcp_train12306_
 `12306-mcp-server@1.0.1`）；上游 `12306-mcp` 仍在维护，契约已用真实探针验证。
 HTTP 传输 + `headers` 注入的能力仍然保留，供其它托管 server 使用。
 **当前能力边界**：第三方包不是 12306 官方 API，车次/票价/余票可能滞后；余票是「有 / 无 / 数字」
-的原始文本，不要当成精确库存。结构化「火车 vs 自驾」对比与规划链路接线尚未完成，
-当前只有 `TrainQueryService` 这一层查询能力。
+的原始文本，不要当成精确库存。交通对比链路已接线（`TransportCompareService` 三路 + SSE 载荷 + 前端卡片），
+下文的飞常准通道是第三条路。
+
+**飞常准航班通道**：`variflight` 元素默认 `MCP_VARIFLIGHT_ENABLED=false`，传输是 streamable HTTP
+（`https://ai.variflight.com/servers/aviation/mcp`），鉴权头 `X-API-Key`（值写 `${VARIFLIGHT_API_KEY:}`，
+不落仓库）。上游协议版本 2025-03-26，实测接受客户端声明 2024-11-05 且无状态（不必重复 initialize）。
+按次计费：`searchFlightsByDepArr` = 50 credits/次（1 credit = ¥0.01，即 ¥0.5/次），协议级调用与失败调用不计费
+（以控制台余额为准）；因此**必须同时配** `max-calls-per-minute: 6` 与 `max-calls-per-day: 40`（40 次 = ¥20/天）。
+白名单只放 `searchFlightsByDepArr`；票价比价、中转、舒适度、实时位置都没有消费方，不开白名单外的大门。
+
+`FlightQueryService` 走 `ToolRegistry` → `McpAgentTool`，与 12306 同形态；真实契约有四个坑（2026-12-03 探针）：
+返回文本是 Python dict repr（`Flight search results: {'code': 200, ...}`，单引号）而不是 JSON；「无结果」是
+成功调用 + `data.error_code=10`（不是 isError，误判成故障会白触发熔断）；参数校验失败与 401/403 都是
+isError 文本（被 `McpAgentTool` 包成 502），必须按文本区分「Key 无效 / 额度不足 / 参数错误」；
+`limit` 生效但 `detail=summary` 不减少字段。**对外口径固定**：可查询真实航班动态，不可预订，仅供参考。
+短途门控：两城直线距离不足 800 km 且火车有结果时不查航班（`not_called`），省掉一次计费调用。
+测试 fixture 全部按真实结构合成（`src/test/resources/mcp/variflight/`），不得提交上游原始样本——
+服务条款禁止公开发布其数据。
 
 **多渠道入口**：外部渠道一律复用 `AgentEngine.handle(ctx)`，不要绕开引擎另写业务逻辑。
 Telegram 走长轮询（`SmartLifecycle`，token 为空直接不启动）；每个 chat 对应本地账号

@@ -232,6 +232,27 @@ travel:
         max-calls-per-day: ${MCP_12306_MAX_CALLS_PER_DAY:0}
         failure-threshold: ${MCP_12306_FAILURE_THRESHOLD:3}         # 连续 3 次失败即打开熔断，快速失败不白等超时
         cooldown-ms: ${MCP_12306_COOLDOWN_MS:60000}
+
+      # 飞常准 Aviation MCP（streamable HTTP，无状态）：默认关闭。
+      # 官方文档 https://ai.variflight.com/docs/aviation（2026-12-03 核对）：鉴权 Header X-API-Key，
+      # 协议版本 2025-03-26；searchFlightsByDepArr = 50 credits/次（1 credit = ¥0.01，即 ¥0.5/次），
+      # 协议级调用（initialize/tools/list）与失败调用不计费（以控制台余额为准）。
+      # 对外口径固定为「可查询真实航班动态，不可预订，仅供参考」；票价比价是 P1，本阶段不接。
+      # 只放行航班列表查询：航班号直查/中转/票价/舒适度/实时位置都没有消费方，不开白名单外的大门。
+      - name: variflight
+        enabled: ${MCP_VARIFLIGHT_ENABLED:false}
+        url: ${MCP_VARIFLIGHT_URL:https://ai.variflight.com/servers/aviation/mcp}
+        headers:
+          X-API-Key: ${VARIFLIGHT_API_KEY:}
+        read-only: true
+        # 上游单次调用上限约 30s；我们给 15s——超时即降级，不能吃掉整轮规划预算
+        timeout-ms: ${MCP_VARIFLIGHT_TIMEOUT_MS:15000}
+        allow-tools: ${MCP_VARIFLIGHT_ALLOW_TOOLS:searchFlightsByDepArr}
+        # 按次计费，两道闸都必须配：6/分钟压突发，40/日 = ¥20/天上限（与预算口径一致）
+        max-calls-per-minute: ${MCP_VARIFLIGHT_MAX_CALLS_PER_MINUTE:6}
+        max-calls-per-day: ${MCP_VARIFLIGHT_MAX_CALLS_PER_DAY:40}
+        failure-threshold: ${MCP_VARIFLIGHT_FAILURE_THRESHOLD:3}
+        cooldown-ms: ${MCP_VARIFLIGHT_COOLDOWN_MS:60000}
   # 知识库版本化（batch10 / C；契约文档已随文档精简移除，见 git 历史）
   rag:
     # 除 ACTIVE 版本外，额外保留最近 N 个历史版本的 chunk（更老的 INACTIVE 版本块由每日任务清理；

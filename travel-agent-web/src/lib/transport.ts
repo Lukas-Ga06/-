@@ -32,8 +32,8 @@ function parseProviderStatus(value: unknown): ProviderStatus | null {
 
 function parseOption(value: unknown): TransportOption | null {
   if (!isRecord(value)) return null;
-  // 只认这两种交通方式：未知类型没有对应的展示结构，硬画会变成一行空白
-  if (value.type !== 'train' && value.type !== 'driving') return null;
+  // 只认这三种交通方式：未知类型没有对应的展示结构，硬画会变成一行空白
+  if (value.type !== 'train' && value.type !== 'driving' && value.type !== 'flight') return null;
   const name = text(value.name);
   const dataSource = text(value.dataSource);
   if (!name || !dataSource || typeof value.available !== 'boolean') return null;
@@ -96,6 +96,7 @@ export function parseTransportCompareResult(value: unknown): TransportCompareRes
     options,
     train: parseProviderStatus(value.train),
     driving: parseProviderStatus(value.driving),
+    flight: parseProviderStatus(value.flight),
     queriedAt: text(value.queriedAt),
   };
 }
@@ -165,6 +166,8 @@ export function providerLabel(provider: string): string {
       return '火车';
     case 'driving':
       return '自驾';
+    case 'flight':
+      return '航班';
     default:
       return provider;
   }
@@ -177,14 +180,16 @@ export function dataSourceLabel(source: string): string {
       return '12306（第三方托管镜像）';
     case 'amap':
       return '高德地图';
+    case 'mcp-variflight':
+      return '飞常准（航班动态）';
     default:
       return source;
   }
 }
 
-/** 卡片里需要展示状态的 provider 列表（火车在前，自驾在后；缺失的一侧不占位） */
+/** 卡片里需要展示状态的 provider 列表（火车 → 航班 → 自驾；缺失的一侧不占位） */
 export function providersOf(compare: TransportCompareResult): ProviderStatus[] {
-  return [compare.train, compare.driving].filter(
+  return [compare.train, compare.flight, compare.driving].filter(
     (provider): provider is ProviderStatus => provider != null,
   );
 }
@@ -234,11 +239,13 @@ export function formatClock(iso: string | null | undefined): string {
 /**
  * 确认弹窗折叠头的一行摘要。
  *
- * 只写能确定的事实：火车按「趟数 + 最低总价」概括，自驾按「历时 + 估算费用」概括；
- * 拿不到的一侧明确说「本次无可用车次 / 不可用」，不拿 0 元或「暂无」含糊过去。
+ * 只写能确定的事实：火车按「趟数 + 最低总价」概括，航班按「班数」概括（不含票价），
+ * 自驾按「历时 + 估算费用」概括；拿不到的一侧明确说「本次无可用车次 / 不可用」，
+ * 不拿 0 元或「暂无」含糊过去。旧载荷没有 flight 状态时不加航班段。
  */
 export function transportSummaryText(compare: TransportCompareResult): string {
   const trainOptions = compare.options.filter((option) => option.type === 'train');
+  const flightOptions = compare.options.filter((option) => option.type === 'flight');
   const driving = compare.options.find((option) => option.type === 'driving');
   const trainCosts = trainOptions
     .map((option) => option.estimatedCost)
@@ -248,11 +255,25 @@ export function transportSummaryText(compare: TransportCompareResult): string {
     trainOptions.length > 0
       ? `火车 ${trainOptions.length} 趟${cheapest != null ? `（¥${formatMoney(cheapest)} 起）` : ''}`
       : '火车本次无可用车次';
+  const flightText =
+    compare.flight == null
+      ? null
+      : flightOptions.length > 0
+        ? `航班 ${flightOptions.length} 班`
+        : compare.flight.status === 'not_called'
+          ? '航班本次未查询'
+          : compare.flight.status === 'no_results'
+            ? '航班本次无直飞'
+            : compare.flight.status === 'not_configured'
+              ? '航班未配置'
+              : '航班本次不可用';
   const drivingText = driving
     ? `自驾${driving.durationMinutes ? ` ${formatDuration(driving.durationMinutes)}` : ''}${
         driving.estimatedCost != null ? ` ¥${formatMoney(driving.estimatedCost)}` : ''
       }`
     : '自驾本次不可用';
   const date = formatTravelDate(compare.travelDate);
-  return `${compare.departure} → ${compare.destination}${date ? ` · ${date}` : ''} · ${trainText} / ${drivingText}`;
+  return `${compare.departure} → ${compare.destination}${date ? ` · ${date}` : ''} · ${trainText}${
+    flightText ? ` / ${flightText}` : ''
+  } / ${drivingText}`;
 }

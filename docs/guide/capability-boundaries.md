@@ -167,7 +167,8 @@
 | 语义 Embedding | `EMBEDDING_ENABLED=true` + `EMBEDDING_API_KEY` | 真实语义检索 | 进程内**永久锁存**回本地哈希；切换模型必须清库重建（见 [架构](architecture.md) §7） |
 | 高德 POI / 路线 | `AMAP_KEY`（Web 服务 Key） | 真实 POI、驾车路线与折线 | QPS 限流/失败时回落估算并标注 `source=estimated`；状态接口 `routeProvider` 如实报 `estimated` |
 | 高德 MCP | `MCP_ENABLED=true` + `AMAP_MAPS_API_KEY` | 模型可调用 `mcp_amap_*` 工具 | 单个 server 失败只告警，不影响启动 |
-| 12306 车次 | `MCP_12306_ENABLED=true`（本机需能访问 `kyfw.12306.cn`） | 真实车次、到发站、历时与二等座票价/余票文本，进入火车 vs 自驾对比 | 未开启时火车侧状态 `not_configured`；包启动失败/查询超时为 `unavailable`，自驾侧照常返回 |
+| 12306 车次 | `MCP_12306_ENABLED=true`（本机需能访问 `kyfw.12306.cn`） | 真实车次、到发站、历时与二等座票价/余票文本，进入火车/航班/自驾对比 | 未开启时火车侧状态 `not_configured`；包启动失败/查询超时为 `unavailable`，航班与自驾侧照常返回 |
+| 航班动态（飞常准） | `MCP_ENABLED=true` + `MCP_VARIFLIGHT_ENABLED=true` + `VARIFLIGHT_API_KEY`（按次计费 ¥0.5/次，两道闸 6/分钟、40/日） | 真实直飞航班动态：航班号、出发/到达机场、计划时刻、状态、准点率、机型，进入火车/航班/自驾对比；**只查动态，不提供票价、不可预订** | 未开启 / Key 无效 / 额度不足 / 今日配额用尽时航班侧 `not_configured` / `unavailable` 并给出原因；两城直线距离不足 800 km 且火车有结果时 `not_called`（不花钱）；其余两路照常返回 |
 | 自驾费用估算 | 默认生效，可用 `TRANSPORT_FUEL_CONSUMPTION` / `TRANSPORT_FUEL_PRICE` 调参 | 油费 = 距离 × 百公里油耗 × 油价；过路费取高德返回值 | 过路费缺失时只报油费并标注「不含过路费」，**不折成 0 元**；估算参数随费用一起展示 |
 | 前端高德底图 | `VITE_AMAP_KEY` + `VITE_AMAP_SECURITY_CODE` | JS API 地图与真实折线 | 回退 OSM 底图 |
 | Redis 限流 | `RATE_LIMIT_STORE=redis` | 多实例共享配额 | fail-open 放行并记指标 |
