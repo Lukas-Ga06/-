@@ -1,3 +1,5 @@
+import type { TransportCompareResult } from './transport';
+
 export interface AgentFocus {
   type: string; // itinerary / map / budget
   tripId?: number | null;
@@ -39,6 +41,11 @@ export interface ConfirmationDTO {
   contentHash?: string;
   /** 存在未解决 HIGH 问题时为 true：前端必须要求勾选「接受风险」后才能提交（Batch 13） */
   requiresAcknowledgement?: boolean;
+  /**
+   * 交通对比：本轮给得出出发地时才有；缺失表示没有对比（不是查询失败）。
+   * 只用于确认前展示，不是方案操作项——选择交通方式不会写库，也不会购票。
+   */
+  transport?: TransportCompareResult | null;
 }
 
 /** 审核问题（Batch 13）：type 见契约 BUDGET_OVERRUN / TRANSFER_TIME / WEATHER_OUTDOOR / TIME_CONFLICT */

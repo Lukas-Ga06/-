@@ -14,8 +14,10 @@ import type {
   ExecutionSummary,
   SelectedElement,
 } from '../types/agent';
+import type { TransportCompareResult } from '../types/transport';
 import type { ConversationMessageView } from '../api/agent';
 import { stageText, type ActivityEvent } from './stageText';
+import { parseTransportCompareResult } from '../lib/transport';
 import { TRIP_CONFLICT_MESSAGE, isTripConflict } from '../lib/tripConflict';
 import { registerSessionCleanup } from './sessionCleanup';
 
@@ -42,6 +44,12 @@ interface AgentState {
   stage: string | null;
   /** NEED_CONFIRMATION 状态的方案，用于渲染 Diff 确认弹窗 */
   pendingConfirm: AgentResult | null;
+  /**
+   * 本轮 `plan_update` / `confirmation` 事件里的交通对比：流式阶段先渲染对比卡，
+   * 收尾后由结果自带的 `confirmation.transport` 接管（同一份数据，只保留一份状态）。
+   * SSE 载荷是外部输入，解析不出核心字段时保持 null，不猜。
+   */
+  previewTransport: TransportCompareResult | null;
   lastFocus: AgentFocus | null;
   /** 规划页确认后新建的行程 id，用于跳转 */
   committedTripId: number | null;
@@ -192,6 +200,7 @@ export const useAgentStore = create<AgentState>()(
       streaming: false,
       stage: null,
       pendingConfirm: null,
+      previewTransport: null,
       lastFocus: null,
       committedTripId: null,
       scope: DEFAULT_SCOPE,
@@ -230,6 +239,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: true,
           stage: '连接 Agent…',
           pendingConfirm: null,
+          previewTransport: null,
           currentRun: null,
           activity: [],
           warnings: [],
@@ -261,6 +271,12 @@ export const useAgentStore = create<AgentState>()(
                 // 本轮运行的追踪标识（V2.2 运行记录的锚点）
                 set({ currentRun: { runId: String(data.runId) } });
               }
+              // 交通对比：plan_update 与 confirmation 带的是同一份数据（后端没有对比时都不带），
+              // 任一路径先到就先用；解析失败不覆盖已有值，避免半截载荷把卡片清空。
+              if (event === 'plan_update' || event === 'confirmation') {
+                const transport = parseTransportCompareResult(data?.transport);
+                if (transport) set({ previewTransport: transport });
+              }
               set((s) => ({ activity: appendActivity(s.activity, event, data) }));
             },
             onWarning: (warning) => {
@@ -278,6 +294,7 @@ export const useAgentStore = create<AgentState>()(
               set((s) => ({
                 streaming: false,
                 stage: null,
+                previewTransport: null,
                 activity: appendActivity(s.activity, 'cancelled', data ?? {}),
               }));
             },
@@ -297,6 +314,7 @@ export const useAgentStore = create<AgentState>()(
                 messages: pushMessage(s.messages, assistantMsg),
                 streaming: false,
                 stage: null,
+                previewTransport: null,
                 pendingConfirm: result.status === 'NEED_CONFIRMATION' ? result : null,
                 lastFocus: result.focus ?? s.lastFocus,
                 committedTripId:
@@ -320,6 +338,7 @@ export const useAgentStore = create<AgentState>()(
                 messages: pushMessage(s.messages, errMsg),
                 streaming: false,
                 stage: null,
+                previewTransport: null,
                 activity: appendActivity(s.activity, 'error', { message: errorText }),
               }));
             },
@@ -376,6 +395,7 @@ export const useAgentStore = create<AgentState>()(
           messages: pushMessage(s.messages, stopMsg),
           streaming: false,
           stage: null,
+          previewTransport: null,
           activity: appendActivity(s.activity, 'cancelled', { runId }),
         }));
       },
@@ -401,6 +421,7 @@ export const useAgentStore = create<AgentState>()(
           resumedTripId: null,
           streaming: false,
           stage: null,
+          previewTransport: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -514,6 +535,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          previewTransport: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -536,6 +558,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          previewTransport: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -561,6 +584,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          previewTransport: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -603,6 +627,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          previewTransport: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,

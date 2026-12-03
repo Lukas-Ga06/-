@@ -28,6 +28,7 @@ import ConversationDrawer from '../ConversationDrawer';
 import CitationList from '../CitationList';
 import ResultCard from '../ResultCard';
 import RunStatus from '../RunStatus';
+import TransportCompareCard from '../TransportCompareCard';
 
 interface Props {
   tripId?: number | null;
@@ -61,6 +62,7 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
   const streaming = useAgentStore((s) => s.streaming);
   const stage = useAgentStore((s) => s.stage);
   const activity = useAgentStore((s) => s.activity);
+  const previewTransport = useAgentStore((s) => s.previewTransport);
   const warnings = useAgentStore((s) => s.warnings);
   const lastExecution = useAgentStore((s) => s.lastExecution);
   const setLastExecution = useAgentStore((s) => s.setLastExecution);
@@ -92,7 +94,7 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, stage]);
+  }, [messages, stage, previewTransport]);
 
   const doSend = () => {
     const value = text.trim();
@@ -224,6 +226,12 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
             )}
           </div>
         ))}
+        {/* 交通对比预览：plan_update 先于 confirm 事件到达，确认弹窗打开前就能看到查到的方案 */}
+        {streaming && previewTransport && (
+          <div className="chat-transport-preview" data-testid="chat-transport-preview">
+            <TransportCompareCard compare={previewTransport} />
+          </div>
+        )}
         {streaming && stage && (
           <div className="chat-stage">
             <RunStatus status="loading" text={stage} size="sm" />

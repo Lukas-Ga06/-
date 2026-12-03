@@ -4,12 +4,17 @@ import {
   ArrowRightOutlined,
   CloseOutlined,
   DiffOutlined,
+  DownOutlined,
   EditOutlined,
   PlusOutlined,
   StopOutlined,
+  SwapOutlined,
+  UpOutlined,
 } from '@ant-design/icons';
 import type { AgentResult, DiffChange } from '../../types/agent';
 import CitationList from '../CitationList';
+import TransportCompareCard from '../TransportCompareCard';
+import { transportSummaryText } from '../../lib/transport';
 
 interface Props {
   open: boolean;
@@ -57,6 +62,8 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
   const warnings = result?.warnings ?? [];
   const contentHash = result?.confirmation?.contentHash;
   const citations = result?.citations ?? [];
+  // 交通对比（火车 vs 自驾）：本轮没有给出发地时后端不带该字段，缺失不等于查询失败
+  const transport = result?.confirmation?.transport ?? null;
 
   // Batch 13：审核结论与「未解决高风险必须显式接受」的确认门槛
   const review = result?.review ?? null;
@@ -67,6 +74,9 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
   // requiresAcknowledgement 是 review.blocked 的派生字段；旧后端两者都没有 → false
   const ackRequired = result?.confirmation?.requiresAcknowledgement ?? blocked;
   const [ack, setAck] = useState(false);
+  // 交通对比默认折叠：确认弹窗的主体是「这次要提交什么变更」，对比只作决策参考，
+  // 不能把 diff 与预算挤出首屏；摘要行保证一眼能看到有没有对比、各是什么结论。
+  const [transportOpen, setTransportOpen] = useState(false);
   // 每次弹窗打开/换成另一个方案都重新要求勾选：在渲染期收敛（值变化时调整 state），
   // 避免 effect 内同步 setState 多跑一轮渲染。
   const [ackSeed, setAckSeed] = useState({ open, planId: result?.planId });
@@ -100,7 +110,9 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
         'data-testid': 'plan-diff-confirm',
         disabled: ackRequired && !ack,
       }}
-      width={580}
+      width={640}
+      // 交通对比卡叠加后内容会超过一屏：只让弹窗主体滚动，确认按钮始终可见
+      styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}
     >
       {/* data-testid 必须放在有实际尺寸的内容容器上：antd 的 .ant-modal-root 只是零尺寸包裹层，
           零尺寸元素会被 Playwright 判为 hidden，把 testid 标在 Modal 上会让 e2e 永远不可见 */}
@@ -125,6 +137,30 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
               style={{ marginBottom: 14, marginTop: 4 }}
             />
           )
+        )}
+        {transport && (
+          <div className="plan-transport" data-testid="plan-diff-transport">
+            <button
+              type="button"
+              className="pt-toggle"
+              data-testid="plan-diff-transport-toggle"
+              aria-expanded={transportOpen}
+              onClick={() => setTransportOpen((open) => !open)}
+            >
+              <SwapOutlined className="pt-icon" aria-hidden="true" />
+              <span className="pt-label">交通对比</span>
+              <span className="pt-summary">{transportSummaryText(transport)}</span>
+              <span className="pt-action">
+                {transportOpen ? '收起' : '展开'}
+                {transportOpen ? <UpOutlined /> : <DownOutlined />}
+              </span>
+            </button>
+            {transportOpen && (
+              <div className="pt-body">
+                <TransportCompareCard compare={transport} />
+              </div>
+            )}
+          </div>
         )}
         {review && (
           <div className="plan-review" data-testid="plan-review">
