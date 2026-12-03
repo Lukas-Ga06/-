@@ -3,11 +3,11 @@ package com.travel.agent.mcp;
 import com.travel.agent.config.McpProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
@@ -40,8 +40,13 @@ class McpConfigBindingTest {
 
     private static final String SYSTEM_ENVIRONMENT = StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
 
-    /** 最小 Spring Boot 应用：只加载真实 application.yml + McpProperties，不碰数据库/Web */
-    @SpringBootConfiguration
+    /**
+     * 最小 Spring Boot 应用：只加载真实 application.yml + McpProperties，不碰数据库/Web。
+     *
+     * <p>刻意用 {@code @Configuration} 而不是 {@code @SpringBootConfiguration}：后者会被同包
+     * {@code @SpringBootTest} 的上下文扫描当成主配置，真实应用上下文就不会加载（LiveTest 曾因此拿不到 ToolRegistry）。
+     */
+    @Configuration
     @EnableConfigurationProperties(McpProperties.class)
     static class TestApp { }
 
