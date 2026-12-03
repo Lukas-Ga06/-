@@ -294,7 +294,8 @@ describe('Trip · 离线变更进待同步队列（§7.3 第 4 条）', () => {
     fireEvent.click(screen.getByTestId('complete-item-1'));
 
     await waitFor(() => expect(useStatusQueueStore.getState().entries).toHaveLength(1));
-    expect(screen.getByTestId('undo-bar').textContent).toContain('待同步');
+    // 入队是 store 同步更新，撤销条来自随后的 React 提交；等 UI 而不是等 store，避免慢机上误判
+    expect((await screen.findByTestId('undo-bar')).textContent).toContain('待同步');
   });
 
   it('409 冲突时提示「此行程已在其他位置更新」，并重拉行程/时间轴（阶段 D）', async () => {
