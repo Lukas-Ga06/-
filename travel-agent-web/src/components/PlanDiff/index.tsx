@@ -14,6 +14,7 @@ import {
 import type { AgentResult, DiffChange } from '../../types/agent';
 import CitationList from '../CitationList';
 import TransportCompareCard from '../TransportCompareCard';
+import AlmanacCard from '../AlmanacCard';
 import { transportSummaryText } from '../../lib/transport';
 
 interface Props {
@@ -64,6 +65,8 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
   const citations = result?.citations ?? [];
   // 交通对比（火车 vs 自驾）：本轮没有给出发地时后端不带该字段，缺失不等于查询失败
   const transport = result?.confirmation?.transport ?? null;
+  // 出发日黄历：与 plan_update 是同一份数据；没有出发日期或计算失败时后端不带该字段
+  const almanac = result?.confirmation?.almanac ?? null;
 
   // Batch 13：审核结论与「未解决高风险必须显式接受」的确认门槛
   const review = result?.review ?? null;
@@ -160,6 +163,11 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
                 <TransportCompareCard compare={transport} />
               </div>
             )}
+          </div>
+        )}
+        {almanac && (
+          <div className="plan-almanac" data-testid="plan-diff-almanac">
+            <AlmanacCard almanac={almanac} />
           </div>
         )}
         {review && (

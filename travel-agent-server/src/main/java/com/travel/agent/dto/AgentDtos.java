@@ -1,6 +1,7 @@
 package com.travel.agent.dto;
 
 import com.travel.agent.model.TransportCompareResult;
+import com.travel.agent.model.almanac.AlmanacInfo;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -171,6 +172,11 @@ public class AgentDtos {
          * null 表示本轮没有对比（比如没给出出发地，或不是新行程规划）。
          */
         private TransportCompareResult transport;
+        /**
+         * 出发日黄历（本地计算）：确认弹窗据此渲染黄历卡；
+         * null 表示本轮没有黄历（比如没有出发日期，或黄历计算失败被降级省略）。
+         */
+        private AlmanacInfo almanac;
     }
 
     /**

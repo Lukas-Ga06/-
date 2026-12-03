@@ -29,6 +29,7 @@ import CitationList from '../CitationList';
 import ResultCard from '../ResultCard';
 import RunStatus from '../RunStatus';
 import TransportCompareCard from '../TransportCompareCard';
+import AlmanacCard from '../AlmanacCard';
 
 interface Props {
   tripId?: number | null;
@@ -63,6 +64,7 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
   const stage = useAgentStore((s) => s.stage);
   const activity = useAgentStore((s) => s.activity);
   const previewTransport = useAgentStore((s) => s.previewTransport);
+  const previewAlmanac = useAgentStore((s) => s.previewAlmanac);
   const warnings = useAgentStore((s) => s.warnings);
   const lastExecution = useAgentStore((s) => s.lastExecution);
   const setLastExecution = useAgentStore((s) => s.setLastExecution);
@@ -94,7 +96,7 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, stage, previewTransport]);
+  }, [messages, stage, previewTransport, previewAlmanac]);
 
   const doSend = () => {
     const value = text.trim();
@@ -230,6 +232,12 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
         {streaming && previewTransport && (
           <div className="chat-transport-preview" data-testid="chat-transport-preview">
             <TransportCompareCard compare={previewTransport} />
+          </div>
+        )}
+        {/* 黄历预览：与确认弹窗的 confirmation.almanac 是同一份数据，收尾后由结果接管 */}
+        {streaming && previewAlmanac && (
+          <div className="chat-almanac-preview" data-testid="chat-almanac-preview">
+            <AlmanacCard almanac={previewAlmanac} />
           </div>
         )}
         {streaming && stage && (

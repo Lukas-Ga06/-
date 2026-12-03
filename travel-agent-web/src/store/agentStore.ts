@@ -15,9 +15,11 @@ import type {
   SelectedElement,
 } from '../types/agent';
 import type { TransportCompareResult } from '../types/transport';
+import type { AlmanacInfo } from '../types/almanac';
 import type { ConversationMessageView } from '../api/agent';
 import { stageText, type ActivityEvent } from './stageText';
 import { parseTransportCompareResult } from '../lib/transport';
+import { parseAlmanacInfo } from '../lib/almanac';
 import { TRIP_CONFLICT_MESSAGE, isTripConflict } from '../lib/tripConflict';
 import { registerSessionCleanup } from './sessionCleanup';
 
@@ -50,6 +52,12 @@ interface AgentState {
    * SSE 载荷是外部输入，解析不出核心字段时保持 null，不猜。
    */
   previewTransport: TransportCompareResult | null;
+  /**
+   * 本轮 `plan_update` / `confirmation` 事件里的出发日黄历：流式阶段先渲染黄历卡，
+   * 收尾后由结果自带的 `confirmation.almanac` 接管（同一份数据，只保留一份状态）。
+   * SSE 载荷是外部输入，缺公历 / 农历日期时保持 null，不猜。
+   */
+  previewAlmanac: AlmanacInfo | null;
   lastFocus: AgentFocus | null;
   /** 规划页确认后新建的行程 id，用于跳转 */
   committedTripId: number | null;
@@ -201,6 +209,7 @@ export const useAgentStore = create<AgentState>()(
       stage: null,
       pendingConfirm: null,
       previewTransport: null,
+      previewAlmanac: null,
       lastFocus: null,
       committedTripId: null,
       scope: DEFAULT_SCOPE,
@@ -240,6 +249,7 @@ export const useAgentStore = create<AgentState>()(
           stage: '连接 Agent…',
           pendingConfirm: null,
           previewTransport: null,
+          previewAlmanac: null,
           currentRun: null,
           activity: [],
           warnings: [],
@@ -276,6 +286,9 @@ export const useAgentStore = create<AgentState>()(
               if (event === 'plan_update' || event === 'confirmation') {
                 const transport = parseTransportCompareResult(data?.transport);
                 if (transport) set({ previewTransport: transport });
+                // 黄历：与交通对比同源（同一份数据可能出现在任一事件里），解析失败不覆盖已有值
+                const almanac = parseAlmanacInfo(data?.almanac);
+                if (almanac) set({ previewAlmanac: almanac });
               }
               set((s) => ({ activity: appendActivity(s.activity, event, data) }));
             },
@@ -295,6 +308,7 @@ export const useAgentStore = create<AgentState>()(
                 streaming: false,
                 stage: null,
                 previewTransport: null,
+                previewAlmanac: null,
                 activity: appendActivity(s.activity, 'cancelled', data ?? {}),
               }));
             },
@@ -315,6 +329,7 @@ export const useAgentStore = create<AgentState>()(
                 streaming: false,
                 stage: null,
                 previewTransport: null,
+                previewAlmanac: null,
                 pendingConfirm: result.status === 'NEED_CONFIRMATION' ? result : null,
                 lastFocus: result.focus ?? s.lastFocus,
                 committedTripId:
@@ -339,6 +354,7 @@ export const useAgentStore = create<AgentState>()(
                 streaming: false,
                 stage: null,
                 previewTransport: null,
+                previewAlmanac: null,
                 activity: appendActivity(s.activity, 'error', { message: errorText }),
               }));
             },
@@ -396,6 +412,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           previewTransport: null,
+          previewAlmanac: null,
           activity: appendActivity(s.activity, 'cancelled', { runId }),
         }));
       },
@@ -422,6 +439,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           previewTransport: null,
+          previewAlmanac: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -536,6 +554,7 @@ export const useAgentStore = create<AgentState>()(
           stage: null,
           pendingConfirm: null,
           previewTransport: null,
+          previewAlmanac: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -559,6 +578,7 @@ export const useAgentStore = create<AgentState>()(
           stage: null,
           pendingConfirm: null,
           previewTransport: null,
+          previewAlmanac: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -585,6 +605,7 @@ export const useAgentStore = create<AgentState>()(
           stage: null,
           pendingConfirm: null,
           previewTransport: null,
+          previewAlmanac: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,
@@ -628,6 +649,7 @@ export const useAgentStore = create<AgentState>()(
           stage: null,
           pendingConfirm: null,
           previewTransport: null,
+          previewAlmanac: null,
           lastFocus: null,
           committedTripId: null,
           currentRun: null,

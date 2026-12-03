@@ -649,6 +649,11 @@
   margin: 4px 0 14px;
 }
 
+/* 黄历卡（确认弹窗）：与交通对比同层；没有数据时前端整块不渲染 */
+.plan-almanac {
+  margin: 4px 0 14px;
+}
+
 .pt-toggle {
   display: flex;
   align-items: center;

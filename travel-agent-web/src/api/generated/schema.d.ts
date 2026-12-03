@@ -1514,6 +1514,17 @@ export interface components {
             tripId?: number;
             warnings?: string[];
         };
+        AlmanacInfo: {
+            disclaimer?: string;
+            ganzhi?: string;
+            lunarDate?: string;
+            /** Format: date */
+            solarDate?: string;
+            source?: string;
+            suitable?: string[];
+            travelAdvice?: string;
+            unsuitable?: string[];
+        };
         ApiResponseAccountExport: {
             /** Format: int32 */
             code?: number;
@@ -2029,6 +2040,7 @@ export interface components {
             planId: string;
         };
         ConfirmationRequest: {
+            almanac?: components["schemas"]["AlmanacInfo"];
             contentHash?: string;
             planId?: string;
             requiresAcknowledgement?: boolean;
