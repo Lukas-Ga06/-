@@ -248,6 +248,7 @@
 - **修复**：`agent_run_spend` 按 `user_id = ? OR run_id IN (本人的 agent_run)` 删——快照的 `user_id` 只是冗余列（ctx 无用户时为空，归属只能从 run 推），`user_id` 分支兜住 run 已被 14 天保留期清走、快照落单的行；`trip_budget` 按 `trip_id IN (本人的 trip)` 删。两者都在父表之前执行；`DeletionResult.deletedRows` 多出这两个键。
 - **回归形态**：`service.AbstractAccountDeletionResidueTest` 是 H2 / MySQL 共用基类，`AccountDeletionResidueTest`（H2，普通 `mvn test`）与 `migration.MySqlAccountDeletionResidueTest`（MySQL 孪生，`MYSQL_IT=true`，一次性库用后 DROP；随 `scripts/mysql-it.ps1` 与 CI `mysql-migration` job 执行）只是给出各自的豁免清单。四道断言：覆盖守卫（schema 里每张表要么进 seed、要么被豁免，集合相等）、逐表残留（按注销前记下的行键计数，A 必须为 0）、删除报告（`deletedRows` 覆盖每张 seed 表）、隔离（B 逐行保留）。新增实体表不再依赖人工维护清单：多一张表，守卫直接红。
 - **真实 MySQL 复核读数**：修复前 `schema=42 seeded=35 residue={agent_run_spend=1, trip_budget=1}`，修复后 `residue={}`；H2 同红同绿（`schema=35`）。完整读数与一次性库名见 [ACCEPTANCE](../ACCEPTANCE.md) §5。
+- **注销 SQL 执行计划**：`agent_run_spend`、`operation_history`、`expense` 现在按行的 `user_id` 和父记录归属分两次删除。两次删除同事务，重叠的行只计一次。MySQL 合成负载证实三表从全表扫描改为使用现有索引。详见 [隔离补验](../ACCEPTANCE.md#隔离补验)。
 - **注销仍不覆盖的范围**（边界，不是缺陷）：
   - **6 张退役表**（`daily_report` / `mail_item` / `meeting_minutes` / `invoice` / `learning_artifact` / `health_record`，办公 / 学习 / 健康产品线）：V1 基线建的，没有实体与接口，Flyway 永远不会删它们。注销 API 不碰；H2 测试库（create-drop）里根本不存在，只有 Flyway 管理的真实库才有，孪生用例把它们显式豁免。历史库若仍有某用户的数据，按 `scripts/cleanup-legacy-tables.sql` 先只读盘点、备份后手工删（runbook 附录 D）。
 
