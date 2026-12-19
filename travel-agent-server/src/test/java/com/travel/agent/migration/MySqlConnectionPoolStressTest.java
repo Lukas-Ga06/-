@@ -1,7 +1,12 @@
 package com.travel.agent.migration;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.travel.agent.dto.FootprintTransferDtos;
 import com.travel.agent.entity.AgentRun;
+import com.travel.agent.entity.User;
+import com.travel.agent.repository.UserRepository;
 import com.travel.agent.service.AgentTraceService;
+import com.travel.agent.service.FootprintTransferService;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -9,6 +14,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -17,13 +23,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,6 +59,12 @@ class MySqlConnectionPoolStressTest {
     private PlatformTransactionManager transactionManager;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private UserRepository users;
+    @Autowired
+    private FootprintTransferService footprints;
+    @Autowired
+    private ObjectMapper mapper;
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
@@ -111,6 +126,73 @@ class MySqlConnectionPoolStressTest {
                 .isEqualTo(1);
         assertThat(traces.startRun(43L, null, "pool-recovered")).isNotNull();
         assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+
+    @Test
+    void fiveThousandRowImportAndTwentyReadersShareThePool() throws Exception {
+        User user = users.save(User.builder().username("mysql-it-mixed-pool").password("fixture").build());
+        int rows = 5000;
+        int readers = 20;
+        var file = footprintFile(user, rows);
+        long userId = user.getId();
+        jdbc.update(INSERT_MEMO, userId, "pool-read-fixture", false);
+        CyclicBarrier start = new CyclicBarrier(readers + 1);
+        CountDownLatch importDone = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(readers + 1);
+        List<Future<Integer>> queries = new ArrayList<>();
+        long started = System.nanoTime();
+        try {
+            for (int i = 0; i < readers; i++) {
+                queries.add(workers.submit(() -> {
+                    awaitAll(start);
+                    int count = 0;
+                    do {
+                        Integer memos = jdbc.queryForObject("SELECT COUNT(*) FROM memo WHERE user_id = ?",
+                                Integer.class, userId);
+                        assertThat(memos).isEqualTo(1);
+                        count++;
+                    } while (!importDone.await(10, TimeUnit.MILLISECONDS));
+                    return count;
+                }));
+            }
+            var importResult = workers.submit(() -> {
+                awaitAll(start);
+                try {
+                    return footprints.importFile(user, file, FootprintTransferService.MODE_OVERWRITE);
+                } finally {
+                    importDone.countDown();
+                }
+            });
+            var report = importResult.get(45, TimeUnit.SECONDS);
+            assertThat(report.getCreated()).isEqualTo(rows);
+            assertThat(report.getErrors()).isEmpty();
+            int readCount = 0;
+            for (Future<Integer> read : queries) {
+                readCount += read.get(5, TimeUnit.SECONDS);
+            }
+            assertThat(readCount).isGreaterThan(readers);
+            System.out.printf("[mysql-pool-it] importRows=%d readers=%d reads=%d elapsedMs=%d%n",
+                    rows, readers, readCount, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+        } finally {
+            importDone.countDown();
+            workers.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM footprint WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(rows);
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+
+    private MockMultipartFile footprintFile(User user, int rows) throws Exception {
+        LocalDateTime visitStart = LocalDateTime.of(2024, 1, 1, 0, 0);
+        var bundle = FootprintTransferDtos.ExportBundle.builder()
+                .formatVersion(FootprintTransferDtos.FORMAT_VERSION)
+                .username(user.getUsername())
+                .count(rows)
+                .footprints(IntStream.range(0, rows).mapToObj(index -> FootprintTransferDtos.ExportRow.builder()
+                        .placeName("并发测试地点").visitedAt(visitStart.plusMinutes(index).toString())
+                        .tags(List.of("并发测试")).build()).toList())
+                .build();
+        return new MockMultipartFile("file", "pool-import.json", "application/json", mapper.writeValueAsBytes(bundle));
     }
 
     private static void awaitAll(CyclicBarrier barrier) {
