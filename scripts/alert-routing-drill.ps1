@@ -102,6 +102,7 @@ $script:LocalSink = ($Mode -eq 'drill')
 $script:TFire = $null
 $script:TResolve = $null
 $script:SensitiveFiles = @()
+$script:ProbeHoldSeconds = 10
 
 function Write-Step([string]$title) {
     Write-Host ''
@@ -216,8 +217,14 @@ function Get-DeliveryAlertNames($delivery) {
     return @($delivery.alerts | ForEach-Object { $_.alertname })
 }
 
+function ConvertTo-UtcDateTime($value) {
+    if ($value -is [datetime]) { return $value.ToUniversalTime() }
+    if ($value -is [datetimeoffset]) { return $value.UtcDateTime }
+    return [datetimeoffset]::Parse([string]$value, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+
 function Get-DeliveryTime($delivery) {
-    return [datetimeoffset]::Parse($delivery.receivedAt).UtcDateTime
+    return ConvertTo-UtcDateTime $delivery.receivedAt
 }
 
 function Wait-Until([scriptblock]$Condition, [int]$timeoutSec, [string]$label) {
@@ -271,7 +278,7 @@ groups:
     rules:
       - alert: TravelAgentServerDown
         expr: $expr
-        for: 10s
+        for: ${script:ProbeHoldSeconds}s
         labels:
           severity: critical
           instance: 'drill-travel-agent:18088'
@@ -485,14 +492,14 @@ try {
                 $resp = Invoke-RestMethod -Uri "http://127.0.0.1:$PrometheusPort/api/v1/alerts" -TimeoutSec 3
                 foreach ($alert in @($resp.data.alerts)) {
                     if ($alert.labels.alertname -eq 'TravelAgentServerDown' -and $alert.state -eq 'firing') {
-                        $script:TFire = Get-Date
+                        $script:TFire = (ConvertTo-UtcDateTime $alert.activeAt).AddSeconds($script:ProbeHoldSeconds)
                         return $true
                     }
                 }
             } catch { }
             return $false
         } 60 '规则进入 firing'
-        if ($fireOk) { Write-Info ("TravelAgentServerDown 于 {0:HH:mm:ss} 进入 firing" -f $script:TFire) }
+        if ($fireOk) { Write-Info ("TravelAgentServerDown 于 {0:HH:mm:ss} UTC 进入 firing" -f $script:TFire) }
         Add-Check 'C0e' '合成规则从 pending 进入 firing' $(if ($fireOk) { 'PASS' } else { 'FAIL' }) ($(if ($fireOk) { 'Prometheus /api/v1/alerts 观察到 state=firing' } else { '60s 内没有观察到 firing' }))
 
         # ---- 5) 等四路 firing 送达
@@ -529,7 +536,7 @@ try {
                 $criticalLatency = [math]::Round(((Get-DeliveryTime $first) - $script:TFire.ToUniversalTime()).TotalSeconds, 1)
             }
         }
-        $latencyOk = ($null -ne $criticalLatency) -and ($criticalLatency -le 120)
+        $latencyOk = ($null -ne $criticalLatency) -and ($criticalLatency -ge 0) -and ($criticalLatency -le 120)
         Add-Check 'C1' 'critical 路由到 oncall-critical 并在 120s 内送达' `
             $(if ($criticalDown.Count -gt 0 -and $latencyOk -and $criticalFieldOk) { 'PASS' } else { 'FAIL' }) `
             ("receiver=oncall-critical；送达延迟={0}s；summary/severity/runbook_url={1}" -f $criticalLatency, $(if ($criticalFieldOk) { '齐全' } else { '缺失' }))
@@ -552,6 +559,7 @@ try {
         Write-Step '7/8 恢复路径：规则恒空后 Post /-/reload，等 resolved'
         Copy-Item -LiteralPath $rulesResolved -Destination $rulesLive -Force
         $reloadOk = $false
+        $script:TResolve = Get-Date
         try {
             $reload = Invoke-Json 'POST' "http://127.0.0.1:$PrometheusPort/-/reload" $null
             $reloadOk = ($reload.StatusCode -eq 200)
@@ -562,7 +570,6 @@ try {
         # Alertmanager 的 group_interval（critical / warning 组 5m，info 组 30m）同时约束恢复通知：
         # 刚发过 firing 的组，resolved 要等 group_interval 到点才会外发。默认最多等 1920 秒
         #（32 分钟），并把实测延迟写进证据 —— 这是聚合语义，不是丢消息。
-        $script:TResolve = Get-Date
         $resolvedWaitOk = Wait-Until {
             $r = @((Get-SinkDeliveries) | Where-Object { $_.status -eq 'resolved' })
             return ($r.Count -ge 4)
@@ -578,8 +585,9 @@ try {
         if ($critResolved.Count -gt 0) {
             $resolveLatency = [math]::Round(((Get-DeliveryTime $critResolved[0]) - $script:TResolve.ToUniversalTime()).TotalSeconds, 1)
         }
-        Add-Check 'C5' 'critical / warning 收到 resolved' $(if ($critResolved.Count -gt 0 -and $warnResolved.Count -gt 0) { 'PASS' } else { 'FAIL' }) `
-            ("critical resolved={0} 条；warning resolved={1} 条；reload→critical resolved 实测 {2}s（受 group_interval 5m 约束）" -f $critResolved.Count, $warnResolved.Count, $resolveLatency)
+        $resolveOk = $reloadOk -and ($null -ne $resolveLatency) -and ($resolveLatency -ge 0)
+        Add-Check 'C5' 'critical / warning 收到 resolved' $(if ($resolveOk -and $warnResolved.Count -gt 0) { 'PASS' } else { 'FAIL' }) `
+            ("critical resolved={0} 条；warning resolved={1} 条；reload→critical resolved 实测 {2}s" -f $critResolved.Count, $warnResolved.Count, $resolveLatency)
 
         $infoResolved = @($allResolved | Where-Object { $_.receiver -eq 'daily-digest' })
         Add-Check 'C6' 'info 收到 resolved' $(if ($infoResolved.Count -gt 0) { 'PASS' } else { 'FAIL' }) ("daily-digest resolved={0} 条" -f $infoResolved.Count)
@@ -722,7 +730,7 @@ finally {
                 $firstResolved = @((Get-SinkDeliveries) | Where-Object { $_.status -eq 'resolved' }) | Sort-Object seq | Select-Object -First 1
                 if ($firstResolved) {
                     $firstResolveLatency = [math]::Round(((Get-DeliveryTime $firstResolved) - $script:TResolve.ToUniversalTime()).TotalSeconds, 1)
-                    [void]$lines.Add('reload → 首条 resolved 实测：' + $firstResolveLatency + ' s（受 group_interval 约束：critical/warning 5m、info 30m，不是丢消息）')
+                    [void]$lines.Add('reload → 首条 resolved 实测：' + $firstResolveLatency + ' s（随路由分组间隔）')
                     [void]$lines.Add('')
                 }
             }
