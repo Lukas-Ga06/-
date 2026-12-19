@@ -1,6 +1,6 @@
-# AI 智能旅行助手（行程规划 · 记账 · 备忘 · 日程 · 知识库 · 足迹回顾）
+# 旅行足迹网站（行程规划 · 记账 · 备忘 · 日程 · 知识库 · 足迹回顾）
 
-以旅行为唯一核心场景的 AI 智能旅行助手：行前规划 → 行中调整 → 行后回顾；记账、备忘、日程、照片与知识库都归属旅行域。
+以旅行为唯一核心场景的旅行足迹网站：行前规划 → 行中调整 → 行后回顾；记账、备忘、日程、照片与知识库都归属旅行域。
 
 **技术栈**：Spring Boot 3.5.16 / Java 17（Agent Engine + RAG + Tools）· React 18 + TypeScript + Vite 6 / Node 20
 **核心闭环**：自然语言 → Agent 规划 → 工具执行 → RAG 引用 → Diff → 用户确认 → 落库 → 打卡 / 回顾 / 撤销
@@ -14,10 +14,11 @@
 
 ## 文档入口
 
-> 文档只保留 10 篇「当前事实」文档，每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对过期文档报警。历史评审快照、方案契约等见 git 历史。
+> `docs/` 只保留「当前事实」文档、项目说明与路线图，每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对过期文档报警。历史评审快照、方案契约等见 git 历史。
 
 | 我想… | 看这篇 |
 | --- | --- |
+| 先看项目全貌 | [项目说明](docs/PROJECT.md) |
 | 跑起来 / 配环境变量 | [开发与配置](docs/DEVELOPMENT.md) |
 | 弄清默认能力和真实数据边界 | [能力边界与默认口径](docs/guide/capability-boundaries.md) |
 | 理解架构与状态机 | [架构与核心设计](docs/guide/architecture.md) |
@@ -28,6 +29,7 @@
 | 提交前要过哪些门禁 | [质量门禁](docs/guide/quality-gates.md) |
 | 告警处置与值班 | [Runbook](docs/operations/runbook.md) |
 | 跑真实外部服务验收 | [ACCEPTANCE](docs/ACCEPTANCE.md) |
+| 查足迹模块历史路线图（归档参考） | [足迹模块迭代任务清单](docs/plan/FOOTPRINT_PLAN.md) |
 
 ## 快速启动
 
@@ -93,7 +95,7 @@ npm run dev
 **显式开启的增强**
 
 - **大模型**（`LLM_API_KEY`）：意图识别、结构化规划、文案润色走模型；失败回落规则规划器。
-- **语义 Embedding**（`EMBEDDING_ENABLED`）：真实语义检索；切换模型必须清库重建。
+- **语义 Embedding**（`JINA_API_KEY` 首选 Jina AI；`EMBEDDING_API_KEY` 等为 OpenAI 兼容备用；无 Key 自动回退本地哈希）：真实语义检索；切换供应商/模型必须清库重建。
 - **真实 POI / 路线**（`AMAP_KEY`）：`source=amap|estimated` 明确标注；限流/失败时回落估算并自报。
 - **多渠道**：Telegram / 微信公众号 / 通用 Webhook 复用同一 `AgentEngine`。
 - **导出与多实例**：路书 PDF；Redis 限流计数、S3 兼容照片存储。
@@ -154,7 +156,7 @@ CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）在 push / PR 执行
 travel-agent/
 ├── travel-agent-server/   # Spring Boot：agent/ tool/ rag/ llm/ controller/ service/ entity/
 ├── travel-agent-web/      # React + Vite：pages/ components/ store/ api/
-├── docs/                  # 10 篇当前事实文档（含 guide/ 与 operations/runbook.md）
+├── docs/                  # 项目说明、路线图与当前事实文档（guide/、operations/、plan/）
 ├── scripts/docs-check.mjs # 文档链接、命令与「最后验证」过期校验
 └── docker-compose.yml     # 全栈一键部署
 ```

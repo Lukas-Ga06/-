@@ -20,7 +20,7 @@
          双字符 c1*31+c2 ≤ 2,097,120），Math.abs 不会得到负值，也不存在 Integer.MIN_VALUE。
          该处 abs 只是防御性写法，下标不可能越界。 -->
     <Match>
-        <Class name="com.travel.agent.rag.LocalHashEmbeddingService"/>
+        <Class name="com.travel.agent.rag.HashEmbeddingService"/>
         <Bug pattern="RV_ABSOLUTE_VALUE_OF_HASHCODE"/>
     </Match>
 

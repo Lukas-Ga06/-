@@ -35,7 +35,7 @@ class RagServiceWebFallbackTest {
     private final SearchService searchService = mock(SearchService.class);
 
     private RagService service(double score) {
-        when(embedding.embed(any())).thenReturn(new float[]{1.0f, 0.0f});
+        when(embedding.embedQuery(any())).thenReturn(new float[]{1.0f, 0.0f});
         RagDocument document = RagDocument.builder().id(1L).title("无关文档").source("内置知识库").build();
         RagChunk chunk = RagChunk.builder().id(2L).documentId(1L).versionId(null).content("与问题无关的片段").build();
         when(store.search(any(), any(), any(), anyInt()))

@@ -21,7 +21,7 @@
     <artifactId>travel-agent-server</artifactId>
     <version>0.1.0</version>
     <name>travel-agent-server</name>
-    <description>多模态智能旅行 Agent 服务端（Agent Engine + RAG + Tools）</description>
+    <description>旅行足迹网站服务端（Agent Engine + RAG + Tools）</description>
 
     <properties>
         <java.version>17</java.version>

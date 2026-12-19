@@ -44,7 +44,7 @@ class RagServiceMetricsTest {
 
     @BeforeEach
     void setUp() {
-        when(embedding.embed(any())).thenReturn(new float[]{1.0f, 0.0f});
+        when(embedding.embedQuery(any())).thenReturn(new float[]{1.0f, 0.0f});
         when(versionService.versionNoOf(any())).thenReturn(1);
         service = new RagService(embedding, vectorStore, llmClient, versionService);
         ReflectionTestUtils.setField(service, "travelMetrics", metrics);

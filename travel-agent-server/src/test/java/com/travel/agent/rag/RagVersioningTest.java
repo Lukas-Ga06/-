@@ -254,8 +254,8 @@ class RagVersioningTest extends IntegrationTestSupport {
         chunkRepository.save(RagChunk.builder()
                 .documentId(legacy.getId())
                 .content(content)
-                .embedding(embeddingCodec.serialize(embeddingService.embed(content)))
-                .dim(embeddingService.dimension())
+                        .embedding(embeddingCodec.serialize(embeddingService.embedQuery(content)))
+                        .dim(embeddingService.embedQuery(content).length)
                 .build());
 
         // 启动同步会先做存量回填

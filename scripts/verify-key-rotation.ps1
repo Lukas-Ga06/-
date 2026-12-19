@@ -188,7 +188,8 @@ if (-not $SkipEmbedding) {
     if ($embBase) { $env:EMBEDDING_BASE_URL = $embBase }
     if ($embModel) { $env:EMBEDDING_MODEL = $embModel }
     $env:EMBEDDING_LIVE = 'true'
-    $env:EMBEDDING_ENABLED = 'true'
+    $env:EMBEDDING_LIVE_PROVIDER = 'openai'
+    $env:EMBEDDING_PROVIDER = 'openai'
 
     $tests = 'EmbeddingLiveTest'
     if ($FullRag) { $tests = 'EmbeddingLiveTest,RagEvaluationTest' }

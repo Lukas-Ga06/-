@@ -1,11 +1,11 @@
 # 真实外部验收（ACCEPTANCE）
 
-> 状态：当前事实 | 最后验证：2026-12-03 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
+> 状态：当前事实 | 最后验证：2026-12-19 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
 
 本文是「真实外部服务验收」的唯一入口。历史快照见 git 历史（`docs/review/2026-11-28-real-provider-acceptance.md` 等，已随文档精简删除）。
 **口径铁律**：降级路径跑出的绿色不算真实通过；未拿到真实读数就写 BLOCKED，不许写「看起来可用」。
 
-## 0. 当前状态（2026-12-03 快照）
+## 0. 当前状态（2026-12-19 快照）
 
 | 验收项 | 状态 | 阻塞原因 | 缺口（需要你提供） |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@
 | 真实 MySQL 导入导出 round-trip | **PASS**（2026-11-30） | — | 5000 行 dryrun → import → export → 再导入实跑，见 §4；已固化为 `MYSQL_IT` 测试（普通 `mvn test` 跳过），一条命令 `scripts/mysql-it.ps1` |
 | 真实 MySQL 账号注销逐表残留 | **PASS**（2026-12-01） | — | 注销漏删 `agent_run_spend` / `trip_budget` 已修；schema 驱动的逐表回归在 H2 与 MySQL 实机修复前同红、修复后同绿，见 §5；已固化进 `scripts/mysql-it.ps1` 与 CI `mysql-migration` job |
 | 告警真实渠道送达 | **BLOCKED** | 2026-12-03 本地 Sink 链路复跑 13/13 PASS；`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，真实渠道未验 | 三个真实 webhook URL + 值班人确认收到 |
-| 真实 Embedding + RAG 质量 | **PASS**（2026-11-29） | — | 已通过：千问AI平台 `text-embedding-v4`；`EmbeddingLiveTest` 2/2，`RagEvaluationTest` Recall@5=1.000 / MRR=1.000，`external.degraded=0` |
+| 真实 Embedding + RAG 质量 | **PASS**（2026-12-19） | — | Jina AI `jina-embeddings-v3` 与备用 OpenAI 兼容（千问 `text-embedding-v4`）两轮验收均通过：`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1，Recall@5=1.000 / MRR=1.000，`external.degraded=0`；MySQL 的 30 个 ACTIVE 知识块已按当前本地配置 `EMBEDDING_PROVIDER=openai` 用备用模型重嵌入（见 §3） |
 | 真实航班动态（飞常准） | **PASS**（2026-12-03；余额差待控制台人工核对） | — | 真实查询返回可展示航班，401 / 无结果 / 参数错误形态已核对；按次计费 50 credits/次，本机探针 5 次付费调用估算 ¥2.5；平台账单接口用 API Key 访问返回 401，余额差需登录控制台核对，见 §7 |
 | 真实通用搜索（Tavily） | **PASS**（2026-12-03） | — | 真实调用可用，结果经 http(s) / 标题 / 摘要过滤后可展示；按 Tavily 条款不公开性能与评测读数，详细读数只留本机 `.evidence/`，见 §8 |
 
@@ -52,24 +52,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.
 
 ## 3. 真实 Embedding + RAG 质量
 
-前置：在 `.env.local` 填入有效且有余额的 `EMBEDDING_API_KEY`，并配置对应 `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL`（2026-11-29 使用千问AI平台：`https://maas.qianwenaiapi.com/compatible-mode/v1` + `text-embedding-v4`）。
+前置：首选在 `travel-agent-server/.env.local` 填入 `JINA_API_KEY`（默认 `JINA_BASE_URL=https://api.jina.ai/v1`、`JINA_MODEL=jina-embeddings-v3`、`JINA_DIMENSIONS=1024`）；或填 `EMBEDDING_API_KEY` + `EMBEDDING_BASE_URL` + `EMBEDDING_MODEL` 走 OpenAI 兼容备用实现。`EMBEDDING_PROVIDER=auto`（默认）有 Jina Key 时优先 Jina，其次 OpenAI 兼容，无 Key 时自动用本地哈希。
 
 ```powershell
-# mvn 不会自动读 .env.local：先把 EMBEDDING_* 注入当前进程
-Get-Content travel-agent-server\.env.local | Where-Object { $_ -match '^EMBEDDING_' } | ForEach-Object {
-  $k, $v = $_ -split '=', 2
-  Set-Item "Env:$k" $v.Trim()
-}
-$env:EMBEDDING_LIVE='true'; $env:EMBEDDING_ENABLED='true'
+# 应用与测试通过 spring.config.import 读取 .env.local 里的 JINA_API_KEY 等 Key；
+# EMBEDDING_LIVE 只作为 LiveTest 的进程环境开关
+$env:EMBEDDING_LIVE='true'
+# 可选：验证 OpenAI 兼容备用实现（EMBEDDING_API_KEY + EMBEDDING_BASE_URL + EMBEDDING_MODEL）
+# $env:EMBEDDING_LIVE_PROVIDER='openai'
 cd travel-agent-server
-mvn -B -Dtest=EmbeddingLiveTest -DfailIfNoTests=false test
-mvn -B -Dtest=RagEvaluationTest -DfailIfNoTests=false test
+mvn -B -Dtest=EmbeddingLiveTest,RagEvaluationTest -DfailIfNoTests=false test
 ```
 
-通过标准：`EmbeddingLiveTest` 全程未发生降级（测试已断言，降级即失败）；`RagEvaluationTest` 在真实向量上重跑 Recall@5 / MRR，**不得**与哈希基线（0.857 / 0.714）雷同——雷同即说明仍在降级。
-通过后动作：重建知识库（真实向量），再评估是否上调检索阈值。
+通过标准：`EmbeddingLiveTest` 断言生效实现是真实 provider（Jina 有 Key 时必须是 `JinaEmbeddingService`）、探针向量与本地哈希逐字节不同且已归一化、批量文档/查询语义相似度达标；`RagEvaluationTest` 在真实向量上重跑 Recall@5 / MRR，**不得**与哈希基线（0.857 / 0.714）雷同——雷同或降级即失败。
+通过后动作：重建知识库（按当前 provider 的真实向量重嵌入），再评估是否上调检索阈值。
 
-**2026-11-29 结果：PASS**。千问AI平台 `text-embedding-v4`，`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1，`external.degraded{provider=embedding}=0`；`Recall@5=1.000`、`MRR=1.000`，与哈希基线（0.857 / 0.714）不同，确认真实向量生效。知识库重建需清空 `rag_document` / `rag_chunk` / `rag_document_version`（数据删除操作，本次未执行，需单独授权）。
+**2026-12-19 结果：PASS（Jina）**。`provider=auto` 生效 `JinaEmbeddingService`，`jina(base-url=https://api.jina.ai/v1, model=jina-embeddings-v3, task=retrieval.query)`，`external.degraded{provider=embedding}=0`；`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1，`Recall@5=1.000`、`MRR=1.000`，与哈希基线（0.857 / 0.714）不同，确认真实向量生效。此前 2026-12-19 复验旧千问AI平台 `text-embedding-v4` 时上游返回 HTTP 400 `Arrearage`，因此切换到 Jina 首选；OpenAI 兼容实现保留为备用。**后续（2026-12-19）**：已按用户要求先用备用模型（千问 `text-embedding-v4`）重嵌入 MySQL `travel_agent_h2_server` 的 30 个 ACTIVE 知识块（原地更新 `embedding` / `dim`，未删文档与版本），并将本地 `EMBEDDING_PROVIDER` 设为 `openai`、重启后端；实测知识库检索命中正常、无降级。重嵌入前的 Jina 向量备份与回滚 SQL 见本机 `.tools/backend-restart/rag_chunk_before_qianwen.tsv` 与 `rag_chunk_restore_jina.sql`。若切回 Jina，需再次重嵌入知识块（两个模型向量空间不同）。
+
+**2026-12-19 备用实现复验：PASS（OpenAI 兼容 / 千问AI平台）**。在 `EMBEDDING_LIVE_PROVIDER=openai` 下生效 `OpenAIEmbeddingService`，`openai-compatible(base-url=https://maas.qianwenaiapi.com/compatible-mode/v1, model=text-embedding-v4)`，`external.degraded{provider=embedding}=0`；`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1，`Recall@5=1.000`、`MRR=1.000`。说明：该轮验证使用新充值后签发的千问 Key；`provider=auto` 时仍优先 Jina，只有 Jina 无 Key 时才启用该备用实现。随后已用该实现重嵌入 MySQL 的 30 个 ACTIVE 知识块并把本地 `EMBEDDING_PROVIDER` 设为 `openai`：2026-12-19 实测生效实现为 `OpenAIEmbeddingService`（`model=text-embedding-v4`）、检索正常且无降级；切回 Jina 或更换模型时仍需按新向量空间重嵌入。
 
 ## 4. 真实 MySQL 导入导出 round-trip（M5）
 

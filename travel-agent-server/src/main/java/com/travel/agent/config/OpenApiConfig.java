@@ -28,10 +28,10 @@ public class OpenApiConfig {
     public OpenAPI travelAgentOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("Travel Agent API")
+                        .title("旅行足迹网站 API")
                         .version(API_VERSION)
                         .description("""
-                                多模态智能旅行 Agent 服务端 REST 契约。
+                                旅行足迹网站服务端 REST 契约。
 
                                 - 机器契约：GET /v3/api-docs（快照见仓库 docs/api/openapi.json）
                                 - 前端类型：travel-agent-web/src/api/generated/schema.d.ts（openapi-typescript 生成）

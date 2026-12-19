@@ -55,7 +55,7 @@ export type NavModule =
 /** 嵌套在已有外壳内时不再重复渲染侧栏（例如旅行页用 Tabs 复用日程/足迹页） */
 const InsideShell = createContext(false);
 
-/** 智能旅行助手应用外壳：左侧固定侧栏（窄屏收成图标栏）+ 右侧内容区 */
+/** 旅行足迹网站应用外壳：左侧固定侧栏（窄屏收成图标栏）+ 右侧内容区 */
 export default function AppShell({
   active,
   children,
@@ -168,7 +168,7 @@ export default function AppShell({
                 />
               </svg>
             </span>
-            <span className="sb-brand-text">AI 智能旅行助手</span>
+            <span className="sb-brand-text">旅行足迹网站</span>
           </button>
 
           {/* 固定主动作：新建旅行不再让用户在多个相似入口间选择 */}

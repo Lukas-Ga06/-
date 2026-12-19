@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-19 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -20,7 +20,7 @@
 | 目的地补全 | 内置城市目录 + `CityAtlas`；配置 `AMAP_KEY` 后追加高德地理编码候选（不落 Nominatim） | 内置目录 / 真实地理编码 | 候选标 `source=builtin` 或 `amap`；在线失败只降级为内置结果 |
 | 行程生成 | 规则规划器：内置城市目录、模板、预算测算 | **目录数据 + 参考价** | `priceProvider=reference-estimate`、「参考价」标签 |
 | 审核与重规划 | `ReflectAgent` + `PlanRepairService`（雨天换室内、超预算删条目、转场后移，≤2 次） | 本地确定性计算 | Diff 里的风险/警告清单 |
-| RAG | `LocalHashEmbeddingService`（256 维字符 bigram 哈希）+ 内存余弦 | **词面匹配，不是语义向量** | 引用带 `documentId/chunkId/score`；分数只在本向量空间内有意义 |
+| RAG | 无 Key 时 `HashEmbeddingService`（256 维字符 bigram 哈希）；有 Key 时优先 `JinaEmbeddingService`（`jina-embeddings-v3`），OpenAI 兼容备用 + 内存余弦 | 默认**词面匹配，不是语义向量**；配置 Key 后为真实语义向量 | 引用带 `documentId/chunkId/score`；分数只在本向量空间内有意义 |
 | 路线 / 转场 | haversine 直线估算 | `estimated` | `source=estimated`；真实路况不可得时不画实线 |
 | 价格 | 本地参考价，无房态/库存 | `reference-estimate` | 价格旁固定免责声明 |
 | 天气 | **Open-Meteo 真实预报**（免费、无需 Key） | `real` | 不可用即如实说明；依赖天气的修改直接拒绝（见 §3） |
@@ -178,7 +178,7 @@
 | 增强 | 开启方式 | 开启后得到什么 | 失败/关闭时的实际行为 |
 | --- | --- | --- | --- |
 | 大模型 | `LLM_API_KEY`（+ `LLM_MODEL`，默认 `deepseek-flash`） | 意图识别、结构化规划、方案润色走模型 | 规则规划器 + 模板兜底；回复来自模板，不声称「模型已审核」 |
-| 语义 Embedding | `EMBEDDING_ENABLED=true` + `EMBEDDING_API_KEY` | 真实语义检索 | 进程内**永久锁存**回本地哈希；切换模型必须清库重建（见 [架构](architecture.md) §7） |
+| 语义 Embedding | 首选 `JINA_API_KEY`（Jina）；备用 `EMBEDDING_API_KEY` + `EMBEDDING_BASE_URL` + `EMBEDDING_MODEL`（OpenAI 兼容）；`EMBEDDING_PROVIDER=auto` 自动选择，显式 `jina|openai|hash` 可强制 | 真实语义检索 | 无 Key 自动用本地哈希；远端失败进程内**永久锁存**回本地哈希；切换供应商或模型必须清库重建（见 [架构](architecture.md) §7） |
 | 高德 POI / 路线 | `AMAP_KEY`（Web 服务 Key） | 真实 POI、驾车路线与折线 | QPS 限流/失败时回落估算并标注 `source=estimated`；状态接口 `routeProvider` 如实报 `estimated` |
 | 高德 MCP | `MCP_ENABLED=true` + `AMAP_MAPS_API_KEY` | 模型可调用 `mcp_amap_*` 工具 | 单个 server 失败只告警，不影响启动 |
 | 12306 车次 | `MCP_12306_ENABLED=true`（本机需能访问 `kyfw.12306.cn`） | 真实车次、到发站、历时与二等座票价/余票文本，进入火车/航班/自驾对比 | 未开启时火车侧状态 `not_configured`；包启动失败/查询超时为 `unavailable`，航班与自驾侧照常返回 |
@@ -219,10 +219,10 @@
 即写入本人知识库并重建索引；检索仍走 RAG 问答与 `/api/knowledge/search`。写入与页面接口共用
 `RagDocumentUpsertService`（同用户同标题同城市幂等），不改向量与检索口径。
 
-- 默认向量是**字符哈希**（一元 + 二元组投影、L2 归一化），相似度反映的是字面重合，不是语义。
+- 无任何真实 API Key 时默认向量是**字符哈希**（一元 + 二元组投影、L2 归一化），相似度反映的是字面重合，不是语义；配置 `JINA_API_KEY` 后首选 Jina 真实语义向量，`EMBEDDING_API_KEY` 是 OpenAI 兼容备用。
 - 问答阈值 `RAG_MIN_SCORE=0.05` 只用于滤掉几乎无关的片段；**分数不能跨 Embedding 模型比较，也不能当作置信度**。
-- 评估集约 7 条，基线就是本地哈希（`RagEvaluationTest`，Recall@5=0.857 / MRR=0.714）。2026-11-29 真实 provider 验收 PASS：千问AI平台 `text-embedding-v4`，`external.degraded=0`，评估集 Recall@5=1.000 / MRR=1.000。**默认仍是本地哈希**，真实语义检索只在显式开启后生效，且已建知识库要重建后才按新向量检索（重建待授权；快照与重跑命令见 [ACCEPTANCE](../ACCEPTANCE.md)）。即便验收通过，也仍然不要把「RAG 引用」当作语义正确的证据。
-- 切换 `travel.embedding.model` 或开关真实 Embedding 后必须清空 `rag_document` / `rag_chunk` / `rag_document_version` 重建，详见 [架构](architecture.md) §7.4。
+- 评估集约 7 条，基线就是本地哈希（`RagEvaluationTest`，Recall@5=0.857 / MRR=0.714）。2026-12-19 Jina `jina-embeddings-v3` 与备用 OpenAI 兼容（千问 `text-embedding-v4`）两轮真实 provider 验收均 PASS：`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1、`external.degraded=0`、Recall@5=1.000 / MRR=1.000。**无 Key 时仍自动用本地哈希**；当前本地 `.env.local` 设 `EMBEDDING_PROVIDER=openai`，MySQL 的 30 个 ACTIVE 知识块已按备用模型重嵌入（快照与重跑命令见 [ACCEPTANCE](../ACCEPTANCE.md)）。即便验收通过，也仍然不要把「RAG 引用」当作语义正确的证据。
+- 切换 `travel.embedding.provider` / `JINA_MODEL` / `EMBEDDING_MODEL` 或开关真实 Embedding 后必须清空 `rag_document` / `rag_chunk` / `rag_document_version` 重建，详见 [架构](architecture.md) §7.4。
 
 ## 5. 验收与发布门槛现状
 
@@ -232,7 +232,7 @@
 | 前端回归 | typecheck + lint + format + Vitest 覆盖率 + 构建预算 + OpenAPI 类型漂移 | ✅ CI 硬门禁 |
 | 端到端 | `npm run e2e:isolated`：独立 H2，LLM / Embedding / AMAP / MCP 全关，天气用模拟开关 | ✅ CI 硬门禁（不联网） |
 | 真实模型 | 2026-11-22 手工快照：2 次真实调用（余额 ¥0.80），已验证 `llmVerified=true`；模型名默认值已修正为 `deepseek-flash` | ❌ 手工验收，未进门禁 |
-| 真实 Embedding | 2026-11-29 真实 provider PASS：千问AI平台 `text-embedding-v4`（`maas.qianwenaiapi.com`），`external.degraded=0`；RAG 评估 Recall@5=1.000 / MRR=1.000（与哈希基线 0.857/0.714 不同）；知识库重建待授权（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
+| 真实 Embedding | 2026-12-19 Jina `jina-embeddings-v3` 与备用 OpenAI 兼容（千问 `text-embedding-v4`）均真实 provider PASS：`EmbeddingLiveTest` 2/2、`RagEvaluationTest` 1/1、`external.degraded=0`、Recall@5=1.000 / MRR=1.000；MySQL 的 30 个 ACTIVE 知识块已按当前本地配置 `EMBEDDING_PROVIDER=openai` 用备用模型重嵌入（见 [ACCEPTANCE](../ACCEPTANCE.md)） | ❌ 手工验收，未进门禁 |
 | 真实高德 / MCP | POI/地理编码质量 8/8（2026-11-29 复验 PASS：5 个跨城地标 + 3 个地址，命中/同城/坐标合规）；真实规划链路 PASS（2026-11-29：7 段中 6 段 `amap`、1 段瞬时 QPS 降级；状态页随真实调用翻转为 `amap`）；生产 Key 容器内与长期配额未验 | ❌ 手工验收，未进门禁 |
 | 真实航班动态（飞常准） | 2026-12-03 真实 Key PASS：9 个工具、正常 / 无结果 / 参数错误 / 401 形态核对；计费 50 credits/次，探针 5 次付费调用估算 ¥2.5；余额差待控制台人工核对（见 [ACCEPTANCE](../ACCEPTANCE.md) §7） | ❌ 手工验收，未进门禁 |
 | 真实通用搜索（Tavily） | 2026-12-03 真实 Key PASS：结果可展示、http(s) 与标题 / 摘要过滤生效；按条款不公开性能与评测读数，读数只留本机证据（见 [ACCEPTANCE](../ACCEPTANCE.md) §8） | ❌ 手工验收，未进门禁 |

@@ -41,7 +41,7 @@ import java.util.Set;
         // 本测试只调 AccountDeletionService，显式关掉一切可能触网的组件，照片落测试目录
         "travel.llm.enabled=false",
         "travel.llm.model-probe-enabled=false",
-        "travel.embedding.enabled=false",
+        "travel.embedding.provider=hash",
         "travel.photos.dir=data/test-photos"
 })
 class MySqlAccountDeletionResidueTest extends AbstractAccountDeletionResidueTest {

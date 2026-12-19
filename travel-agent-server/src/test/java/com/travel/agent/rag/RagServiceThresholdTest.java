@@ -25,7 +25,7 @@ class RagServiceThresholdTest {
 
     private RagService service(double score) {
         EmbeddingService embedding = mock(EmbeddingService.class);
-        when(embedding.embed(any())).thenReturn(new float[]{1.0f, 0.0f});
+        when(embedding.embedQuery(any())).thenReturn(new float[]{1.0f, 0.0f});
         VectorStore store = mock(VectorStore.class);
         RagDocument document = RagDocument.builder()
                 .id(1L).title("无关文档").source("内置知识库").build();

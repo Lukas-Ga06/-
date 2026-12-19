@@ -115,8 +115,8 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'AI 智能旅行助手',
-        short_name: '旅行助手',
+        name: '旅行足迹网站',
+        short_name: '旅行足迹',
         description: '行程规划 · 旅行知识库 · 足迹与照片 · 记账备忘 · 日程提醒',
         lang: 'zh-CN',
         theme_color: '#1677ff',
