@@ -27,7 +27,41 @@
 | Compose | 生产模板 `config --quiet` 与模拟配置静态预检查通过 |
 | 备份 | 从本机模拟异机目录校验并恢复 dump 和媒体样本。恢复库 Flyway 到 V42，恢复 1 条合成行程，媒体 SHA-256 一致。SQL 导入和媒体解包核对耗时 2.39 s |
 
-实际值班渠道、生产容器冷启动与回滚、真实异机备份、端到端恢复及 RTO/RPO 签收仍为 BLOCKED。
+真实告警渠道与生产容器冷启动/回滚仍为 BLOCKED；真实异机取回与恢复演练已于 2026-12-19 通过，见下节。
+
+## P0 真实外部验收进展（2026-12-19）
+
+### P0-A 真实告警渠道：BLOCKED
+
+本机 `ALERT_WEBHOOK_CRITICAL` / `ALERT_WEBHOOK_WARNING` / `ALERT_WEBHOOK_INFO` 仍为空，进程环境里也没有对应值；主 / 备值班人与接收确认记录未提供。没有三个真实 webhook，`-Mode synthetic` 无法对真实端点执行，更不能把本地 Sink 的结果写成值班人已确认。脚本与路由已覆盖三档 firing / resolved（info 按 30 分钟 `group_interval`，等待上限 1920 秒），待真实 URL 与值班人到位后执行。
+
+### P0-B 生产容器：BLOCKED；本机 JVM 证书链验证通过（非容器）
+
+本机只有 Docker CLI，daemon 管道不存在；WSL 服务被禁用（`WSL_E_DISABLED`），不能用 Docker 主机。仓库根与 `deploy/` 下也没有真实 `.env.production` 或生产域名。因此生产预检（真实变量）、冷启动、容器内迁移与上一镜像回滚均未执行，不得标记通过。
+
+本机补做了证书链验证，仅证明证书与 JVM 配置可行，不等同于容器验收：
+
+- 生成本地 CA 与服务端证书，SAN 为 `DNS:mysql` / `IP:127.0.0.1`；本机 MySQL 8.0.46 加载该证书并以 TLSv1.3 监听。
+- 用本地 JKS 信任库、`-Djdk.net.hosts.file` 把 `mysql` 指向 `127.0.0.1`，以 `MYSQL_HOST=mysql`、`MYSQL_SSL_MODE=VERIFY_IDENTITY`、`MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=false` 启动后端 JAR。严格安全体检通过，Flyway 校验 41 条迁移，`performance_schema` 观察到 5 条应用连接均为 TLSv1.3。
+- 去掉该信任库后同一启动失败：`CertPathValidatorException: Path does not chain with any of the trust anchors`，说明 JVM 确实使用该信任库而不是跳过校验。
+
+证据在本机忽略目录 `.tools/p0-b/`（`app-tls.log`、`app-notrust.log`）。生产仍需在 Docker 主机上提供真实 `.env.production`、挂载服务端证书与证书信任配置，并按 Compose 全链路复验。
+
+### P0-C 异机恢复演练：演练 PASS；定时 RPO 与业务签收待闭环
+
+2026-12-19 使用真实阿里云 OSS（`travel-agent-photos`，`cn-beijing`）完成一次从异机取回到应用验证的演练，目标为业务给出的 RTO ≤30 分钟、RPO ≤1 小时。
+
+| 阶段 | 实测读数 |
+| --- | --- |
+| 备份生成 | 本机 MySQL 8.0.46 `travel_agent`（42 表：5 行程、3 用户、96 足迹、3 条照片记录）与 6 个媒体文件打包，`database.sql` 2,806,399 B、`media.tar` 90,112 B；manifest 校验通过；采集 18:43:47.5–18:43:50.9（+08:00） |
+| 真实异机存储 | 上传至 OSS 专有前缀 `backups/p0-c-travel-agent-20261219-104347-3c67f452`，3 个对象 HEAD 均 200，上传耗时 1.00 s |
+| 取回 | 先删除本机 staging 与 offsite 副本，再从 OSS 下载到本机恢复目录，1.41 s；`scripts/backup-verify.ps1` 对照 manifest 校验大小与 SHA-256 通过 |
+| 恢复 | 导入隔离库 `travel_agent_drill_20261219_1848` 3.04 s，解包媒体 0.04 s；表数 42、Flyway 成功记录 41、四张业务表计数与源库一致（行程 5 / 用户 3 / 足迹 96 / 照片记录 3），媒体文件 6 个 |
+| 应用验证 | 恢复库 + 解包媒体上冷启动后端 JAR 14.69 s；`/actuator/health` 返回 UP；`demo` 登录 HTTP 200；行程列表 5 条与恢复前一致；新建并删除一条验证行程均 HTTP 200；`/api/system/status` HTTP 200 |
+| RTO | 从首次向 OSS 发起取回到应用验证完成 **71.19 s（1.19 分钟）**，满足 ≤30 分钟目标（本次规模，不含发现与决策时间） |
+| RPO | 取回开始时备份采集完成仅过去 **21 s**，满足 ≤1 小时目标；但这是一次手工演练，尚未部署每小时自动备份与“最近成功时间”监控，不能据此宣称持续 RPO 已达标 |
+
+证据目录（本机、gitignore）：`.worktrees/p0-web-readiness/.evidence/p0-c-20261219-184347/drill-summary.json` 及同目录时间线、校验清单、恢复与接口响应文件。演练后已停止恢复应用、DROP 临时库并删除 OSS 上的演练对象与探针对象；未触碰生产数据。业务签收与 RPO 调度仍是关闭该验收项的前置条件。
 
 ## 0. 当前状态（2026-12-03 快照）
 

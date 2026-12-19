@@ -265,9 +265,9 @@
 
 | # | 缺口 | 现状 | 关闭动作 | 归属 |
 | --- | --- | --- | --- | --- |
-| 1 | 告警真实渠道送达 | 2026-12-03 复跑本地 Sink 13/13 PASS（critical 9.4s 送达、抑制生效、resolved 249.6s 受 group_interval 约束）；真实渠道仍 **BLOCKED**：`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，主/备值班人未定（[ACCEPTANCE](../ACCEPTANCE.md) §2） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 值班人在真实渠道确认收到 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
-| 2 | 生产 Key 容器内复验 | compose 已透传航班 / 搜索的开关、Key 与配额（2026-12-03 `docker compose config` 校验通过）；本机 Docker Desktop 的 WSL 服务被禁用（`WSL/ERROR_SERVICE_DISABLED`），daemon 起不来，容器内实跑 **BLOCKED**；生产 Key 仍未提供 | 在可用 Docker 主机上用生产 `.env` → `docker compose up -d` → `/api/system/status` 逐项核对 | 工程（需生产 Key + 可用 Docker） |
-| 3 | RTO/RPO 目标值 | 单机实测（48.8 MB / 28 表）：dump 1.01–1.25s、restore 4.06–5.07s、应用 validate 12.09s，技术 RTO≈16s；建议灰度 RTO ≤30min / RPO ≤1h（小时级全量 + 异机保留），公网 RTO ≤15min / RPO ≤15min（需 binlog/PITR + 自动切换，当前单机不具备）；**目标值待业务确认**，见 [runbook](../operations/runbook.md) 附录 E | 业务确认后写入发布记录，并落地定时备份与异机保留 | 运营方 / 工程 |
+| 1 | 告警真实渠道送达 | 2026-12-19 复核仍 **BLOCKED**：`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，主/备值班人未提供；脚本与路由已覆盖三档 firing / resolved（info 按 30 分钟 `group_interval`） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 主/备值班人在真实渠道确认 critical / warning / info 的 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
+| 2 | 生产容器冷启动、迁移与回滚 | 2026-12-19 复核 **BLOCKED**：只有 Docker CLI，daemon 不可用，WSL 服务被禁用；无真实 `.env.production` 与生产域名。本机 JVM 证书链验证通过（SAN `mysql` + JKS 信任库，MySQL TLSv1.3，Flyway validate 41 条；无信任库时 PKIX 拒绝），但**不是容器验收** | 提供可用 Docker 主机与真实 `.env.production`；通过挂载覆盖 `mysql` 主机名的服务端证书/CA，并让后端 JVM 信任签发 CA；先跑 `scripts/production-preflight.ps1`，再冷启动、迁移、回滚复验 | 运营方 / 工程 |
+| 3 | RTO/RPO 目标值 | 2026-12-19 真实 OSS 异机恢复演练通过：RTO 71.19 s、取回时备份年龄 21 s（单次，42 表）；需求目标为灰度 RTO ≤30 min / RPO ≤1 h。自动每小时备份、异机保留与最近成功时间监控尚未部署，业务签收记录待回填；公网目标 RTO ≤15 min / RPO ≤15 min 仍需 binlog/PITR 与自动切换 | 部署定时备份与监控，保持连续达标后由业务签收并写入发布记录，见 [runbook](../operations/runbook.md) 附录 E | 运营方 / 工程 |
 | 4 | 法务与许可 | `docs/legal/` 已随文档精简删除；隐私政策 5 个占位（运营主体 / 注册地址 / 隐私邮箱 / 生效日期 / 版本号）、留存期等 5 项裁定、许可证路线均未定（签署单见 git 历史 `2bc4c3d^:docs/legal/signoff-sheet.md`） | 法务定稿 → 回填占位 → 隐私页上线 | 运营方 / 法务（外部） |
 | 5 | 生产环境 | 主机 / 域名 / 备案 / TLS 证书在仓库内无记录；`.env.production.example` 的 `CORS_ALLOWED_ORIGINS` 仍是占位域名 | 确定部署目标；面向国内公网需先完成 ICP 备案 | 运营方 |
 | 6 | 发布记录与生产回滚 | 回滚只在本机演练过（N-1 jar，RTO≈15 s，无需恢复数据库） | 生产环境回滚一次；发布记录写 commit / 迁移版本 / 门禁链接 / 真实验收结果 / 已知风险 | 工程（#5 就绪后） |
