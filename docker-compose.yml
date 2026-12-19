@@ -1,4 +1,4 @@
-# AI 旅行助手 · 全栈一键部署
+# 旅行足迹网站 · 全栈一键部署
 # 用法：JWT_SECRET=$(openssl rand -base64 48) docker compose up -d --build
 # 密钥类变量一律经环境变量注入，仓库内不保存任何真实 Key。
 # 生产变量清单与轮换说明见 docs/operations/production-config.md，模板见 .env.production.example。

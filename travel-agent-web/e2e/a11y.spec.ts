@@ -25,7 +25,7 @@ const PAGES: Array<{
     name: '登录页',
     path: '/login',
     anchor: async (page) => {
-      await expect(page.getByRole('heading', { name: /AI Travel Agent/ })).toBeVisible({
+      await expect(page.getByRole('heading', { name: /旅行足迹网站/ })).toBeVisible({
         timeout: 15_000,
       });
     },

@@ -5,7 +5,7 @@
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
 
-前端是整个「AI 智能旅行助手」的唯一交互入口。后端（`travel-agent-server`）提供 Agent 引擎与 REST/SSE 接口；
+前端是整个「旅行足迹网站」的唯一交互入口。后端（`travel-agent-server`）提供 Agent 引擎与 REST/SSE 接口；
 前端把 Agent 的**过程**（意图、RAG 引用、工具调用、方案对比）可视化，并守住一条底线 ——
 **任何 AI 修改都不直接落库，必须经 Diff → 确认 → 提交三步**。
 
@@ -833,7 +833,7 @@ return undefined;
 - `e2e/smoke.spec.ts` **3 例**：① **未登录访问首页 → 跳登录页**（`browser.newContext()` 显式空 `storageState`，才是真正的匿名访客）；
   ② **登录 → 建行程 → 行程页与路书可达** —— 登录态来自 `globalSetup` 写入的 `storageState`，用 `page.request.post` 建行程（数据准备不走 UI 表单），
   `/trip/:id` 断言标题与「路书」按钮，再 `GET /api/trips/:id/guidebook.pdf` 断言首字节 `0x25`（`%PDF`）；
-  ③ **PWA 资源可达** —— `/manifest.webmanifest` 的 `name` 为「AI 智能旅行助手」，`/sw.js` 含 `precache`。
+  ③ **PWA 资源可达** —— `/manifest.webmanifest` 的 `name` 为「旅行足迹网站」，`/sw.js` 含 `precache`。
 - `e2e/planner-form.spec.ts` **2 例**：**攻略整合模式**（空提交校验 → 填表 → POST 流式 → 确认 → 新行程）与
   **从零规划模式**（填目的地与天数 → 生成 → 确认 → 新行程），都走规则路径、不依赖 LLM 与外部服务。
 - `e2e/a11y.spec.ts` **5 例**：`@axe-core/playwright` 扫登录/首页/助手/旅行/回顾，WCAG 2.0/2.1 A+AA，critical/serious 必须为 0。

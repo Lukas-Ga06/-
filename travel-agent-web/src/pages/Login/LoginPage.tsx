@@ -87,7 +87,7 @@ export default function Login() {
         loading={loading}
         icon={<CompassOutlined />}
       >
-        进入 AI 旅行助手
+        进入旅行足迹网站
       </Button>
       <div className="login-tip">演示账号：demo / 密码：demo123</div>
     </Form>
@@ -122,9 +122,9 @@ export default function Login() {
     <div className="login-page">
       <div className="login-brand">
         <div>
-          <h1>AI Travel Agent</h1>
+          <h1>旅行足迹网站</h1>
           <div className="slogan">
-            多模态智能旅行助手
+            记录你的旅行足迹
             <br />
             行前规划 · 行中调整 · 一句话搞定
           </div>
@@ -151,8 +151,8 @@ export default function Login() {
               <CompassOutlined />
             </div>
             <div>
-              <b>AI Travel Agent</b>
-              <span>多模态智能旅行助手</span>
+              <b>旅行足迹网站</b>
+              <span>记录你的旅行足迹</span>
             </div>
           </div>
           <Tabs
