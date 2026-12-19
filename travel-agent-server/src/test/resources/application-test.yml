@@ -35,6 +35,9 @@ travel:
     # 测试中禁止调用真实大模型：走规则引擎兜底路径
     enabled: false
     api-key: ""
+  embedding:
+    # 普通单测/集成测试不触网：显式用本地哈希；真实 provider 由 LiveTest 用 @DynamicPropertySource 打开
+    provider: hash
   amap:
     key: ""
   weather:

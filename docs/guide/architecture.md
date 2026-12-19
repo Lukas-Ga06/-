@@ -1,6 +1,6 @@
 # 架构与核心设计（Agent 引擎 / RAG / 工具层 / SSE）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-02 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-19 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
 
 一句话导读：本文从源码出发，讲清一条用户消息如何穿过 Controller → AgentEngine 状态机 → 四 Agent → ToolInvoker / RagService / LlmClient，并以「preview → Diff → 确认 → commit」的方式落到数据库。
 
@@ -486,14 +486,19 @@ public interface AgentTool {
 
 ## 7. RAG 检索增强
 
-### 7.1 两种 Embedding 与降级
+### 7.1 三种 Embedding 与降级
+
+统一接口 `EmbeddingService`：`embedDocuments(List<String>)` 批量向量化文档块、`embedQuery(String)` 向量化单条查询；向量维度由返回数组长度决定，不再单独暴露 `dimension()`。
 
 | 实现 | 条件 | 维度 | 特点 |
 | --- | --- | --- | --- |
-| `LocalHashEmbeddingService` | 始终是 Bean | `DIM = 256` | 中文一元 + 二元组哈希投影（二元组权重 1.5、一元 1.0）后 L2 归一化；**词面匹配而非语义向量** |
-| `OpenAiCompatibleEmbeddingService` | `@Primary` + `@ConditionalOnProperty(travel.embedding.enabled=true)` | 由响应决定，成功前回落 `fallback.dimension()` | 调 OpenAI 兼容 `/embeddings`（默认 `https://api.siliconflow.cn/v1`、`BAAI/bge-m3`），结果 L2 归一化 |
+| `HashEmbeddingService` | 始终是 Bean；无真实 API Key 或显式 `provider=hash` 时生效 | `DIM = 256` | 中文一元 + 二元组哈希投影（二元组权重 1.5、一元 1.0）后 L2 归一化；**词面匹配而非语义向量** |
+| `JinaEmbeddingService` | 首选真实实现；`provider=auto` 且 `JINA_API_KEY` 非空时生效 | 默认 1024（响应决定） | `POST {JINA_BASE_URL}/embeddings`，文档 `task=retrieval.passage`、查询 `task=retrieval.query`，支持批量输入，结果 L2 归一化 |
+| `OpenAIEmbeddingService` | 备用真实实现；`provider=auto` 且 Jina 无 Key、`EMBEDDING_API_KEY` 非空时生效 | 由响应决定 | `POST {EMBEDDING_BASE_URL}/embeddings`，文档传数组、查询传单条，结果 L2 归一化 |
 
-降级是**进程内一次性锁定**（`OpenAiCompatibleEmbeddingService.embed:53-88`）：一旦 `degraded = true`，本进程后续全部走本地哈希直到重启——`catch` 分支置 `degraded = true` 并 `log.warn`，然后 `return fallback.embed(text)`。类注释（`:20-23`）写明原因：混用两套向量空间会让余弦相似度全部归零，检索静默失效比报错更危险。
+`travel.embedding.provider` 可取 `auto`（默认，按 Jina → OpenAI 兼容 → 哈希优先级）或显式 `jina|openai|hash`；`EmbeddingConfiguration` 用 `@Primary` 把选中的实现装配为注入用的 `EmbeddingService`。显式指定真实 provider 但缺 Key 时回落本地哈希并记录 WARN，应用仍可启动。
+
+降级在 `AbstractRemoteEmbeddingService` 中实现，是**进程内一次性锁定**：一旦远端调用失败，置 `degraded = true`、记录 `external.degraded{provider=embedding}` 并 `log.warn`，本次及后续调用返回 `HashEmbeddingService` 的向量直到重启——混用两套向量空间会让余弦相似度失真，检索静默失效比报错更危险。
 
 ### 7.2 InMemoryVectorStore：Top-K 与城市过滤
 
@@ -555,7 +560,7 @@ RAG 不再只是独立的「知识问答」：Planner 在规划/修改时**直�
 
 指纹只覆盖 `title + city + content`，**感知不到模型变化**（内容没变）。所以：
 
-> 切换 `travel.embedding.model`（或从本地哈希切到真实 Embedding）后必须手工清空 `rag_document` / `rag_chunk` / `rag_document_version` 让 `RagBootstrap` 重新入库；否则旧向量与新查询向量不在同一空间，检索静默失效。源码注释见 `RagBootstrap.java:40-41` 与 `OpenAiCompatibleEmbeddingService.java:22-23`。
+> 切换 Embedding 供应商或模型（`travel.embedding.provider` / `JINA_MODEL` / `EMBEDDING_MODEL`，或从本地哈希切到真实 Embedding）后必须手工清空 `rag_document` / `rag_chunk` / `rag_document_version` 让 `RagBootstrap` 重新入库；否则旧向量与新查询向量不在同一空间，检索静默失效。源码注释见 `RagBootstrap.java:40-41` 与 `AbstractRemoteEmbeddingService.java`。
 
 ---
 

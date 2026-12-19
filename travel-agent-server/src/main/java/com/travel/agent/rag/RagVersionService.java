@@ -252,28 +252,37 @@ public class RagVersionService {
         return new VersionWrite(version, chunks);
     }
 
-    /** 按段落切块并写入指定版本（空段落跳过） */
+    /** 按段落切块并批量向量化写入指定版本（空段落跳过） */
     private int writeChunks(Long documentId, Long versionId, String content) {
         if (content == null || content.isBlank()) {
             return 0;
         }
-        int count = 0;
+        List<String> texts = new ArrayList<>();
         for (String paragraph : content.split("\n\n")) {
             if (paragraph.isBlank()) {
                 continue;
             }
-            String text = paragraph.trim();
-            float[] vector = embeddingService.embed(text);
+            texts.add(paragraph.trim());
+        }
+        if (texts.isEmpty()) {
+            return 0;
+        }
+        List<float[]> vectors = embeddingService.embedDocuments(texts);
+        if (vectors == null || vectors.size() != texts.size()) {
+            throw new IllegalStateException("Embedding 返回数量与知识块不一致: expected=" + texts.size()
+                    + ", actual=" + (vectors == null ? 0 : vectors.size()));
+        }
+        for (int i = 0; i < texts.size(); i++) {
+            float[] vector = vectors.get(i);
             chunkRepository.save(RagChunk.builder()
                     .documentId(documentId)
                     .versionId(versionId)
-                    .content(text)
+                    .content(texts.get(i))
                     .embedding(codec.serialize(vector))
-                    .dim(embeddingService.dimension())
+                    .dim(vector.length)
                     .build());
-            count++;
         }
-        return count;
+        return texts.size();
     }
 
     /** 只读工具：某文档的版本列表（倒序） */

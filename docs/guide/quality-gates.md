@@ -1,6 +1,6 @@
 # 质量门禁（后端发布前必须通过）
 
-> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
+> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-12-19 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
 
 一句话导读：`mvn -B verify` 是后端唯一的发布门禁——单元/集成测试 + JaCoCo 覆盖率门槛 + Checkstyle + SpotBugs，任一不过即 BUILD FAILURE；真实 MySQL 迁移规则见 [data-model.md](data-model.md)，前端门禁命令见 AGENTS.md §3，CI 编排见 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)。
 
@@ -66,7 +66,7 @@
 - **为什么当前是 High 而不是 Medium**：Max/Medium 的历史基线约 466 条告警，绝大多数是 `EI_EXPOSE_REP*`（Lombok DTO / JPA 实体 getter / Spring 构造器注入字段）——SpotBugs 看不到 Jackson 序列化与容器生命周期语义，这批告警没有行动价值。用 Medium 落地只会把门禁变成「必红」。
 - 当前过滤器下 **Max/High = 0 findings**；若后续出现 High 级告警，优先修代码（例如资源未关闭 `OS_OPEN_STREAM`、`SQL_*`、`NP_*` 空指针路径）。
 - `config/spotbugs-exclude.xml` 当前 3 条，全部是具体 Class + Bug pattern 的误报：
-  - `LocalHashEmbeddingService` `RV_ABSOLUTE_VALUE_OF_HASHCODE`（单/双字符子串 hashCode 恒非负）；
+  - `HashEmbeddingService` `RV_ABSOLUTE_VALUE_OF_HASHCODE`（单/双字符子串 hashCode 恒非负）；
   - `HttpMcpTransport` `NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE`（三元分支已保证 `getBody()` 非 null）；
   - `JwtService` `DMI_RANDOM_USED_ONLY_ONCE`（一次性 `SecureRandom` 密钥正是正确用法）。
 - **排除原则**：只排除「工具看不到运行时语义」的具体误报，必须精确到 Class + Bug pattern 并写 `reason`；发现真实缺陷一律修代码，禁止用 exclude 掩盖；测试代码与生成代码靠插件默认的 `excludeTestClasses` + `src/main` 分析范围天然排除，不写宽泛的文件级排除。

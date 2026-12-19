@@ -1067,7 +1067,7 @@ LEFT(CONCAT(
 
 | `embedding` | `TEXT` | 是 | 向量以 JSON 数组字符串存储，如 `[0.12,0.33,...]` |
 
-| `dim` | `INT` | 是 | 向量维度，取自 `embeddingService.dimension()` |
+| `dim` | `INT` | 是 | 向量维度，取自 `embedDocuments` 返回向量的长度 |
 
 | `version_id` | `BIGINT` | 是 | 所属版本 `rag_document_version.id`（迁移 `V10` 新增）；为空 = 版本化之前的历史块 |
 
@@ -2098,7 +2098,7 @@ DELETE FROM rag_document;
 
 
 
-重启后 `RagBootstrap` 会全量重建，启动日志给出「新增 N 篇 / 更新 N 篇 / 跳过 N 篇 / 写入 M 个知识块」。必须重建的场景：切换 Embedding 模型（`travel.embedding.model`）、切换 `travel.embedding.enabled`（真实 API ↔ 本地 bigram 哈希）、手工改过 `content` 却没更新 `fingerprint`、想让已从 JSON 移除的文档彻底消失（同步逻辑故意保留，只能手工删）、以及**想彻底丢弃历史版本**（`rag_chunk` 不再随指纹变化删除，历史块按保留窗口累积，见 4.5）。
+重启后 `RagBootstrap` 会全量重建，启动日志给出「新增 N 篇 / 更新 N 篇 / 跳过 N 篇 / 写入 M 个知识块」。必须重建的场景：切换 Embedding 供应商或模型（`travel.embedding.provider` / `JINA_MODEL` / `EMBEDDING_MODEL`）、真实 API ↔ 本地 bigram 哈希切换、手工改过 `content` 却没更新 `fingerprint`、想让已从 JSON 移除的文档彻底消失（同步逻辑故意保留，只能手工删）、以及**想彻底丢弃历史版本**（`rag_chunk` 不再随指纹变化删除，历史块按保留窗口累积，见 4.5）。
 
 
 
@@ -2355,4 +2355,3 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
    `information_schema` + `PREPARE` 幂等范式（`V8`/`V12`/`V13`）；
 
 5. 不引入 H2 `MODE=MySQL` 不支持的语法；MySQL 方言写法一律放 `db/migration-mysql/`，H2 方言放 `db/migration-h2/`。
-

@@ -1,6 +1,6 @@
 # 代码结构手册（Code Structure）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-19 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
 
 > 目的：让「新功能该放哪个包、哪个类」有唯一答案，让新接手的同学 10 分钟建立代码地图。
 > 本手册随「代码框架整理」引入，与源码同步维护；与代码不一致时**以代码为准**，并在同一次改动里修文档。
@@ -20,7 +20,7 @@ travel-agent/
 ├── travel-agent-web/             # 前端：React 18 + TypeScript + Vite
 │   ├── src/{pages,components,api,store,types,lib,hooks,styles,test}
 │   └── e2e/                      # Playwright 冒烟
-├── docs/                         # 文档套件（guide / proposals / review / design）
+├── docs/                         # 文档套件（PROJECT / guide / operations / plan / api / design）
 ├── sql/init.sql                  # 历史初始化脚本（已弃用，以 Flyway 为准）
 ├── .e2e/ .docgen/ .tools/        # 手工验证脚本 / 文档校验脚本 / 本地探针（.tools 不入库）
 └── docker-compose*.yml           # 全栈 / 本地基础设施
@@ -72,7 +72,7 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 | `controller` | 18 | REST API + SSE 流式接口 | `AgentController`、`TripController`、`TravelKnowledgeController`、`CityController`、`CityPlaceController`、`TripBudgetController`、`SystemController` |
 | `service` | 77 | 行程 / 预算 / 记账 / 操作历史 / 目录 / 天气 / 路线 / 回顾 / 事件 / 提醒 / 路书 / 存储 / 确认提交 / Outbox / 运行恢复 / 城市补全；发票识别在子包 `service/ocr`，交通数据在子包 `service/transport`，黄历在子包 `service/almanac` | `TripService`、`ItineraryService`、`TripReviewService`、`ExpenseService`、`CitySearchService`、`ConfirmCommitTx`、`PlanOutboxDispatcher`、`AgentRunRecoveryJob`；`service/ocr`：`OcrInvoiceService`、`BaiduOcrClient`、`OcrProperties`；`service/transport`：`TrainQueryService`；`service/almanac`：`AlmanacService` |
 | `tool` | 16 | `AgentTool` 契约、只读注册表、风险分级、调用入口、内置只读工具（含 `ocr_invoice`、`query_almanac`） | `ToolRegistry`、`ToolInvoker`、`SafetyInterceptor`、`QueryTravelKnowledgeTool`、`AlmanacTool` |
-| `rag` | 15 | Embedding（本地哈希 / OpenAI 兼容）、向量库、检索、引用、知识库引导与版本化 | `RagService`、`RagCitation`、`InMemoryVectorStore`、`RagBootstrap` |
+| `rag` | 18 | Embedding（Jina / OpenAI 兼容 / 本地哈希 + 选择器）、向量库、检索、引用、知识库引导与版本化 | `RagService`、`RagCitation`、`InMemoryVectorStore`、`RagBootstrap` |
 | `repository` | 32 | Spring Data JPA 仓储 | — |
 | `entity` | 32 | JPA 实体（表结构以 Flyway 迁移为准） | `Trip`、`ItineraryItem`、`TripEvent`、`AgentTask`、`AgentRunEvent`、`PlanOutbox` |
 | `mcp` | 8 | MCP 外部工具桥接（streamable HTTP / 本机 stdio） | `McpToolBridge`、`StdioMcpTransport` |

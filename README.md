@@ -95,7 +95,7 @@ npm run dev
 **显式开启的增强**
 
 - **大模型**（`LLM_API_KEY`）：意图识别、结构化规划、文案润色走模型；失败回落规则规划器。
-- **语义 Embedding**（`EMBEDDING_ENABLED`）：真实语义检索；切换模型必须清库重建。
+- **语义 Embedding**（`JINA_API_KEY` 首选 Jina AI；`EMBEDDING_API_KEY` 等为 OpenAI 兼容备用；无 Key 自动回退本地哈希）：真实语义检索；切换供应商/模型必须清库重建。
 - **真实 POI / 路线**（`AMAP_KEY`）：`source=amap|estimated` 明确标注；限流/失败时回落估算并自报。
 - **多渠道**：Telegram / 微信公众号 / 通用 Webhook 复用同一 `AgentEngine`。
 - **导出与多实例**：路书 PDF；Redis 限流计数、S3 兼容照片存储。

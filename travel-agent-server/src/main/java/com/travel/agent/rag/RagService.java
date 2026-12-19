@@ -88,7 +88,7 @@ public class RagService {
      * @param currentUserId 当前用户 id；null = 只检索公共知识
      */
     public List<VectorSearchResult> search(String query, String city, Long currentUserId, int topK) {
-        float[] vector = embeddingService.embed(query);
+        float[] vector = embeddingService.embedQuery(query);
         return vectorStore.search(vector, city, currentUserId, topK);
     }
 
@@ -226,4 +226,3 @@ public class RagService {
         return new RagAnswer(sb.toString().trim(), sources, List.of());
     }
 }
-

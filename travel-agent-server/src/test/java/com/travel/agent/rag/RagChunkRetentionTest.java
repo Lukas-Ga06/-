@@ -86,8 +86,8 @@ class RagChunkRetentionTest extends IntegrationTestSupport {
         return chunkRepository.save(RagChunk.builder()
                 .documentId(doc.getId())
                 .content(text)
-                .embedding(embeddingCodec.serialize(embeddingService.embed(text)))
-                .dim(embeddingService.dimension())
+                        .embedding(embeddingCodec.serialize(embeddingService.embedQuery(text)))
+                        .dim(embeddingService.embedQuery(text).length)
                 .build());
     }
 

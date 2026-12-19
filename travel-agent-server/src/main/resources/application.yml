@@ -356,12 +356,25 @@ travel:
     # 超限后请求不失败，回复改走规则规划器/模板；计数落库（llm_quota_usage），多实例共享
     quota-daily-limit: ${LLM_DAILY_QUOTA:0}
   embedding:
-    # 真实 Embedding：enabled=true 时 RAG 用 OpenAI 兼容 /embeddings 端点（SiliconFlow/智谱/OpenAI 等），
-    # 失败进程内锁定降级为本地字符 bigram 哈希。切换模型后需清空 rag_document/rag_chunk 重建知识库
-    enabled: ${EMBEDDING_ENABLED:false}
-    base-url: ${EMBEDDING_BASE_URL:https://api.siliconflow.cn/v1}
-    api-key: ${EMBEDDING_API_KEY:}
-    model: ${EMBEDDING_MODEL:BAAI/bge-m3}
+    # 统一 Embedding：provider=auto 按「Jina 有 Key → Jina；否则 OpenAI 兼容有 Key → OpenAI；否则本地哈希」选择。
+    # 真实服务失败后进程内锁定降级为本地哈希（恢复需重启）；切换供应商/模型后向量空间不同，需重建知识库。
+    provider: ${EMBEDDING_PROVIDER:auto}
+    jina:
+      api-key: ${JINA_API_KEY:}
+      base-url: ${JINA_BASE_URL:https://api.jina.ai/v1}
+      model: ${JINA_MODEL:jina-embeddings-v3}
+      dimensions: ${JINA_DIMENSIONS:1024}
+      task-query: ${JINA_TASK_QUERY:retrieval.query}
+      task-document: ${JINA_TASK_DOCUMENT:retrieval.passage}
+      connect-timeout-ms: ${JINA_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${JINA_READ_TIMEOUT_MS:15000}
+    # OpenAI 兼容备用端点（OpenAI / SiliconFlow / 智谱等），沿用既有 EMBEDDING_* 环境变量名
+    openai:
+      api-key: ${EMBEDDING_API_KEY:}
+      base-url: ${EMBEDDING_BASE_URL:https://api.openai.com/v1}
+      model: ${EMBEDDING_MODEL:text-embedding-3-small}
+      connect-timeout-ms: ${OPENAI_EMBEDDING_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${OPENAI_EMBEDDING_READ_TIMEOUT_MS:15000}
 
 logging:
   charset:

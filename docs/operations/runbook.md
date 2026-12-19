@@ -304,7 +304,7 @@ tail -f logs/travel-agent-server.log
 
 **排查**：
 1. 是"真没资料"还是"索引坏了"：看启动日志 `RagBootstrap` 是否加载了 chunk、`/api/knowledge` 的文档/版本列表是否正常。
-2. Embedding：`OpenAiCompatibleEmbeddingService` 失败会 WARN；本地哈希实现（默认）不依赖网络，命中率突变更像索引/数据问题。
+2. Embedding：`JinaEmbeddingService` / `OpenAIEmbeddingService` 失败会 WARN 并锁定降级为本地哈希；无 Key 时默认 `HashEmbeddingService` 不依赖网络，命中率突变更像索引/数据问题。切换供应商/模型后未重建知识库也会让相似度失真。
 3. 版本回滚后是否忘了 `reload()`（`RagVersionService` 切换版本后内存索引需要重建）。
 4. 用户 query 是否整体变偏（新城市/新品类）——这类是数据覆盖问题，不是故障。
 

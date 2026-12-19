@@ -100,10 +100,16 @@ services:
       LLM_READ_TIMEOUT_MS: ${LLM_READ_TIMEOUT_MS:-30000}
       # 每用户每日调用上限，0=不限；生产建议设正值，超限自动降级规则引擎
       LLM_DAILY_QUOTA: ${LLM_DAILY_QUOTA:-0}
-      EMBEDDING_ENABLED: ${EMBEDDING_ENABLED:-false}
-      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.siliconflow.cn/v1}
+      # auto：Jina 有 Key 用 Jina，否则 OpenAI 兼容有 Key 用 OpenAI，否则本地哈希
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-auto}
+      JINA_API_KEY: ${JINA_API_KEY:-}
+      JINA_BASE_URL: ${JINA_BASE_URL:-https://api.jina.ai/v1}
+      JINA_MODEL: ${JINA_MODEL:-jina-embeddings-v3}
+      JINA_DIMENSIONS: ${JINA_DIMENSIONS:-1024}
+      # OpenAI 兼容备用端点（沿用 EMBEDDING_* 变量名）
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
       RAG_MIN_SCORE: ${RAG_MIN_SCORE:-0.05}
       # 知识库版本化：除 ACTIVE 外额外保留的历史版本块数（默认 2）
       RAG_CHUNK_VERSION_RETENTION: ${RAG_CHUNK_VERSION_RETENTION:-2}

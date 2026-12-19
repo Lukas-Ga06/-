@@ -1,4 +1,4 @@
-﻿# ============================================================================
+# ============================================================================
 # MySQL 8.4 旧库升级 + 三态重启恢复 正式回归
 #
 # 与已有两个脚本的分工：
@@ -281,7 +281,7 @@ function Start-Backend([string]$tag, [string]$jar, [string[]]$extraArgs = @()) {
     $env:RATE_LIMIT_ENABLED = 'false'
     $env:WEATHER_SIMULATION = 'true'
     $env:AMAP_KEY = ''
-    $env:EMBEDDING_ENABLED = 'false'
+    $env:EMBEDDING_PROVIDER = 'hash'
     $env:INVOICE_DIR = (Join-Path $appDir 'data\invoices')
     $env:PHOTOS_DIR = (Join-Path $appDir 'data\photos')
     Remove-Item Env:SPRING_FLYWAY_TARGET -ErrorAction SilentlyContinue
