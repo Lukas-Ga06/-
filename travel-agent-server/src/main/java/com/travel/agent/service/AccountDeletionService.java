@@ -87,10 +87,10 @@ public class AccountDeletionService {
                 userId);
         // V29：花费快照的 user_id 只是冗余列（ctx 无用户时为空），归属键是 run_id；
         // user_id 分支兜住 run 已被保留期清走、快照落单的行。必须先于 agent_run 删，否则子查询查不到 run
+        // 将直接归属与父行归属分开删除，两条路径都能使用现有索引。
+        delete(rows, "agent_run_spend", "DELETE FROM agent_run_spend WHERE user_id = ?", userId);
         delete(rows, "agent_run_spend",
-                "DELETE FROM agent_run_spend "
-                        + "WHERE user_id = ? OR run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)",
-                userId, userId);
+                "DELETE FROM agent_run_spend WHERE run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)", userId);
         delete(rows, "agent_run", "DELETE FROM agent_run WHERE user_id = ?", userId);
         delete(rows, "agent_command_dedupe", "DELETE FROM agent_command_dedupe WHERE user_id = ?", userId);
         delete(rows, "plan_execution", "DELETE FROM plan_execution WHERE user_id = ?", userId);
@@ -98,13 +98,13 @@ public class AccountDeletionService {
         delete(rows, "plan_outbox", "DELETE FROM plan_outbox WHERE user_id = ?", userId);
         delete(rows, "pending_plan", "DELETE FROM pending_plan WHERE user_id = ?", userId);
 
-        // ---- 行程关联数据：user_id 为空的旧行也要删，因此 OR trip_id 子查询 ----
+        // ---- 行程关联数据：父行归属覆盖 user_id 缺失的历史记录 ----
+        delete(rows, "operation_history", "DELETE FROM operation_history WHERE user_id = ?", userId);
         delete(rows, "operation_history",
-                "DELETE FROM operation_history WHERE user_id = ? OR trip_id IN (SELECT id FROM trip WHERE user_id = ?)",
-                userId, userId);
+                "DELETE FROM operation_history WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
+        delete(rows, "expense", "DELETE FROM expense WHERE user_id = ?", userId);
         delete(rows, "expense",
-                "DELETE FROM expense WHERE user_id = ? OR trip_id IN (SELECT id FROM trip WHERE user_id = ?)",
-                userId, userId);
+                "DELETE FROM expense WHERE trip_id IN (SELECT id FROM trip WHERE user_id = ?)", userId);
 
         // ---- 会话 ----
         delete(rows, "conversation_message", "DELETE FROM conversation_message WHERE user_id = ?", userId);
@@ -169,7 +169,7 @@ public class AccountDeletionService {
 
     private int delete(Map<String, Integer> rows, String table, String sql, Object... args) {
         int deleted = jdbcTemplate.update(sql, args);
-        rows.put(table, deleted);
+        rows.merge(table, deleted, Integer::sum);
         return deleted;
     }
 

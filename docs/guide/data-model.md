@@ -1893,13 +1893,15 @@ spring:
 
 | 数据源 URL | `jdbc:h2:file:./data/travel-agent;MODE=MySQL;AUTO_SERVER=TRUE` | `jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:travel_agent}?...` |
 
-| driver / 账号 | `org.h2.Driver`，`sa` / 空密码 | `com.mysql.cj.jdbc.Driver`，`${MYSQL_USERNAME:root}` / `${MYSQL_PASSWORD:root}` |
+| driver / 账号 | `org.h2.Driver`，`sa` / 空密码 | `com.mysql.cj.jdbc.Driver`。显式提供 `MYSQL_USERNAME` 和 `MYSQL_PASSWORD` |
 
 | `spring.jpa.hibernate.ddl-auto` | `validate` | `validate`（`application-mysql.yml` 重复声明同一值） |
 
 | `spring.h2.console.enabled` | `${H2_CONSOLE_ENABLED:false}`（默认关闭，调试时显式设 `true`） | `false` |
 
 | Flyway `locations` | `classpath:db/migration,classpath:db/migration-h2` | `classpath:db/migration,classpath:db/migration-mysql` |
+
+MySQL 默认使用 `VERIFY_IDENTITY`。随仓发布的 Compose 文件不挂载 MySQL 服务端证书或 CA，也未配置后端 JVM 信任；生产部署必须通过外部 override 提供服务端证书，证书名称须覆盖实际 JDBC 主机名（内置 Compose 为 `mysql`），并在后端 JVM 信任该证书的签发 CA，否则 `VERIFY_IDENTITY` 校验失败会导致启动失败。生产容器冷启动与回滚仍为 BLOCKED。新卷由 Compose 创建独立应用账号。已有卷的账号变更需要单独执行数据库用户迁移。专用开发实例若使用自签证书，可显式设置 `MYSQL_SSL_MODE=REQUIRED`。应用账号的权限须覆盖该 schema 的 Flyway 迁移和应用读写。[Connector/J 安全连接参数](https://dev.mysql.com/doc/connector-j/en/connector-j-connp-props-security.html)
 
 | 方言脚本 | V13(H2)；**没有 V8 / V12** | V8、V12、V13(MySQL) |
 
@@ -2355,4 +2357,3 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
    `information_schema` + `PREPARE` 幂等范式（`V8`/`V12`/`V13`）；
 
 5. 不引入 H2 `MODE=MySQL` 不支持的语法；MySQL 方言写法一律放 `db/migration-mysql/`，H2 方言放 `db/migration-h2/`。
-

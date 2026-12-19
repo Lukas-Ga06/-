@@ -860,6 +860,41 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "数据库连接池与等待线程",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 0, "y": 58, "w": 12, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "hikaricp_connections_active", "legendFormat": "活跃 {{instance}} {{pool}}" },
+        { "refId": "B", "expr": "hikaricp_connections_idle", "legendFormat": "空闲 {{instance}} {{pool}}" },
+        { "refId": "C", "expr": "hikaricp_connections_pending", "legendFormat": "等待 {{instance}} {{pool}}" },
+        { "refId": "D", "expr": "hikaricp_connections_max", "legendFormat": "上限 {{instance}} {{pool}}" }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "数据库连接获取与占用时间（5m 均值）",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 12, "y": 58, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(hikaricp_connections_acquire_seconds_sum[5m]) / rate(hikaricp_connections_acquire_seconds_count[5m])", "legendFormat": "获取 {{instance}} {{pool}}" },
+        { "refId": "B", "expr": "rate(hikaricp_connections_usage_seconds_sum[5m]) / rate(hikaricp_connections_usage_seconds_count[5m])", "legendFormat": "持有 {{instance}} {{pool}}" }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "数据库连接获取超时（5m 增量）",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 0, "y": 66, "w": 24, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "increase(hikaricp_connections_timeout_total[5m])", "legendFormat": "超时 {{instance}} {{pool}}" }
+      ]
     }
   ],
   "refresh": "1m",

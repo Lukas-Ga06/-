@@ -23,14 +23,13 @@
       3) warning 路由：TravelRouteProbeWarning → oncall-group
       4) info 路由：TravelRouteProbeInfo → daily-digest
       5) 兜底路由：漏打 severity 的 TravelRouteProbeUnlabeled → oncall-group（不被静默丢弃）
-      6) 恢复：critical / warning 收到 status=resolved（resolved 受 group_interval 5m 约束，实测延迟写进证据）
-      7) info 不发送 resolved（daily-digest 的 send_resolved: false 生效）
+      6) 恢复：critical / warning 收到 status=resolved，通常需等分组间隔 5 分钟
+      7) info 恢复：daily-digest 收到 status=resolved，通常需等分组间隔 30 分钟
 
     两种模式：
       -Mode drill（默认）：本地 Sink 收消息，全自动判定，零成本、不碰业务、对外无请求。
-      -Mode synthetic：用**真实 webhook**（从环境变量渲染生产配置）起本地 Alertmanager，注入一条合成
-        critical 告警，验证 Alertmanager 是否把请求送到了真实端点（HTTP 2xx），再推一条 endsAt 并等
-        resolved 的第二次投递（受 group_interval 5m 约束，这一步要等约 5 分钟）。送达"到人"仍需人工确认。
+      -Mode synthetic：使用三个真实 webhook，逐路确认 critical / warning / info 的 firing 和 resolved 投递。
+        最慢的 info 路由约需 30 分钟。值班人分别确认消息与接收时间。
 
     进程安全：只停本脚本启动的 PID 及其子树（taskkill /PID <pid> /T /F），不枚举其它 java/node/prometheus 进程。
 
@@ -54,27 +53,26 @@
     等待首次 firing 送达的上限，默认 240 秒（warning 组的 group_wait 就是 60s，不能太小）。
 
 .PARAMETER ResolveWaitSeconds
-    等待 resolved 送达的上限，默认 360 秒。Alertmanager 的 group_interval（5m）同时约束恢复通知：
-    刚发过 firing 的组要等 group_interval 到点才外发 resolved，所以 30s 之类的短超时必然误判为 FAIL。
-    drill 模式用在 C5，synthetic 模式用在 S4。
+    等待 resolved 送达的上限，默认 1920 秒。恢复通知遵循生产路由的 group_interval。
 
 .PARAMETER OutDir
     证据目录，默认 .evidence\alert-routing-<yyyyMMdd-HHmmss>。
 
 .PARAMETER DryRun
-    只检查参数、工具链与端口，不启动任何进程。
+    只检查参数、工具链与配置渲染/语法，不启动任何进程；配置检查失败时退出码为 3。
 
 .EXAMPLE
-    # 全链路演练（本地 Sink，约 2 分钟）
+    # 全链路演练（本地 Sink）
     powershell -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1
 
 .EXAMPLE
-    # 真实渠道确认（先给三个 webhook；脚本会注入一条合成 critical 告警并等 Alertmanager 的 Notify success）
+    # 真实渠道确认（先给三个 webhook，协调接收人及演练时间）
     $env:ALERT_WEBHOOK_CRITICAL='https://...'; $env:ALERT_WEBHOOK_WARNING='https://...'; $env:ALERT_WEBHOOK_INFO='https://...'
     powershell -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -Mode synthetic
 
 .NOTES
-    退出码：0 全部 PASS；2 参数/工具链/端口问题；3 演练存在 FAIL；1 未预期异常。
+    退出码：0 全部 PASS；3 存在 FAIL 检查项（含 DryRun 的配置语法检查失败）；
+    1 未预期异常或前置条件失败（工具缺失、端口被占用等）。
     证据目录结构：alertmanager.yml / prometheus.yml / rules*.yml / alerts.jsonl / deliveries/ /
                   sink.log / alertmanager.log / prometheus.log / checks.json / summary.md
 #>
@@ -89,7 +87,7 @@ param(
     [int]$AlertmanagerPort = 19093,
     [int]$PrometheusPort = 19090,
     [int]$WaitSeconds = 240,
-    [int]$ResolveWaitSeconds = 360,
+    [int]$ResolveWaitSeconds = 1920,
     [string]$OutDir = '',
     [switch]$DryRun
 )
@@ -103,6 +101,8 @@ $script:ExitCode = 0
 $script:LocalSink = ($Mode -eq 'drill')
 $script:TFire = $null
 $script:TResolve = $null
+$script:SensitiveFiles = @()
+$script:ProbeHoldSeconds = 10
 
 function Write-Step([string]$title) {
     Write-Host ''
@@ -217,8 +217,14 @@ function Get-DeliveryAlertNames($delivery) {
     return @($delivery.alerts | ForEach-Object { $_.alertname })
 }
 
+function ConvertTo-UtcDateTime($value) {
+    if ($value -is [datetime]) { return $value.ToUniversalTime() }
+    if ($value -is [datetimeoffset]) { return $value.UtcDateTime }
+    return [datetimeoffset]::Parse([string]$value, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+
 function Get-DeliveryTime($delivery) {
-    return [datetimeoffset]::Parse($delivery.receivedAt).UtcDateTime
+    return ConvertTo-UtcDateTime $delivery.receivedAt
 }
 
 function Wait-Until([scriptblock]$Condition, [int]$timeoutSec, [string]$label) {
@@ -272,7 +278,7 @@ groups:
     rules:
       - alert: TravelAgentServerDown
         expr: $expr
-        for: 10s
+        for: ${script:ProbeHoldSeconds}s
         labels:
           severity: critical
           instance: 'drill-travel-agent:18088'
@@ -315,7 +321,7 @@ groups:
           service: travel-agent
         annotations:
           summary: '路由演练：info 日报通道（合成告警）'
-          description: '验证 severity=info 进 daily-digest，且 send_resolved: false 生效。'
+          description: '验证 severity=info 的触发与恢复通知均进入 daily-digest。'
           runbook_url: 'https://github.com/Lukas-Ga06/-/blob/main/docs/operations/runbook.md'
 
       - alert: TravelRouteProbeUnlabeled
@@ -339,13 +345,27 @@ function Invoke-AmConfigRender([string]$outFile) {
     $render = Join-Path $script:RepoRoot 'scripts/render-alertmanager-config.mjs'
     if (-not (Test-Path $render)) { throw "找不到渲染脚本：$render" }
     $run = Invoke-Native $node.Path @($render, '-Out', $outFile)
-    foreach ($line in ($run.Output -split "`r?`n")) { if (-not [string]::IsNullOrWhiteSpace($line)) { Write-Info $line } }
+    if ($script:LocalSink) {
+        foreach ($line in ($run.Output -split "`r?`n")) { if (-not [string]::IsNullOrWhiteSpace($line)) { Write-Info $line } }
+    }
     if ($run.ExitCode -ne 0) { throw "渲染 Alertmanager 配置失败（exit $($run.ExitCode)）" }
 }
 
 function Invoke-AmtoolCheck([string]$configFile) {
     $run = Invoke-Native $script:Amtool @('check-config', $configFile)
     return [pscustomobject]@{ Ok = ($run.ExitCode -eq 0); Text = $run.Output }
+}
+
+function New-SensitiveFile {
+    $path = (New-TemporaryFile).FullName
+    $script:SensitiveFiles += $path
+    return $path
+}
+
+function Get-ProbeDeliveryCount([string[]]$logs, [string]$alertName, [string]$receiver) {
+    $hits = @(Select-String -LiteralPath $logs -Pattern 'Notify success' -SimpleMatch -ErrorAction SilentlyContinue)
+    $receiverPattern = '(?:^|\s)receiver="?'+ [regex]::Escape($receiver) + '"?(?:\s|$)'
+    return @($hits | Where-Object { $_.Line.Contains($alertName) -and $_.Line -match $receiverPattern }).Count
 }
 
 # ---------------------------------------------------------------- 主流程
@@ -389,7 +409,7 @@ try {
 
     # ---- 1) 渲染 Alertmanager 配置
     Write-Step '1/8 渲染 Alertmanager 配置'
-    $amConfig = Join-Path $script:OutDir 'alertmanager.yml'
+    $amConfig = if ($script:LocalSink) { Join-Path $script:OutDir 'alertmanager.yml' } else { New-SensitiveFile }
     if ($script:LocalSink) {
         $sinkUrl = "http://127.0.0.1:$SinkPort/alert"
         $env:ALERT_WEBHOOK_CRITICAL = $sinkUrl
@@ -406,13 +426,14 @@ try {
     }
     Invoke-AmConfigRender $amConfig
     $amtoolResult = Invoke-AmtoolCheck $amConfig
-    Add-Check 'C0b' '渲染后的 Alertmanager 配置通过 check-config' $(if ($amtoolResult.Ok) { 'PASS' } else { 'FAIL' }) ($amtoolResult.Text -replace "`r?`n", ' ')
-    Write-Utf8NoBom (Join-Path $script:OutDir 'amtool-check-config.log') ($amtoolResult.Text + "`r`n")
+    $configResult = if ($script:LocalSink) { $amtoolResult.Text } else { "check-config OK=$($amtoolResult.Ok)" }
+    Add-Check 'C0b' '渲染后的 Alertmanager 配置通过 check-config' $(if ($amtoolResult.Ok) { 'PASS' } else { 'FAIL' }) ($configResult -replace "`r?`n", ' ')
+    Write-Utf8NoBom (Join-Path $script:OutDir 'amtool-check-config.log') ($configResult + "`r`n")
 
     if ($DryRun) {
         Write-Step 'DryRun：跳过启动进程'
-        $script:ExitCode = 0
-        return
+        $script:ExitCode = if ($rulesOk -and $amtoolResult.Ok) { 0 } else { 3 }
+        exit $script:ExitCode
     }
 
     # ---- 2) 端口与工具自检
@@ -471,14 +492,14 @@ try {
                 $resp = Invoke-RestMethod -Uri "http://127.0.0.1:$PrometheusPort/api/v1/alerts" -TimeoutSec 3
                 foreach ($alert in @($resp.data.alerts)) {
                     if ($alert.labels.alertname -eq 'TravelAgentServerDown' -and $alert.state -eq 'firing') {
-                        $script:TFire = Get-Date
+                        $script:TFire = (ConvertTo-UtcDateTime $alert.activeAt).AddSeconds($script:ProbeHoldSeconds)
                         return $true
                     }
                 }
             } catch { }
             return $false
         } 60 '规则进入 firing'
-        if ($fireOk) { Write-Info ("TravelAgentServerDown 于 {0:HH:mm:ss} 进入 firing" -f $script:TFire) }
+        if ($fireOk) { Write-Info ("TravelAgentServerDown 于 {0:HH:mm:ss} UTC 进入 firing" -f $script:TFire) }
         Add-Check 'C0e' '合成规则从 pending 进入 firing' $(if ($fireOk) { 'PASS' } else { 'FAIL' }) ($(if ($fireOk) { 'Prometheus /api/v1/alerts 观察到 state=firing' } else { '60s 内没有观察到 firing' }))
 
         # ---- 5) 等四路 firing 送达
@@ -515,7 +536,7 @@ try {
                 $criticalLatency = [math]::Round(((Get-DeliveryTime $first) - $script:TFire.ToUniversalTime()).TotalSeconds, 1)
             }
         }
-        $latencyOk = ($null -ne $criticalLatency) -and ($criticalLatency -le 120)
+        $latencyOk = ($null -ne $criticalLatency) -and ($criticalLatency -ge 0) -and ($criticalLatency -le 120)
         Add-Check 'C1' 'critical 路由到 oncall-critical 并在 120s 内送达' `
             $(if ($criticalDown.Count -gt 0 -and $latencyOk -and $criticalFieldOk) { 'PASS' } else { 'FAIL' }) `
             ("receiver=oncall-critical；送达延迟={0}s；summary/severity/runbook_url={1}" -f $criticalLatency, $(if ($criticalFieldOk) { '齐全' } else { '缺失' }))
@@ -538,6 +559,7 @@ try {
         Write-Step '7/8 恢复路径：规则恒空后 Post /-/reload，等 resolved'
         Copy-Item -LiteralPath $rulesResolved -Destination $rulesLive -Force
         $reloadOk = $false
+        $script:TResolve = Get-Date
         try {
             $reload = Invoke-Json 'POST' "http://127.0.0.1:$PrometheusPort/-/reload" $null
             $reloadOk = ($reload.StatusCode -eq 200)
@@ -545,14 +567,16 @@ try {
             Write-Warn ('Post /-/reload 失败：' + $_.Exception.Message)
         }
         Write-Info ("Prometheus reload：{0}" -f $(if ($reloadOk) { '200' } else { '失败' }))
-        # Alertmanager 的 group_interval（critical / warning 组都是 5m）同时约束恢复通知：
-        # 刚发过 firing 的组，resolved 要等 group_interval 到点才会外发。所以这里不是"等 30s"能完事的，
-        # 默认最多等 6 分钟，并把实测延迟写进证据 —— 这是聚合语义，不是丢消息。
-        $script:TResolve = Get-Date
-        $resolvedOk = Wait-Until {
+        # Alertmanager 的 group_interval（critical / warning 组 5m，info 组 30m）同时约束恢复通知：
+        # 刚发过 firing 的组，resolved 要等 group_interval 到点才会外发。默认最多等 1920 秒
+        #（32 分钟），并把实测延迟写进证据 —— 这是聚合语义，不是丢消息。
+        $resolvedWaitOk = Wait-Until {
             $r = @((Get-SinkDeliveries) | Where-Object { $_.status -eq 'resolved' })
-            return ($r.Count -ge 3)
-        } $ResolveWaitSeconds 'critical / warning / 兜底 三路 resolved 送达'
+            return ($r.Count -ge 4)
+        } $ResolveWaitSeconds 'critical / warning / info / 兜底四条 resolved 送达'
+        if (-not $resolvedWaitOk) {
+            Add-Check 'C5a' 'resolved 在等待上限内收齐' 'FAIL' ("等待超时（{0}s）：critical / warning / info / 兜底四条 resolved 未全部送达" -f $ResolveWaitSeconds)
+        }
 
         $allResolved = @((Get-SinkDeliveries) | Where-Object { $_.status -eq 'resolved' })
         $critResolved = @($allResolved | Where-Object { $_.receiver -eq 'oncall-critical' -and ((Get-DeliveryAlertNames $_) -contains 'TravelAgentServerDown') })
@@ -561,105 +585,82 @@ try {
         if ($critResolved.Count -gt 0) {
             $resolveLatency = [math]::Round(((Get-DeliveryTime $critResolved[0]) - $script:TResolve.ToUniversalTime()).TotalSeconds, 1)
         }
-        Add-Check 'C5' 'critical / warning 收到 resolved' $(if ($critResolved.Count -gt 0 -and $warnResolved.Count -gt 0 -and $resolvedOk) { 'PASS' } else { 'FAIL' }) `
-            ("critical resolved={0} 条；warning resolved={1} 条；reload→critical resolved 实测 {2}s（受 group_interval 5m 约束）" -f $critResolved.Count, $warnResolved.Count, $resolveLatency)
+        $resolveOk = $reloadOk -and ($null -ne $resolveLatency) -and ($resolveLatency -ge 0)
+        Add-Check 'C5' 'critical / warning 收到 resolved' $(if ($resolveOk -and $warnResolved.Count -gt 0) { 'PASS' } else { 'FAIL' }) `
+            ("critical resolved={0} 条；warning resolved={1} 条；reload→critical resolved 实测 {2}s" -f $critResolved.Count, $warnResolved.Count, $resolveLatency)
 
         $infoResolved = @($allResolved | Where-Object { $_.receiver -eq 'daily-digest' })
-        Add-Check 'C6' 'info 不发送 resolved（send_resolved: false）' $(if ($infoResolved.Count -eq 0) { 'PASS' } else { 'FAIL' }) ("daily-digest resolved={0} 条" -f $infoResolved.Count)
+        Add-Check 'C6' 'info 收到 resolved' $(if ($infoResolved.Count -gt 0) { 'PASS' } else { 'FAIL' }) ("daily-digest resolved={0} 条" -f $infoResolved.Count)
+
+        $fallbackResolved = @($allResolved | Where-Object { $_.receiver -eq 'oncall-group' -and ((Get-DeliveryAlertNames $_) -contains 'TravelRouteProbeUnlabeled') })
+        Add-Check 'C8' '漏打 severity 的兜底告警收到 resolved（oncall-group）' $(if ($fallbackResolved.Count -gt 0) { 'PASS' } else { 'FAIL' }) ("oncall-group 兜底 resolved={0} 条" -f $fallbackResolved.Count)
     }
     else {
         # ---- synthetic：用真实 webhook 验证 Alertmanager 能送到真实端点
         Write-Step '2/4 启动 Alertmanager（真实 webhook）'
         if (-not (Test-PortFree $AlertmanagerPort)) { throw "端口 $AlertmanagerPort 已被占用" }
-        [void](Start-OwnedProcess $amBin "--config.file=`"$amConfig`" --storage.path=`"$((Join-Path $script:OutDir 'am-data'))`" --web.listen-address=127.0.0.1:$AlertmanagerPort --cluster.listen-address= --log.level=debug" 'alertmanager' `
-                (Join-Path $script:OutDir 'alertmanager.log') (Join-Path $script:OutDir 'alertmanager.err.log'))
+        $amLogs = @((New-SensitiveFile), (New-SensitiveFile))
+        $dataPath = Join-Path $script:OutDir 'am-data'
+        $argsLine = '--config.file="{0}" --storage.path="{1}" --web.listen-address=127.0.0.1:{2} --cluster.listen-address= --log.level=debug' -f $amConfig, $dataPath, $AlertmanagerPort
+        [void](Start-OwnedProcess $amBin $argsLine 'alertmanager' $amLogs[0] $amLogs[1])
         $amReady = Wait-HttpReady "http://127.0.0.1:$AlertmanagerPort/-/ready" 40 'Alertmanager'
-        Add-Check 'S1' 'Alertmanager 用真实路由配置启动' $(if ($amReady) { 'PASS' } else { 'FAIL' }) ("ready={0}" -f $amReady)
-        if (-not $amReady) { throw 'Alertmanager 未就绪，见 alertmanager.err.log' }
+        Add-Check 'S1' 'Alertmanager 使用真实路由配置启动' $(if ($amReady) { 'PASS' } else { 'FAIL' }) "ready=$amReady"
+        if (-not $amReady) { throw 'Alertmanager 未就绪，请检查配置和监听端口' }
 
-        Write-Step '3/4 注入合成 critical 告警'
+        Write-Step '3/4 注入三种级别的合成告警'
         $amApi = "http://127.0.0.1:$AlertmanagerPort/api/v2/alerts"
-        $startsAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        $probeLabels = [ordered]@{
-            alertname = 'TravelRouteProbe'
-            severity  = 'critical'
-            instance  = 'alert-routing-verify'
-            service   = 'travel-agent'
-        }
-        $probeAnnotations = [ordered]@{
-            summary     = '值班路由人工确认：合成 critical 告警，非真实故障'
-            description = '由 scripts/alert-routing-drill.ps1 -Mode synthetic 注入；收到即说明路由与渠道可用。'
-            runbook_url = 'https://github.com/Lukas-Ga06/-/blob/main/docs/operations/runbook.md'
-        }
-        # generatorURL 必须是合法绝对 URL（写成相对路径会被 Alertmanager 以 422 拒绝）。
-        $generatorUrl = 'https://github.com/Lukas-Ga06/-/blob/main/scripts/alert-routing-drill.ps1'
-        $probe = [ordered]@{
-            labels       = $probeLabels
-            annotations  = $probeAnnotations
-            startsAt     = $startsAt
-            generatorURL = $generatorUrl
-        }
-        # /api/v2/alerts 只接受数组，而 PS 5.1 的 ConvertTo-Json 会把单元素数组拆成对象，所以手工补外层 [ ]。
-        $alertBody = '[' + (ConvertTo-Json -InputObject $probe -Depth 6 -Compress) + ']'
-        try {
-            $push = Invoke-Json 'POST' $amApi $alertBody
-            Add-Check 'S2' 'Alertmanager 接受合成告警' $(if ($push.StatusCode -eq 200) { 'PASS' } else { 'FAIL' }) ("HTTP {0}" -f $push.StatusCode)
-        } catch {
-            $detail = $_.Exception.Message
-            $response = $_.Exception.Response
-            if ($null -ne $response) {
-                try {
-                    $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
-                    $detail = $detail + '；响应：' + $reader.ReadToEnd()
-                } catch {
-                    # 读不到响应体就只留状态码
+        $instance = 'alert-routing-verify-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $startsAt = [DateTime]::UtcNow.AddSeconds(-2).ToString('o')
+        $expiresAt = [DateTime]::UtcNow.AddSeconds($WaitSeconds + 30).ToString('o')
+        $routes = [ordered]@{ critical = 'oncall-critical'; warning = 'oncall-group'; info = 'daily-digest' }
+        $probes = foreach ($severity in $routes.Keys) {
+            @{
+                labels = @{ alertname = "TravelSyntheticProbe-$severity"; severity = $severity; instance = $instance; service = 'travel-agent' }
+                annotations = @{
+                    summary = "值班路由演练：合成 $severity 告警"
+                    description = "核对编号 $instance 的送达和恢复时间。"
+                    runbook_url = 'https://github.com/Lukas-Ga06/-/blob/main/docs/operations/runbook.md'
                 }
+                startsAt = $startsAt
+                endsAt = $expiresAt
+                generatorURL = 'https://github.com/Lukas-Ga06/-/blob/main/scripts/alert-routing-drill.ps1'
             }
-            Add-Check 'S2' 'Alertmanager 接受合成告警' 'FAIL' $detail
-            throw
         }
+        $push = Invoke-Json 'POST' $amApi (ConvertTo-Json -InputObject $probes -Depth 6 -Compress)
+        Add-Check 'S2' 'Alertmanager 接受合成告警' $(if ($push.StatusCode -eq 200) { 'PASS' } else { 'FAIL' }) "HTTP $($push.StatusCode)"
 
-        Write-Step '4/4 等待 Alertmanager 把请求送到真实端点（Notify success）'
-        # Alertmanager 的日志走 stderr（go-kit），Start-Process 把 stdout / stderr 分到了两个文件，两处都要查。
-        $amLogs = @((Join-Path $script:OutDir 'alertmanager.log'), (Join-Path $script:OutDir 'alertmanager.err.log'))
-        $notifyOk = Wait-Until {
-            foreach ($amLog in $amLogs) {
-                if (-not (Test-Path $amLog)) { continue }
-                $hit = Select-String -Path $amLog -Pattern 'Notify success' -SimpleMatch -ErrorAction SilentlyContinue
-                if ($null -ne $hit) { return $true }
+        Write-Step '4/4 核对三个接收端的 firing 和 resolved'
+        [void](Wait-Until {
+            foreach ($probe in $probes) {
+                if ((Get-ProbeDeliveryCount $amLogs $probe.labels.alertname $routes[$probe.labels.severity]) -lt 1) { return $false }
             }
-            return $false
-        } 90 'Notify success'
-        Add-Check 'S3' 'Alertmanager 向真实 webhook 投递成功（HTTP 2xx）' $(if ($notifyOk) { 'PASS' } else { 'FAIL' }) `
-            $(if ($notifyOk) { '日志出现 Notify success' } else { '90s 内没有 Notify success：端点不可达/非 2xx，核查 webhook 与出网' })
-
-        # 让真实渠道上也收到一条 resolved，避免演练消息永远挂在群里
-        $resolvedProbe = [ordered]@{
-            labels       = $probeLabels
-            annotations  = $probeAnnotations
-            startsAt     = $startsAt
-            endsAt       = (Get-Date).AddSeconds(-1).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-            generatorURL = $generatorUrl
+            return $true
+        } $WaitSeconds '三路 firing 投递')
+        $fired = @{}
+        foreach ($probe in $probes) {
+            $severity = $probe.labels.severity
+            $receiver = $routes[$severity]
+            $fired[$severity] = (Get-ProbeDeliveryCount $amLogs $probe.labels.alertname $receiver) -eq 1
+            Add-Check "S3-$severity" "$severity firing 投递" $(if ($fired[$severity]) { 'PASS' } else { 'FAIL' }) "receiver=$receiver；编号=$instance"
+            $probe.endsAt = [DateTime]::UtcNow.AddSeconds(-1).ToString('o')
         }
-        $resolveBody = '[' + (ConvertTo-Json -InputObject $resolvedProbe -Depth 6 -Compress) + ']'
-        try {
-            [void](Invoke-Json 'POST' $amApi $resolveBody)
-            Write-Info '已推送同一告警的 endsAt（渠道会收到 resolved）'
-        } catch {
-            Write-Warn ('推送 resolved 失败：' + $_.Exception.Message)
+        [void](Invoke-Json 'POST' $amApi (ConvertTo-Json -InputObject $probes -Depth 6 -Compress))
+        if ($fired.Values -contains $true) {
+            [void](Wait-Until {
+                foreach ($probe in $probes) {
+                    $severity = $probe.labels.severity
+                    if ($fired[$severity] -and (Get-ProbeDeliveryCount $amLogs $probe.labels.alertname $routes[$severity]) -lt 2) { return $false }
+                }
+                return $true
+            } $ResolveWaitSeconds '已发送告警的恢复投递')
         }
-        # resolved 同样受 group_interval（5m）约束：刚发过 firing 的组要等 5 分钟才外发恢复通知。
-        # 所以这里必须继续等——脚本一退出就停 Alertmanager，等不到 resolved 就等于没验到恢复路径。
-        $resolvedNotifyOk = Wait-Until {
-            $hits = 0
-            foreach ($amLog in $amLogs) {
-                if (-not (Test-Path $amLog)) { continue }
-                $hits += @(Select-String -Path $amLog -Pattern 'Notify success' -SimpleMatch -ErrorAction SilentlyContinue).Count
-            }
-            return ($hits -ge 2)
-        } $ResolveWaitSeconds 'resolved 的 Notify success'
-        Add-Check 'S4' '真实渠道收到 resolved 投递（HTTP 2xx）' $(if ($resolvedNotifyOk) { 'PASS' } else { 'FAIL' }) `
-            $(if ($resolvedNotifyOk) { '日志出现第二条 Notify success（受 group_interval 约束，可能等 5 分钟）' } else { "{$ResolveWaitSeconds}s 内没有第二条 Notify success" })
+        foreach ($probe in $probes) {
+            $severity = $probe.labels.severity
+            $receiver = $routes[$severity]
+            $resolved = $fired[$severity] -and (Get-ProbeDeliveryCount $amLogs $probe.labels.alertname $receiver) -eq 2
+            $unexpected = @($routes.Values | Where-Object { $_ -ne $receiver -and (Get-ProbeDeliveryCount $amLogs $probe.labels.alertname $_) -gt 0 })
+            Add-Check "S4-$severity" "$severity resolved 投递和路由隔离" $(if ($resolved -and $unexpected.Count -eq 0) { 'PASS' } else { 'FAIL' }) "receiver=$receiver；额外接收端数量=$($unexpected.Count)"
+        }
     }
 
     # ---- 结果
@@ -676,6 +677,14 @@ finally {
     if (-not $DryRun) {
         Write-Step '收尾：只停本脚本启动的进程'
         Stop-OwnedProcesses
+    }
+    foreach ($path in $script:SensitiveFiles) {
+        try {
+            Remove-Item -LiteralPath $path -Force
+        } catch {
+            Write-Warn "无法删除临时配置或日志，请清理 $path"
+            $script:ExitCode = 1
+        }
     }
 
     # ---- 写证据
@@ -721,7 +730,7 @@ finally {
                 $firstResolved = @((Get-SinkDeliveries) | Where-Object { $_.status -eq 'resolved' }) | Sort-Object seq | Select-Object -First 1
                 if ($firstResolved) {
                     $firstResolveLatency = [math]::Round(((Get-DeliveryTime $firstResolved) - $script:TResolve.ToUniversalTime()).TotalSeconds, 1)
-                    [void]$lines.Add('reload → 首条 resolved 实测：' + $firstResolveLatency + ' s（受 group_interval 5m 约束，不是丢消息）')
+                    [void]$lines.Add('reload → 首条 resolved 实测：' + $firstResolveLatency + ' s（随路由分组间隔）')
                     [void]$lines.Add('')
                 }
             }
@@ -740,13 +749,11 @@ finally {
         else {
             [void]$lines.Add('## 2. 人工确认（必须由值班人填）')
             [void]$lines.Add('')
-            [void]$lines.Add('| 项 | 值 |')
-            [void]$lines.Add('| --- | --- |')
-            [void]$lines.Add('| 收到 critical 消息的人 |  |')
-            [void]$lines.Add('| 收到时间 |  |')
-            [void]$lines.Add('| 消息含 summary / severity / runbook_url |  |')
-            [void]$lines.Add('| 是否收到 resolved |  |')
-            [void]$lines.Add('| 截图/消息 ID |  |')
+            [void]$lines.Add('| 级别 | 接收人 | firing 时间 | resolved 时间 | 脱敏消息 ID |')
+            [void]$lines.Add('| --- | --- | --- | --- | --- |')
+            foreach ($severity in @('critical', 'warning', 'info')) {
+                [void]$lines.Add("| $severity |  |  |  |  |")
+            }
         }
         $verdict = $(if ($script:ExitCode -eq 0) { 'PASS' } else { 'FAIL' })
         [void]$lines.Add('')

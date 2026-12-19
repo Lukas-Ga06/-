@@ -14,6 +14,9 @@ public interface FootprintPhotoRepository extends JpaRepository<FootprintPhoto, 
     /** 同一足迹的照片按写入顺序展示（sort_order 相同的历史行按 id 兜底） */
     List<FootprintPhoto> findByFootprintIdOrderBySortOrderAscIdAsc(Long footprintId);
 
+    List<FootprintPhoto> findByUserIdAndFootprintIdInOrderByFootprintIdAscSortOrderAscIdAsc(
+            Long userId, Collection<Long> footprintIds);
+
     Optional<FootprintPhoto> findByIdAndUserId(Long id, Long userId);
 
     long countByFootprintId(Long footprintId);
