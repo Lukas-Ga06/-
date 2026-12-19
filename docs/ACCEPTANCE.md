@@ -1,9 +1,33 @@
 # 真实外部验收（ACCEPTANCE）
 
-> 状态：当前事实 | 最后验证：2026-12-03 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
+> 状态：当前事实 | 最后验证：2026-12-19 | 事实来源：本机 `.evidence/`、`.e2e/`（已 gitignore）与 `scripts/` 实跑读数
 
 本文是「真实外部服务验收」的唯一入口。历史快照见 git 历史（`docs/review/2026-11-28-real-provider-acceptance.md` 等，已随文档精简删除）。
 **口径铁律**：降级路径跑出的绿色不算真实通过；未拿到真实读数就写 BLOCKED，不许写「看起来可用」。
+
+## P0 稳定性本地验收（2026-12-19）
+
+从 GitHub `main` 的 `1124a52454214060abdbc5d24ee080996c2df0b0` 建立独立开发基线。MySQL 8.0.46 临时实例只监听回环地址，业务库由测试临时创建。Flyway 验证到 V42。使用同一 fixture 的 5000 行 JSON 对照：基线保留全部 4 次有效运行；P0 预热后在最终实现上独立运行 3 次。下表给出中位数（括号内为最大值）。
+
+| 操作 | 基线中位数（最大） | P0 中位数（最大） | 单轮验收目标 |
+| --- | ---: | ---: | ---: |
+| 首次导入 | 92.7 s（145.1 s） | 2.8 s（3.0 s） | ≤ 20 s |
+| 覆盖导入 | 135.7 s（250.7 s） | 2.2 s（2.3 s） | ≤ 16 s |
+| Dryrun | 0.2 s（0.4 s） | 0.2 s（0.3 s） | ≤ 1.5 s |
+| JSON 导出 | 1.75 s（2.0 s） | 0.3 s（0.3 s） | ≤ 2 s |
+
+覆盖导入完成后有 5000 条足迹、12 个标签、5000 条正确关联和 1 条原有照片。新足迹由每次数据库插入返回的直接主键关联标签。覆盖更新、旧标签链接删除及新链接写入按 500 条分批执行，整个 overwrite 共用一个事务。
+
+| 本地验收项 | 结果 |
+| --- | --- |
+| 发布回归、MySQL、账号导出与注销 | `mvn -B verify` 1049 条通过、17 条按设计跳过（真实外部依赖）；MySQL 专项 6 条通过。MySQL 42 张表、其中 35 张业务覆盖表，注销后残留为零；表级与列级导出守卫、H2/MySQL 双账号隔离验证通过 |
+| 连接池 | 12 个同步持有外层连接的任务完成独立追踪。人为耗尽后追踪降级，外层写入仍提交，归还连接后恢复 |
+| 完整后端门禁 | `mvn -B verify` 通过（1049 条，0 失败 / 17 跳过），JaCoCo 阈值通过，Checkstyle 0 项、SpotBugs 0 项 |
+| 前端 | 生成类型与 OpenAPI 一致，类型、lint、格式、Vitest、构建预算通过，隔离 E2E 24 项通过 |
+| Compose | 生产模板 `config --quiet` 与模拟配置静态预检查通过 |
+| 备份 | 从本机模拟异机目录校验并恢复 dump 和媒体样本。恢复库 Flyway 到 V42，恢复 1 条合成行程，媒体 SHA-256 一致。SQL 导入和媒体解包核对耗时 2.39 s |
+
+实际值班渠道、生产容器冷启动与回滚、真实异机备份、端到端恢复及 RTO/RPO 签收仍为 BLOCKED。
 
 ## 0. 当前状态（2026-12-03 快照）
 
@@ -37,17 +61,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\s3-real-e2e.ps1 -End
 
 ## 2. 告警真实渠道送达
 
-前置：在 `.env.local` 填入三个 `ALERT_WEBHOOK_*` 真实 URL。
+前置：在环境中设置三个 `ALERT_WEBHOOK_*` 真实 URL（不要写入仓库或持久证据文件；脚本只把它们渲染到自己的临时文件，并在结束时删除）。
 
 ```powershell
-node scripts/render-alertmanager-config.mjs -Out .evidence\_tmp-alertmanager-rendered.yml --check   # 须无未渲染占位符
+$env:ALERT_WEBHOOK_CRITICAL = '<值班 IM critical 机器人 webhook>'
+$env:ALERT_WEBHOOK_WARNING  = '<值班群机器人 webhook>'
+$env:ALERT_WEBHOOK_INFO     = '<日报/工单 webhook>'
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -Mode synthetic
 ```
 
 通过标准：真实端点返回 2xx，且值班人在真实渠道**亲眼确认**收到 firing 与 resolved 后回填。
-注意：`-Mode synthetic` 含 resolved 等待，约 5–6 分钟；脚本必须以 UTF-8 with BOM 保存（PS 5.1 无 BOM 会解析失败）。
+注意：`-Mode synthetic` 逐路核对 critical / warning / info 的 firing 与 resolved；info 的 `group_interval` 为 30 分钟，最慢需等约 30 分钟。脚本必须以 UTF-8 with BOM 保存（PS 5.1 无 BOM 会解析失败）。
 
-**2026-12-03 复跑（本地 Sink，不触真实渠道）**：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -OutDir .evidence\alert-routing-20261203` 退出码 0，13 项全 PASS：critical 9.4s 送达、抑制生效、warning / info / 兜底路由正确、critical 与 warning 的 resolved 在 249.6s 送达（受 `group_interval` 5m 约束，不是丢消息）、info 不发送 resolved。证据 `.evidence/alert-routing-20261203/summary.md`（本机、gitignore）。
+**2026-12-03 复跑（本地 Sink，不触真实渠道；历史快照）**：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -OutDir .evidence\alert-routing-20261203` 退出码 0，13 项全 PASS：critical 9.4s 送达、抑制生效、warning / info / 兜底路由正确、critical 与 warning 的 resolved 在 249.6s 送达（受 `group_interval` 5m 约束，不是丢消息）；当时 `daily-digest` 为 `send_resolved: false`，所以 info 不发送 resolved，该结论已被当前路由取代（现为 `send_resolved: true`，info 的 resolved 按 30 分钟分组间隔送达）。证据 `.evidence/alert-routing-20261203/summary.md`（本机、gitignore）。
 **结论仍是 BLOCKED**：本地 Sink 证明「配置与链路正确」，不证明「真渠道到人」；缺三个真实 webhook 与主 / 备值班人确认。
 
 ## 3. 真实 Embedding + RAG 质量

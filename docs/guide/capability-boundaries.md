@@ -250,7 +250,8 @@
 - **真实 MySQL 复核读数**：修复前 `schema=42 seeded=35 residue={agent_run_spend=1, trip_budget=1}`，修复后 `residue={}`；H2 同红同绿（`schema=35`）。完整读数与一次性库名见 [ACCEPTANCE](../ACCEPTANCE.md) §5。
 - **注销仍不覆盖的范围**（边界，不是缺陷）：
   - **6 张退役表**（`daily_report` / `mail_item` / `meeting_minutes` / `invoice` / `learning_artifact` / `health_record`，办公 / 学习 / 健康产品线）：V1 基线建的，没有实体与接口，Flyway 永远不会删它们。注销 API 不碰；H2 测试库（create-drop）里根本不存在，只有 Flyway 管理的真实库才有，孪生用例把它们显式豁免。历史库若仍有某用户的数据，按 `scripts/cleanup-legacy-tables.sql` 先只读盘点、备份后手工删（runbook 附录 D）。
-  - **账号级导出 `AccountExportService` 的范围落后于注销**：目前只导出 trip / itinerary_item / expense / memo / schedule_item / 会话 / 个人知识库文档（`rag_document`）/ 行程照片清单。注销会删、但导出**没有**的用户数据：足迹与足迹照片（`footprint` / `footprint_photo`）、标签（`tag` / `footprint_tag`）、日记与日记照片（`travel_diary` / `travel_diary_photo`）、心愿单（`wishlist`）、行程城市与地点（`trip_city` / `trip_place`）、分类预算（`trip_budget`）、行程事件（`trip_event`）、个人资料 V41（`users.bio` / `avatar_key`）、知识库版本与分块（`rag_document_version` / `rag_chunk`）。类注释写的是「范围与 AccountDeletionService 对齐，避免能导出但注销不删或反过来」，当前「注销删了但导不出」这一侧不成立——用户注销前拿不回这部分数据。
+
+- **账号导出 v2**覆盖 22 张本人业务表。操作历史快照、Agent 运行及重放日志、确认与投递内部状态、限额计数、可重建的知识库分块与向量共 13 张表，逐项记录在 H2/MySQL 共用的覆盖测试中。头像及照片提供本人可访问的地址和元数据，用户可在注销前另存原文件。提供访问地址的字段采用白名单，口令、令牌和内部对象键不进入账号导出。
 
 ### 5.2 上线分级与剩余缺口（2026-12-03 复核）
 
@@ -260,7 +261,7 @@
 | B 受控灰度 | **未具备** | 下表 #1–#3 |
 | C 公网 v1 | **未具备** | B 全部 + 下表 #4–#7 |
 
-已关闭的缺口（成果落地、MySQL 8.4 全量迁移与备份恢复、容器冷启动、GitHub 安全开关、LLM 连压测、高德真实链路、账号级数据导出、注销逐表残留、Linux 视觉基线、航班与搜索真实 provider 验收）的读数见 [ACCEPTANCE](../ACCEPTANCE.md) 与 git 历史。
+已关闭的缺口（成果落地、MySQL 8.4 全量迁移与备份恢复、GitHub 安全开关、LLM 连压测、高德真实链路、账号级数据导出、注销逐表残留、Linux 视觉基线、航班与搜索真实 provider 验收）的读数见 [ACCEPTANCE](../ACCEPTANCE.md) 与 git 历史。
 
 | # | 缺口 | 现状 | 关闭动作 | 归属 |
 | --- | --- | --- | --- | --- |

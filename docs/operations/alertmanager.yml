@@ -4,19 +4,19 @@
 #   1) Alertmanager **不展开环境变量**，只读它拿到的文件。把真实 webhook 写进仓库会被 gitleaks 拦下，
 #      把占位符直接交给 Alertmanager 又会得到一条指向 "<...>" 的无效 URL（启动即报错，这是刻意的：
 #      宁可起不来，也不要"起来了但没人收得到"）。
-#   2) 因此：本文件用 ${ALERT_WEBHOOK_*} 占位 → `node scripts/render-alertmanager-config.mjs`
-#      用环境变量渲染成 alertmanager.rendered.yml（已 gitignore）→ 把那一个文件挂进容器/交给进程。
+#   2) 因此：本文件用 ${ALERT_WEBHOOK_*} 占位，由 `node scripts/render-alertmanager-config.mjs`
+#      从环境变量渲染；真实 webhook 只放环境变量，渲染产物不入库。
 #
-# 渲染与校验（在仓库根目录）：
+# 渲染与送达验证（在仓库根目录；不是"配完就算"）：
 #   $env:ALERT_WEBHOOK_CRITICAL = '<值班 IM critical 机器人 webhook>'
 #   $env:ALERT_WEBHOOK_WARNING  = '<值班群机器人 webhook>'
 #   $env:ALERT_WEBHOOK_INFO     = '<日报/工单 webhook>'
-#   node scripts/render-alertmanager-config.mjs -Out alertmanager.rendered.yml
-#   .tools/alertmanager/alertmanager-0.28.1.windows-amd64/amtool.exe check-config alertmanager.rendered.yml
-#
-# 送达验证（不是"配完就算"）：
-#   本地全链路演练：powershell -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1
-#   真实渠道确认：同一脚本加 -Config alertmanager.rendered.yml -Mode synthetic，按提示在手机上确认收到。
+#   本地全链路演练（本地 Sink）：powershell -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1
+#   真实渠道确认（先设置上面三个环境变量）：
+#     powershell -ExecutionPolicy Bypass -File scripts\alert-routing-drill.ps1 -Mode synthetic
+#   脚本会把真实渠道配置渲染到自己的临时文件并在结束时删除，逐路核对 critical / warning / info 的
+#   firing 与 resolved；info 组的 group_interval 为 30 分钟，resolved 等待最慢约 30 分钟。
+#   值班人按证据模板确认收到后回填 docs/ACCEPTANCE.md §2。
 #
 # 路由模型与归属见 docs/operations/alert-routing.md；规则见 docs/operations/alerts.yml。
 
@@ -77,5 +77,5 @@ receivers:
   - name: daily-digest
     webhook_configs:
       - url: '${ALERT_WEBHOOK_INFO}'
-        send_resolved: false
+        send_resolved: true
         max_alerts: 0
