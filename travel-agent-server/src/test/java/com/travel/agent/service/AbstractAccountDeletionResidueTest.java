@@ -422,13 +422,41 @@ public abstract class AbstractAccountDeletionResidueTest {
         RowRef spendOfB = userB.rows().stream()
                 .filter(ref -> "agent_run_spend".equals(ref.table())).findFirst().orElseThrow();
 
-        accountDeletionService.deleteAccount(userA.userId(), userA.username());
+        var result = accountDeletionService.deleteAccount(userA.userId(), userA.username());
 
         assertThat(count(new RowRef("agent_run_spend", "id = ?", anonymousSpendId)))
                 .as("user_id 为空的花费快照必须随本人的 run 一起删除").isZero();
         assertThat(count(new RowRef("agent_run_spend", "id = ?", orphanSpendId)))
                 .as("run 已不存在时花费快照必须按 user_id 删除").isZero();
         assertThat(count(spendOfB)).as("用户 B 的花费快照被误删").isEqualTo(1);
+        assertThat(result.deletedRows()).containsEntry("agent_run_spend", 3);
+    }
+
+    @Test
+    void deletesDirectAndTripOwnedRowsAndReportsEachOnlyOnce() {
+        Seeded owner = seed("delete-paths-a");
+        Seeded other = seed("delete-paths-b");
+        long tripId = (Long) owner.rows().stream().filter(ref -> ref.table().equals("trip"))
+                .findFirst().orElseThrow().args()[0];
+        String historyInsert = "INSERT INTO operation_history (trip_id, user_id, operation_type, status)"
+                + " VALUES (?, ?, 'MANUAL_EDIT', 'ACTIVE')";
+        long directHistory = insert(historyInsert, null, owner.userId());
+        long tripHistory = insert(historyInsert, tripId, null);
+        String expenseInsert = "INSERT INTO expense (trip_id, user_id, category, amount, spent_at)"
+                + " VALUES (?, ?, 'FOOD', 1, CURRENT_DATE)";
+        long directExpense = insert(expenseInsert, null, owner.userId());
+        long tripExpense = insert(expenseInsert, tripId, owner.userId() + 100_000);
+
+        var result = accountDeletionService.deleteAccount(owner.userId(), owner.username());
+
+        assertThat(result.deletedRows()).containsEntry("operation_history", 3).containsEntry("expense", 3);
+        for (RowRef ref : List.of(new RowRef("operation_history", "id = ?", directHistory),
+                new RowRef("operation_history", "id = ?", tripHistory),
+                new RowRef("expense", "id = ?", directExpense), new RowRef("expense", "id = ?", tripExpense))) {
+            assertThat(count(ref)).as("%s 注销后残留", ref.table()).isZero();
+        }
+        other.rows().stream().filter(ref -> Set.of("expense", "operation_history").contains(ref.table()))
+                .forEach(ref -> assertThat(count(ref)).as("另一账户的 %s", ref.table()).isEqualTo(1));
     }
 
     // ==================== schema 与残留 ====================
