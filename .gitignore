@@ -26,7 +26,7 @@ travel-agent-server/data/
 # .tools 是本地探针/截图/临时脚本；只保留有文档引用的 flyway-repair
 .tools/*
 !.tools/flyway-repair/
-# 本地 AI 助手的会话计划与记忆（不进仓库；足迹路线图已正式入库为 FOOTPRINT_PLAN.md）
+# 本地 AI 助手的会话计划与记忆（不进仓库；足迹路线图已正式入库为 docs/plan/FOOTPRINT_PLAN.md）
 .codebuddy/
 .workbuddy/
 # 本地验收证据（截图/日志/报告产物），不入库

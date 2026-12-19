@@ -62,5 +62,5 @@
 - [ ] 新增/修改的日志不含 JWT、Cookie、API Key、票据、手机号等敏感信息。
 - [ ] 涉及用户数据删除/导出时，已按 `docs/operations/runbook.md` 附录 D 验证残留为 0。
 - [ ] 涉及许可证/第三方依赖变更时，已在 PR 描述中说明（原 `docs/legal/` 已移除，发布前需重建合规文档）。
-- [ ] 文档与代码一致；10 篇保留文档的「最后验证」日期已按需刷新，`node scripts/docs-check.mjs` 通过。
+- [ ] 文档与代码一致；`docs/` 保留文档的「最后验证」日期已按需刷新，`node scripts/docs-check.mjs` 通过。
 - [ ] 已确认不需要改 `ci.yml` / `codeql.yml`；若确实需要，单独说明原因并请 CI 维护方评审。

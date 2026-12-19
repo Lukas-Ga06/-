@@ -409,7 +409,7 @@ function printHuman(report) {
   } else {
     out.push('修复方式：改链接指向真实文件；把命令改成 package.json / pom.xml 中真实存在的目标；重验过期文档并刷新「最后验证」日期。');
   }
-  out.push('文档生命周期规范见 AGENTS.md §2（docs/ 仅保留 10 篇当前事实文档）。');
+  out.push('文档生命周期规范见 AGENTS.md §2（docs/ 仅保留当前事实文档、项目说明与路线图）。');
   process.stdout.write(`${out.join('\n')}\n`);
 }
 

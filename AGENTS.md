@@ -11,7 +11,7 @@
 
 ## 2. 开工必读（按任务类型挑，别全读）
 
-> docs/ 只保留 10 篇「当前事实」文档（README 有入口表），每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对缺日期 / 过期（>30 天）的文档报警。历史评审快照、方案契约、legal/ 均已删除，查 git 历史。
+> docs/ 只保留「当前事实」文档、项目说明（`PROJECT.md`）与路线图（`plan/FOOTPRINT_PLAN.md`，归档参考），篇目见 README 文档入口表；每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对缺日期 / 过期（>30 天）的文档报警。历史评审快照、方案契约、legal/ 均已删除，查 git 历史。
 
 | 任务 | 先读 |
 | --- | --- |

@@ -14,10 +14,11 @@
 
 ## 文档入口
 
-> 文档只保留 10 篇「当前事实」文档，每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对过期文档报警。历史评审快照、方案契约等见 git 历史。
+> `docs/` 只保留「当前事实」文档、项目说明与路线图，每篇头部有「最后验证」日期，`node scripts/docs-check.mjs` 会对过期文档报警。历史评审快照、方案契约等见 git 历史。
 
 | 我想… | 看这篇 |
 | --- | --- |
+| 先看项目全貌 | [项目说明](docs/PROJECT.md) |
 | 跑起来 / 配环境变量 | [开发与配置](docs/DEVELOPMENT.md) |
 | 弄清默认能力和真实数据边界 | [能力边界与默认口径](docs/guide/capability-boundaries.md) |
 | 理解架构与状态机 | [架构与核心设计](docs/guide/architecture.md) |
@@ -28,6 +29,7 @@
 | 提交前要过哪些门禁 | [质量门禁](docs/guide/quality-gates.md) |
 | 告警处置与值班 | [Runbook](docs/operations/runbook.md) |
 | 跑真实外部服务验收 | [ACCEPTANCE](docs/ACCEPTANCE.md) |
+| 查足迹模块历史路线图（归档参考） | [足迹模块迭代任务清单](docs/plan/FOOTPRINT_PLAN.md) |
 
 ## 快速启动
 
@@ -154,7 +156,7 @@ CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）在 push / PR 执行
 travel-agent/
 ├── travel-agent-server/   # Spring Boot：agent/ tool/ rag/ llm/ controller/ service/ entity/
 ├── travel-agent-web/      # React + Vite：pages/ components/ store/ api/
-├── docs/                  # 10 篇当前事实文档（含 guide/ 与 operations/runbook.md）
+├── docs/                  # 项目说明、路线图与当前事实文档（guide/、operations/、plan/）
 ├── scripts/docs-check.mjs # 文档链接、命令与「最后验证」过期校验
 └── docker-compose.yml     # 全栈一键部署
 ```
