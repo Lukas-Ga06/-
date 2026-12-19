@@ -1417,7 +1417,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
+            avatarUrl?: string;
+            bio?: string;
             createdAt?: string;
+            hasAvatar?: boolean;
             /** Format: int64 */
             id?: number;
             nickname?: string;
@@ -1427,15 +1430,33 @@ export interface components {
             account?: components["schemas"]["Account"];
             conversations?: components["schemas"]["Conversation"][];
             counts?: components["schemas"]["Counts"];
+            diaries?: {
+                [key: string]: unknown;
+            }[];
+            diaryPhotos?: {
+                [key: string]: unknown;
+            }[];
             expenses?: {
                 [key: string]: unknown;
             }[];
             exportedAt?: string;
+            footprintPhotos?: {
+                [key: string]: unknown;
+            }[];
+            footprintTags?: {
+                [key: string]: unknown;
+            }[];
+            footprints?: {
+                [key: string]: unknown;
+            }[];
             formatVersion?: string;
             itineraryItems?: {
                 [key: string]: unknown;
             }[];
             knowledgeDocuments?: {
+                [key: string]: unknown;
+            }[];
+            knowledgeVersions?: {
                 [key: string]: unknown;
             }[];
             memos?: {
@@ -1445,7 +1466,25 @@ export interface components {
             schedules?: {
                 [key: string]: unknown;
             }[];
+            tags?: {
+                [key: string]: unknown;
+            }[];
+            tripBudgets?: {
+                [key: string]: unknown;
+            }[];
+            tripCities?: {
+                [key: string]: unknown;
+            }[];
+            tripEvents?: {
+                [key: string]: unknown;
+            }[];
+            tripPlaces?: {
+                [key: string]: unknown;
+            }[];
             trips?: {
+                [key: string]: unknown;
+            }[];
+            wishlist?: {
                 [key: string]: unknown;
             }[];
         };
@@ -2081,11 +2120,23 @@ export interface components {
             /** Format: int32 */
             conversations?: number;
             /** Format: int32 */
+            diaries?: number;
+            /** Format: int32 */
+            diaryPhotos?: number;
+            /** Format: int32 */
             expenses?: number;
+            /** Format: int32 */
+            footprintPhotos?: number;
+            /** Format: int32 */
+            footprintTags?: number;
+            /** Format: int32 */
+            footprints?: number;
             /** Format: int32 */
             itineraryItems?: number;
             /** Format: int32 */
             knowledgeDocuments?: number;
+            /** Format: int32 */
+            knowledgeVersions?: number;
             /** Format: int32 */
             memos?: number;
             /** Format: int32 */
@@ -2095,7 +2146,19 @@ export interface components {
             /** Format: int32 */
             schedules?: number;
             /** Format: int32 */
+            tags?: number;
+            /** Format: int32 */
+            tripBudgets?: number;
+            /** Format: int32 */
+            tripCities?: number;
+            /** Format: int32 */
+            tripEvents?: number;
+            /** Format: int32 */
+            tripPlaces?: number;
+            /** Format: int32 */
             trips?: number;
+            /** Format: int32 */
+            wishlist?: number;
         };
         DailyBudget: {
             actual?: number;

@@ -92,10 +92,11 @@ class AccountExportApiTest extends IntegrationTestSupport {
                         .header("Authorization", account.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.formatVersion").value("1"))
+                .andExpect(jsonPath("$.data.formatVersion").value("2"))
                 .andExpect(jsonPath("$.data.exportedAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.account.id").value(account.id()))
                 .andExpect(jsonPath("$.data.account.username").value(account.username()))
+                .andExpect(jsonPath("$.data.account.hasAvatar").value(false))
                 // 内部字段一律不出现：密码哈希、token 版本
                 .andExpect(jsonPath("$.data.account.password").doesNotExist())
                 .andExpect(jsonPath("$.data.account.tokenVersion").doesNotExist())
@@ -181,5 +182,28 @@ class AccountExportApiTest extends IntegrationTestSupport {
                 Long.class, account.id()))
                 .as("导出不得写入或重复插入消息")
                 .isEqualTo(2L);
+    }
+
+    @Test
+    void exportsEmptyAndFiveThousandRowAccounts() throws Exception {
+        Account account = registerNew();
+        mockMvc.perform(get("/api/auth/me/export").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.counts.footprints").value(0))
+                .andExpect(jsonPath("$.data.footprints").isEmpty())
+                .andExpect(jsonPath("$.data.knowledgeVersions").isEmpty());
+
+        jdbcTemplate.update("""
+                INSERT INTO footprint (user_id, place_name, visited_at, note, source)
+                SELECT ?, CONCAT('地点-', X), CURRENT_TIMESTAMP, REPEAT('游', 500), 'manual'
+                FROM SYSTEM_RANGE(1, 5000)
+                """, account.id());
+        MvcResult result = mockMvc.perform(get("/api/auth/me/export").header("Authorization", account.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.counts.footprints").value(5000))
+                .andExpect(jsonPath("$.data.footprints[4999].placeName").value("地点-5000"))
+                .andReturn();
+        System.out.printf("[account-export-it] rows=5000 responseBytes=%d jvmMaxHeapBytes=%d%n",
+                result.getResponse().getContentAsByteArray().length, Runtime.getRuntime().maxMemory());
     }
 }
