@@ -7,7 +7,6 @@ import com.travel.agent.agent.PlannerAgent;
 import com.travel.agent.agent.ReflectAgent;
 import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.entity.Trip;
-import com.travel.agent.service.TripService;
 import com.travel.agent.support.IntegrationTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,9 +33,6 @@ class PlannerBudgetTrimTest extends IntegrationTestSupport {
 
     @Autowired
     private ReflectAgent reflectAgent;
-
-    @Autowired
-    private TripService tripService;
 
     private AgentPlan plan(String message, Long userId) throws Exception {
         AgentContext ctx = new AgentContext();
@@ -91,12 +87,9 @@ class PlannerBudgetTrimTest extends IntegrationTestSupport {
         ReflectAgent.ReviewVerdict ok = reflectAgent.reviewVerdict(plan, null);
         assertThat(ok.passed()).isTrue();
 
-        // 构造超限：同一份计划但行程预算被砍到极低 → 预算问题（硬约束）
-        Trip trip = tripService.create(account.id(), tripRequest(BigDecimal.ONE));
-        Map<String, Object> extras = new HashMap<>(plan.getExtras());
-        extras.put("total", BigDecimal.valueOf(99999));
-        AgentPlan overBudget = plan.toBuilder().extras(extras).build();
-        ReflectAgent.ReviewVerdict revise = reflectAgent.reviewVerdict(overBudget, trip);
+        // 缩小本次规划预算，由审核直接重新计算实际操作的费用。
+        plan.getTripDraft().setBudget(BigDecimal.ONE);
+        ReflectAgent.ReviewVerdict revise = reflectAgent.reviewVerdict(plan, null);
         assertThat(revise.passed()).isFalse();
         assertThat(revise.issues())
                 .anySatisfy(issue -> {
@@ -107,11 +100,21 @@ class PlannerBudgetTrimTest extends IntegrationTestSupport {
         assertThat(revise.warnings()).anyMatch(w -> w.contains("超出预算"));
     }
 
-    private com.travel.agent.dto.TripDtos.TripRequest tripRequest(BigDecimal budget) {
-        com.travel.agent.dto.TripDtos.TripRequest request = new com.travel.agent.dto.TripDtos.TripRequest();
-        request.setName("判定测试行程");
-        request.setDestination("上海");
-        request.setBudget(budget);
-        return request;
+    @Test
+    void oneDayRulePlanHasNoHotelAndScalesTicketsAndMeals() throws Exception {
+        Account account = registerNew();
+        AgentPlan solo = plan("规划上海一日游，1人，预算10000元", account.id());
+        AgentPlan group = plan("规划上海一日游，3人，预算10000元", account.id());
+        var soloCosts = new HashMap<String, BigDecimal>();
+        solo.getOperations().forEach(op -> soloCosts.put(op.getDraft().getTitle(), op.getDraft().getCost()));
+
+        assertThat(group.getOperations()).isNotEmpty().allSatisfy(op -> {
+            ItineraryItem item = op.getDraft();
+            assertThat(item.getItemType()).isNotEqualTo(ItineraryItem.TYPE_HOTEL);
+            BigDecimal singleCost = soloCosts.get(item.getTitle());
+            assertThat(singleCost).isNotNull();
+            int multiplier = ItineraryItem.TYPE_TRANSPORT.equals(item.getItemType()) ? 1 : 3;
+            assertThat(item.getCost()).isEqualByComparingTo(singleCost.multiply(BigDecimal.valueOf(multiplier)));
+        });
     }
 }

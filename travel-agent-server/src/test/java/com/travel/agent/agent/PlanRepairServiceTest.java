@@ -3,10 +3,12 @@ package com.travel.agent.agent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.config.WeatherProperties;
 import com.travel.agent.entity.ItineraryItem;
+import com.travel.agent.entity.Trip;
 import com.travel.agent.model.CityCatalog;
 import com.travel.agent.model.RouteInfo;
 import com.travel.agent.model.WeatherInfo;
 import com.travel.agent.model.WeatherLookup;
+import com.travel.agent.service.ItineraryService;
 import com.travel.agent.service.RouteService;
 import com.travel.agent.service.TravelCatalogService;
 import com.travel.agent.service.WeatherService;
@@ -23,6 +25,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -160,6 +164,35 @@ class PlanRepairServiceTest {
                 .containsExactly("甲", "丙");
         assertThat(plan.getExtras().get("total")).isEqualTo(BigDecimal.valueOf(400));
         assertThat(result.actions()).anyMatch(action -> action.contains("乙") && action.contains("预算"));
+    }
+
+    @Test
+    void replanReviewAndRepairIncludeRetainedCostsAndUseRequestedLimit() {
+        Trip trip = Trip.builder().id(42L).destination("上海").startDate(START)
+                .endDate(START).budget(BigDecimal.valueOf(1000)).build();
+        ItineraryItem retained = attraction(1, "已完成", "08:00", "09:00", "室内", null, null, 300);
+        retained.setId(7L);
+        retained.setStatus(ItineraryItem.STATUS_COMPLETED);
+        ItineraryService itineraryService = mock(ItineraryService.class);
+        when(itineraryService.listEntities(42L)).thenReturn(List.of(retained));
+        PlanInspector inspector = new PlanInspector(itineraryService, routeService, rainyWeather());
+        ReflectAgent reviewer = new ReflectAgent(inspector);
+        AgentPlan plan = plan(400, List.of(
+                attraction(1, "保留新景点", "10:00", "11:00", "室内", null, null, 80),
+                attraction(1, "可精简景点", "14:00", "15:00", "室内", null, null, 180)));
+        plan.setTripId(trip.getId());
+
+        assertThat(reviewer.reviewVerdict(plan, trip).issues()).anySatisfy(issue -> {
+            assertThat(issue.type()).isEqualTo(ReflectAgent.PlanIssue.TYPE_BUDGET);
+            assertThat(issue.message()).contains("560", "400");
+        });
+        new PlanRepairService(inspector, routeService).repair(plan, trip);
+
+        assertThat(plan.getOperations()).extracting(op -> op.getDraft().getTitle()).containsExactly("保留新景点");
+        assertThat(plan.getExtras().get("total")).isEqualTo(BigDecimal.valueOf(380));
+        assertThat(reviewer.reviewVerdict(plan, trip).issues())
+                .noneMatch(issue -> ReflectAgent.PlanIssue.TYPE_BUDGET.equals(issue.type()));
+        assertThat(trip.getBudget()).isEqualByComparingTo("1000");
     }
 
     @Test

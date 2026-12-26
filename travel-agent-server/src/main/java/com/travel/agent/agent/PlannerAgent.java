@@ -29,7 +29,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -210,22 +209,18 @@ public class PlannerAgent {
                         "预算不足，跳过 LLM 结构化规划，改用规则规划");
             }
         }
-        // 酒店预算上限 = 总预算 * 40% / 天数
-        BigDecimal perNightCap = budget.multiply(BigDecimal.valueOf(0.4))
-                .divide(BigDecimal.valueOf(Math.max(days, 1)), 2, RoundingMode.HALF_UP);
-        Map<String, Object> hotelArgs = new HashMap<>();
-        hotelArgs.put("city", city.name());
-        hotelArgs.put("preferSubway", preferSubway);
-        hotelArgs.put("maxPrice", perNightCap.doubleValue());
-        List<Hotel> hotels = (List<Hotel>) tools.invoke(ctx, "search_hotel", hotelArgs);
-        Hotel hotel = (hotels == null || hotels.isEmpty()) ? catalog.cheapestHotel(city) : hotels.get(0);
+        BigDecimal protectedCost = scope == null ? BigDecimal.ZERO : budgetService.totalOf(
+                original.stream().filter(item -> !scope.canChange(item)).toList());
+        BigDecimal availableBudget = budget.subtract(protectedCost).max(BigDecimal.ZERO);
+        Hotel hotel = BudgetService.nightsFor(days) == 0 ? null
+                : selectHotel(ctx, city, preferSubway, BudgetService.roomRateLimit(availableBudget, days, partySize));
 
         LocalDate baseDate = draft.getStartDate();
         List<ItineraryItem> drafts = buildDailyDrafts(ctx, city, hotel, days, family, baseDate, partySize);
         BigDecimal total = budgetService.totalOf(drafts);
         // 超预算：降级为最便宜酒店后重算一次
-        Hotel cheapest = catalog.cheapestHotel(city);
-        if (total.compareTo(budget) > 0 && hotel != null && cheapest != null
+        Hotel cheapest = hotel == null ? null : catalog.cheapestHotel(city);
+        if (total.compareTo(availableBudget) > 0 && hotel != null && cheapest != null
                 && hotel.pricePerNight() > cheapest.pricePerNight()) {
             hotel = cheapest;
             drafts = buildDailyDrafts(ctx, city, hotel, days, family, baseDate, partySize);
@@ -233,7 +228,7 @@ public class PlannerAgent {
         }
         // 仍超预算（V2.2 FR-06 动态调整）：确定性收敛——逐次移除最贵景点直到进入预算
         Map<String, Object> extras = new HashMap<>();
-        List<String> trimmed = trimToBudget(drafts, budget);
+        List<String> trimmed = trimToBudget(drafts, availableBudget);
         if (!trimmed.isEmpty()) {
             total = budgetService.totalOf(drafts);
             extras.put("budgetAdjusted", "为守住预算已自动精简：" + String.join("、", trimmed));
@@ -244,10 +239,13 @@ public class PlannerAgent {
             if (drafts.isEmpty()) {
                 return emptyPlan(intent, city, trip, "所选范围内没有可用且不冲突的新安排，已保留原行程。");
             }
-            total = replanTotal(original, drafts, ops);
         }
         for (ItineraryItem item : drafts) {
             ops.add(PlanOperation.builder().type(PlanOperation.ADD).draft(item).detail("新增：" + item.getTitle()).build());
+        }
+
+        if (scope != null) {
+            total = projectedCost(original, ops);
         }
 
         extras.put("hotelName", hotel == null ? "暂无" : hotel.name());
@@ -323,6 +321,12 @@ public class PlannerAgent {
         return item.getCost() == null ? BigDecimal.ZERO : item.getCost();
     }
 
+    private Hotel selectHotel(AgentContext ctx, CityCatalog city, boolean preferSubway, BigDecimal roomRateLimit) {
+        List<Hotel> hotels = (List<Hotel>) tools.invoke(ctx, "search_hotel",
+                Map.of("city", city.name(), "preferSubway", preferSubway, "maxPrice", roomRateLimit.doubleValue()));
+        return hotels == null || hotels.isEmpty() ? catalog.cheapestHotel(city) : hotels.get(0);
+    }
+
     private List<ItineraryItem> buildDailyDrafts(AgentContext ctx, CityCatalog city, Hotel hotel,
                                                  int days, boolean family, LocalDate baseDate, int partySize) {
         List<ItineraryItem> drafts = new ArrayList<>();
@@ -331,9 +335,7 @@ public class PlannerAgent {
         // 房价按双人间计（两人一间、向上取整），餐饮与门票按人头计；交通是整车，不随人数放大
         int rooms = BudgetService.roomsFor(partySize);
         BigDecimal hotelCost = hotel == null ? BigDecimal.ZERO
-                : BigDecimal.valueOf(hotel.pricePerNight())
-                        .multiply(BigDecimal.valueOf(rooms))
-                        .multiply(BigDecimal.valueOf(Math.max(days - 1, 1)));
+                : BudgetService.lodgingCost(BigDecimal.valueOf(hotel.pricePerNight()), days, partySize);
 
         for (int d = 1; d <= days; d++) {
             if (d == 1 && hotel != null) {
@@ -422,6 +424,7 @@ public class PlannerAgent {
         List<ItineraryDtos.ItineraryItemDTO> fetched =
                 (List<ItineraryDtos.ItineraryItemDTO>) tools.invoke(ctx, "get_itinerary", Map.of("tripId", trip.getId()));
         final List<ItineraryDtos.ItineraryItemDTO> items = fetched == null ? List.of() : fetched;
+        int partySize = BudgetService.effectiveParty(trip.getPartySize());
         ReplanScope scope = ReplanScope.of(trip, message, ctx.getCurrentDay(), LocalDateTime.now());
         if (!scope.valid()) {
             return emptyPlan(intent, city, trip, "调整日期不在当前行程内，请重新指定范围。");
@@ -527,7 +530,7 @@ public class PlannerAgent {
                     .detail("移除「" + target.getTitle() + "」").build());
             ItineraryItem draft = draftsSupport.draft(trip.getStartDate(), target.getDayIndex(), ItineraryItem.TYPE_ATTRACTION,
                     repl.name(), "14:00", "16:30", repl.lat(), repl.lng(),
-                    BigDecimal.valueOf(repl.ticket()), repl.tagsWithVenue(), repl.description());
+                    BudgetService.perPerson(BigDecimal.valueOf(repl.ticket()), partySize), repl.tagsWithVenue(), repl.description());
             if (target.getStartTime() != null) {
                 draft.setStartTime(LocalDateTime.parse(target.getStartTime()));
                 draft.setEndTime(LocalDateTime.parse(target.getEndTime()));
@@ -550,7 +553,7 @@ public class PlannerAgent {
                     ops.add(PlanOperation.builder().type(PlanOperation.ADD)
                             .draft(draftsSupport.draft(trip.getStartDate(), diningDay, ItineraryItem.TYPE_RESTAURANT,
                                     "晚餐 · " + rest.name(), "18:00", "19:30", rest.lat(), rest.lng(),
-                                    BigDecimal.valueOf(rest.avgCost()), List.of(rest.cuisine()), rest.description()))
+                                    BudgetService.perPerson(BigDecimal.valueOf(rest.avgCost()), partySize), List.of(rest.cuisine()), rest.description()))
                             .detail("新增「" + rest.name() + "」").build());
                     replacements.add("新增餐饮「" + rest.name() + "」");
                 }
@@ -737,7 +740,7 @@ public class PlannerAgent {
                     .detail("新增：" + item.getTitle()).build());
         }
 
-        BigDecimal total = replanTotal(original, drafts, ops);
+        BigDecimal total = projectedCost(original, ops);
         String hotelName = drafts.stream()
                 .filter(i -> ItineraryItem.TYPE_HOTEL.equals(i.getItemType()))
                 .findFirst().map(i -> i.getTitle().replaceFirst("^入住 · ", "")).orElse("暂无");
@@ -779,11 +782,9 @@ public class PlannerAgent {
         }
     }
 
-    private BigDecimal replanTotal(List<ItineraryItem> original, List<ItineraryItem> drafts, List<PlanOperation> ops) {
-        List<ItineraryItem> retained = original.stream()
-                .filter(item -> ops.stream().noneMatch(op -> item.getId().equals(op.getTargetItemId())))
-                .toList();
-        return budgetService.totalOf(retained).add(budgetService.totalOf(drafts));
+    private BigDecimal projectedCost(List<ItineraryItem> original, List<PlanOperation> ops) {
+        AgentPlan plan = AgentPlan.builder().operations(ops).build();
+        return budgetService.totalOf(PlanInspector.projectedItems(plan, original));
     }
 
     /** 结构化修改：LLM 的 REMOVE/ADD 意图 → 校验后的操作计划；失败返回 null 走规则路径 */
@@ -815,6 +816,7 @@ public class PlannerAgent {
             focusDay = remove.target().getDayIndex();
         }
         for (ItineraryItem add : parse.adds()) {
+            add.setCost(BudgetService.perPerson(add.getCost(), BudgetService.effectiveParty(trip.getPartySize())));
             ops.add(PlanOperation.builder().type(PlanOperation.ADD).draft(add)
                     .detail("新增「" + add.getTitle() + "」").build());
             replacements.add("新增「" + add.getTitle() + "」");
