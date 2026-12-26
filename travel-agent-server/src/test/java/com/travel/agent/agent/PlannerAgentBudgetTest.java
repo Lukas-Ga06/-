@@ -1,5 +1,7 @@
 package com.travel.agent.agent;
 
+import com.travel.agent.entity.ItineraryItem;
+import com.travel.agent.entity.Trip;
 import com.travel.agent.llm.LlmProperties;
 import com.travel.agent.model.Attraction;
 import com.travel.agent.model.CityCatalog;
@@ -93,6 +95,48 @@ class PlannerAgentBudgetTest {
                 usableLlmProperties(), structured, new PlannerDraftSupport(tools), toolLoop,
                 new AgentTaskRecorder(mock(com.travel.agent.service.AgentTraceService.class)),
                 mock(com.travel.agent.rag.RagService.class), transport);
+    }
+
+    @Test
+    void structuredFullReplanDropsDraftOverlappingCompletedItem() {
+        var tools = tools();
+        var catalog = mock(TravelCatalogService.class);
+        var structured = mock(StructuredPlanner.class);
+        var itinerary = mock(ItineraryService.class);
+        when(catalog.matchCity(any())).thenReturn(city);
+        LocalDate start = LocalDate.now().plusDays(1);
+        Trip trip = Trip.builder().id(1L).destination(city.name()).startDate(start)
+                .endDate(start.plusDays(2)).budget(BigDecimal.valueOf(3000)).build();
+        ItineraryItem completed = attraction(start, 1, 9);
+        completed.setId(1L);
+        completed.setStatus(ItineraryItem.STATUS_COMPLETED);
+        ItineraryItem pending = attraction(start, 2, 14);
+        pending.setId(2L);
+        when(itinerary.listEntities(1L)).thenReturn(List.of(completed, pending));
+        var overlapping = attraction(start, 1, 9);
+        var replacement = attraction(start, 2, 14);
+        when(structured.planNewTrip(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new StructuredPlanner.NewTripParse(List.of(overlapping, replacement), "测试方案", List.of()));
+        var toolLoop = mock(AgentToolLoop.class);
+        when(toolLoop.run(any(), any(), any(), anyInt()))
+                .thenReturn(new AgentToolLoop.LoopResult(false, "", List.of()));
+        PlannerAgent planner = new PlannerAgent(tools, catalog, itinerary, new BudgetService(),
+                usableLlmProperties(), structured, new PlannerDraftSupport(tools), toolLoop,
+                new AgentTaskRecorder(mock(com.travel.agent.service.AgentTraceService.class)),
+                mock(com.travel.agent.rag.RagService.class), mock(TransportCompareService.class));
+
+        AgentPlan plan = planner.plan(context(60_000), planIntent(), trip);
+
+        assertThat(plan.getOperations()).filteredOn(op -> PlanOperation.REMOVE.equals(op.getType()))
+                .extracting(PlanOperation::getTargetItemId).containsExactly(2L);
+        assertThat(plan.getOperations()).filteredOn(op -> PlanOperation.ADD.equals(op.getType()))
+                .extracting(PlanOperation::getDraft).contains(replacement).doesNotContain(overlapping);
+    }
+
+    private static ItineraryItem attraction(LocalDate start, int day, int hour) {
+        var time = start.plusDays(day - 1L).atTime(hour, 0);
+        return ItineraryItem.builder().dayIndex(day).itemType(ItineraryItem.TYPE_ATTRACTION)
+                .title("景点").startTime(time).endTime(time.plusHours(1)).cost(BigDecimal.TEN).build();
     }
 
     @Test

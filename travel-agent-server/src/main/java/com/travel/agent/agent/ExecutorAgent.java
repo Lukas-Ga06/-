@@ -314,13 +314,20 @@ public class ExecutorAgent {
         }
 
         Trip trip = tripService.getOwned(plan.getTripId(), userId);
-        List<ItineraryItem> before = itineraryService.listEntities(trip.getId());
+        List<ItineraryItem> before = itineraryService.lockForAgentCommit(trip.getId());
         // 变更前快照：JPA 受管实体在 applyOperations 后会被就地修改，after 时再序列化会把 before 污染
         List<ItineraryDtos.ItineraryItemDTO> beforeSnapshot = historyService.snapshot(before);
         // 日程清空不在 itinerary_item 里；applyOperations 只认行程操作，混入未知类型会整单失败
         List<PlanOperation> itineraryOps = plan.getOperations().stream()
                 .filter(op -> !PlanOperation.REMOVE_SCHEDULE.equals(op.getType()))
                 .toList();
+        List<ItineraryItem> protectedItems = before.stream().filter(item -> !item.isPending()).toList();
+        boolean conflicts = itineraryOps.stream()
+                .filter(op -> PlanOperation.ADD.equals(op.getType()) || PlanOperation.MODIFY.equals(op.getType()))
+                .anyMatch(op -> op.getDraft() != null && !ReplanScope.fits(op.getDraft(), protectedItems));
+        if (conflicts) {
+            throw new BusinessException(409, "新安排与已受保护的行程冲突，请重新生成调整方案");
+        }
         itineraryService.applyOperations(trip.getId(), itineraryOps);
         List<ItineraryItem> after = itineraryService.listEntities(trip.getId());
         historyService.recordCommit(trip, userId, beforeSnapshot, after, plan.getReasoning());

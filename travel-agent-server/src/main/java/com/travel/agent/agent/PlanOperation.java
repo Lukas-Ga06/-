@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 
 /** 计划中的单项操作：Executor 确认后才真正落库 */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class PlanOperation {
