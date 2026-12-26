@@ -128,8 +128,14 @@ public class ExecutorAgent {
         List<ItineraryItem> original = trip == null ? List.of() : itineraryService.listEntities(trip.getId());
         BigDecimal before = budgetService.totalOf(original);
         BigDecimal after = budgetService.totalOf(PlanInspector.projectedItems(plan, original));
+        List<AgentDtos.RetainedItem> retainedItems = trip == null ? null : original.stream()
+                .filter(item -> changes.stream().noneMatch(change -> item.getId().equals(change.getItemId())
+                        && !"schedule".equals(change.getItemType())))
+                .map(item -> new AgentDtos.RetainedItem(item.getId(), item.getTitle(), item.getDayIndex(),
+                        item.getStartTime() == null ? null : item.getStartTime().toString(), item.getStatus()))
+                .toList();
         AgentDtos.PlanDiff diff = AgentDtos.PlanDiff.builder()
-                .changes(changes).budgetBefore(before).budgetAfter(after).build();
+                .changes(changes).retainedItems(retainedItems).budgetBefore(before).budgetAfter(after).build();
         AgentDtos.BudgetSummary budget = AgentDtos.BudgetSummary.builder()
                 .total(after).previousTotal(before).difference(after.subtract(before)).build();
 

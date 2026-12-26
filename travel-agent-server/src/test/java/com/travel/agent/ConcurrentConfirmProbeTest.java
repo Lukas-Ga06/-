@@ -111,6 +111,24 @@ class ConcurrentConfirmProbeTest extends IntegrationTestSupport {
     }
 
     @Test
+    void changedItineraryReturnsMachineReadableInvalidation() throws Exception {
+        Account account = registerNew();
+        Trip trip = newTrip(account.id());
+        AgentDtos.AgentResult preview = askForExistingTripPlan(account, trip);
+        assertThat(preview.getStatus()).isEqualTo(AgentDtos.STATUS_NEED_CONFIRMATION);
+
+        trip.setBudget(java.math.BigDecimal.valueOf(2800));
+        tripRepository.saveAndFlush(trip);
+        AgentDtos.AgentResult rejected = agentEngine.confirm(preview.getPlanId(), account.id());
+
+        assertThat(rejected.getStatus()).isEqualTo(AgentDtos.STATUS_FAILED);
+        assertThat(rejected.getFailureCode()).isEqualTo(AgentDtos.FAILURE_PLAN_INVALIDATED);
+        assertThat(itineraryService.listEntities(trip.getId())).isEmpty();
+        assertThat(agentEngine.confirm(preview.getPlanId(), account.id()).getFailureCode())
+                .isEqualTo(AgentDtos.FAILURE_PLAN_INVALIDATED);
+    }
+
+    @Test
     @DisplayName("并发探针：两线程同时确认同一 plan，记录实际落库数字")
     void probeConcurrentConfirm() throws Exception {
         int duplicatedRounds = 0;

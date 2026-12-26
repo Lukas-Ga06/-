@@ -20,7 +20,7 @@ import type { ConversationMessageView } from '../api/agent';
 import { stageText, type ActivityEvent } from './stageText';
 import { parseTransportCompareResult } from '../lib/transport';
 import { parseAlmanacInfo } from '../lib/almanac';
-import { TRIP_CONFLICT_MESSAGE, isTripConflict } from '../lib/tripConflict';
+import { getErrorStatus } from '../api/client';
 import { registerSessionCleanup } from './sessionCleanup';
 
 export interface SendPayload {
@@ -46,6 +46,7 @@ interface AgentState {
   stage: string | null;
   /** NEED_CONFIRMATION 状态的方案，用于渲染 Diff 确认弹窗 */
   pendingConfirm: AgentResult | null;
+  pendingRequest: SendPayload | null;
   /**
    * 本轮 `plan_update` / `confirmation` 事件里的交通对比：流式阶段先渲染对比卡，
    * 收尾后由结果自带的 `confirmation.transport` 接管（同一份数据，只保留一份状态）。
@@ -95,6 +96,7 @@ interface AgentState {
    */
   confirm: (acknowledgeIssues?: boolean) => Promise<AgentResult | null>;
   cancel: () => Promise<void>;
+  regenerate: () => void;
   /** 刷新后用 planId 取回的方案重新挂起确认弹窗 */
   restorePending: (result: AgentResult) => void;
   reset: () => void;
@@ -143,6 +145,7 @@ interface ScopeSnapshot {
   messages: ChatMessage[];
   conversationId: string | null;
   pendingConfirm: AgentResult | null;
+  pendingRequest: SendPayload | null;
 }
 
 /**
@@ -208,6 +211,7 @@ export const useAgentStore = create<AgentState>()(
       streaming: false,
       stage: null,
       pendingConfirm: null,
+      pendingRequest: null,
       previewTransport: null,
       previewAlmanac: null,
       lastFocus: null,
@@ -248,6 +252,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: true,
           stage: '连接 Agent…',
           pendingConfirm: null,
+          pendingRequest: null,
           previewTransport: null,
           previewAlmanac: null,
           currentRun: null,
@@ -331,6 +336,7 @@ export const useAgentStore = create<AgentState>()(
                 previewTransport: null,
                 previewAlmanac: null,
                 pendingConfirm: result.status === 'NEED_CONFIRMATION' ? result : null,
+                pendingRequest: result.status === 'NEED_CONFIRMATION' ? payload : null,
                 lastFocus: result.focus ?? s.lastFocus,
                 committedTripId:
                   result.status === 'COMPLETED' && result.tripId && !payload.tripId
@@ -421,9 +427,10 @@ export const useAgentStore = create<AgentState>()(
         if (next === get().scope) {
           return;
         }
-        const { scope, messages, conversationId, pendingConfirm, conversations } = get();
+        const { scope, messages, conversationId, pendingConfirm, pendingRequest, conversations } =
+          get();
         // 先存当前作用域，再切：来回切换时能接着看原来的对话
-        scopeCache.set(scope, { messages, conversationId, pendingConfirm });
+        scopeCache.set(scope, { messages, conversationId, pendingConfirm, pendingRequest });
         // 在途流必须丢弃：旧作用域的回调不能写进新作用域的对话
         streamSeq += 1;
         closeFn?.();
@@ -433,6 +440,7 @@ export const useAgentStore = create<AgentState>()(
           scope: next,
           messages: cached?.messages ?? [],
           pendingConfirm: cached?.pendingConfirm ?? null,
+          pendingRequest: cached?.pendingRequest ?? null,
           conversationId: conversations[next] ?? null,
           // 续聊恢复的行程绑定属于上一个作用域，切走即失效
           resumedTripId: null,
@@ -452,9 +460,25 @@ export const useAgentStore = create<AgentState>()(
       confirm: async (acknowledgeIssues?: boolean) => {
         const pending = get().pendingConfirm;
         const planId = pending?.confirmation?.planId || pending?.planId;
-        if (!planId) {
+        if (!pending || !planId || pending.failureCode === 'PLAN_INVALIDATED' || get().streaming) {
           return null;
         }
+        const seq = streamSeq;
+        const isCurrent = () => seq === streamSeq && get().pendingConfirm === pending;
+        const invalidate = (message: string) => {
+          const errMsg: ChatMessage = {
+            id: nextId(),
+            role: 'assistant',
+            content: message,
+            time: new Date().toISOString(),
+          };
+          set({
+            messages: pushMessage(get().messages, errMsg),
+            pendingConfirm: { ...pending, failureCode: 'PLAN_INVALIDATED', message },
+            streaming: false,
+            stage: null,
+          });
+        };
         set({ streaming: true, stage: '正在提交修改…' });
         try {
           // 内容指纹绑定（V2.2 FR-08）：把待确认方案自带的 contentHash 原样回传，
@@ -464,6 +488,11 @@ export const useAgentStore = create<AgentState>()(
           const result = acknowledgeIssues
             ? await confirmPlan(planId, contentHash, true)
             : await confirmPlan(planId, contentHash);
+          if (!isCurrent()) return null;
+          if (result.failureCode === 'PLAN_INVALIDATED') {
+            invalidate(result.message || '方案已失效，请重新生成。');
+            return null;
+          }
           const assistantMsg: ChatMessage = {
             id: nextId(),
             role: 'assistant',
@@ -473,6 +502,7 @@ export const useAgentStore = create<AgentState>()(
           set({
             messages: pushMessage(get().messages, assistantMsg),
             pendingConfirm: null,
+            pendingRequest: null,
             streaming: false,
             stage: null,
             lastFocus: result.focus ?? get().lastFocus,
@@ -483,16 +513,18 @@ export const useAgentStore = create<AgentState>()(
             lastExecution: result.execution ?? null,
           });
           return result;
-        } catch (e: any) {
-          // 409 = 行程在别处被改过：本地这份方案的前提已失效，不能只提示「提交失败」，
-          // 要明确告诉用户是冲突、以及需要刷新/重新生成后再确认（阶段 D）。
-          const content = isTripConflict(e)
-            ? `⚠ ${TRIP_CONFLICT_MESSAGE}，本次提交未生效；已为你保留方案，刷新行程后重新确认即可`
-            : `⚠ 提交失败：${e.message}`;
+        } catch (error) {
+          if (!isCurrent()) return null;
+          const status = getErrorStatus(error);
+          if (status === 409 || status === 404) {
+            invalidate('方案的行程或确认状态已变化，本次提交未生效，请重新生成。');
+            return null;
+          }
           const errMsg: ChatMessage = {
             id: nextId(),
             role: 'assistant',
-            content,
+            content:
+              error instanceof Error ? `⚠ 提交失败：${error.message}` : '⚠ 提交失败，请重试。',
             time: new Date().toISOString(),
           };
           set({ messages: pushMessage(get().messages, errMsg), streaming: false, stage: null });
@@ -500,11 +532,18 @@ export const useAgentStore = create<AgentState>()(
         }
       },
 
+      regenerate: () => {
+        const { pendingConfirm, pendingRequest, send } = get();
+        if (pendingConfirm?.failureCode === 'PLAN_INVALIDATED' && pendingRequest) {
+          send(pendingRequest);
+        }
+      },
+
       cancel: async () => {
         const pending = get().pendingConfirm;
         const planId = pending?.confirmation?.planId || pending?.planId;
-        if (!planId) {
-          set({ pendingConfirm: null });
+        if (!planId || pending?.failureCode === 'PLAN_INVALIDATED') {
+          set({ pendingConfirm: null, pendingRequest: null });
           return;
         }
         set({ streaming: true, stage: '正在取消方案…' });
@@ -519,6 +558,7 @@ export const useAgentStore = create<AgentState>()(
           // 只有服务端确认取消成功，才把方案从界面上摘掉（P1-07）
           set({
             pendingConfirm: null,
+            pendingRequest: null,
             streaming: false,
             stage: null,
             messages: pushMessage(get().messages, assistantMsg),
@@ -540,7 +580,8 @@ export const useAgentStore = create<AgentState>()(
         }
       },
 
-      restorePending: (result) => set({ pendingConfirm: result, lastFocus: result.focus ?? null }),
+      restorePending: (result) =>
+        set({ pendingConfirm: result, pendingRequest: null, lastFocus: result.focus ?? null }),
 
       reset: () => {
         streamSeq += 1;
@@ -553,6 +594,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          pendingRequest: null,
           previewTransport: null,
           previewAlmanac: null,
           lastFocus: null,
@@ -577,6 +619,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          pendingRequest: null,
           previewTransport: null,
           previewAlmanac: null,
           lastFocus: null,
@@ -604,6 +647,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          pendingRequest: null,
           previewTransport: null,
           previewAlmanac: null,
           lastFocus: null,
@@ -637,7 +681,12 @@ export const useAgentStore = create<AgentState>()(
             // 服务端给的是 ISO 本地时间；缺省时用当前时间兜底（只用于展示）
             time: message.createdAt ?? new Date().toISOString(),
           }));
-        scopeCache.set(scope, { messages: restored, conversationId, pendingConfirm: null });
+        scopeCache.set(scope, {
+          messages: restored,
+          conversationId,
+          pendingConfirm: null,
+          pendingRequest: null,
+        });
         set((state) => ({
           messages: restored,
           conversationId,
@@ -648,6 +697,7 @@ export const useAgentStore = create<AgentState>()(
           streaming: false,
           stage: null,
           pendingConfirm: null,
+          pendingRequest: null,
           previewTransport: null,
           previewAlmanac: null,
           lastFocus: null,
