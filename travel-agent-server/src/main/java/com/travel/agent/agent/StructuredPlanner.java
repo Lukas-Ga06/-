@@ -216,7 +216,13 @@ public class StructuredPlanner {
                 }
                 ItineraryItem converted = convertItem(city, draft, dayIndex, item, warnings);
                 if (converted != null) {
-                    drafts.add(converted);
+                    boolean duplicateHotel = ItineraryItem.TYPE_HOTEL.equals(converted.getItemType())
+                            && drafts.stream().anyMatch(existing -> ItineraryItem.TYPE_HOTEL.equals(existing.getItemType()));
+                    if (duplicateHotel) {
+                        warnings.add("同一段住宿只计一次，已忽略额外酒店");
+                    } else {
+                        drafts.add(converted);
+                    }
                 }
             }
         }
@@ -274,6 +280,10 @@ public class StructuredPlanner {
 
     private ItineraryItem convertHotel(CityCatalog city, TripDraftView draft, int dayIndex,
                                        String name, String start, String end, List<String> warnings) {
+        if (BudgetService.nightsFor(draft.days()) == 0) {
+            warnings.add("一日游默认无住宿，已忽略酒店安排");
+            return null;
+        }
         if (dayIndex != 1) {
             warnings.add("酒店只安排在第 1 天，「" + name + "」已忽略");
             return null;
@@ -283,9 +293,7 @@ public class StructuredPlanner {
             warnings.add("酒店「" + name + "」不在候选清单，已忽略");
             return null;
         }
-        BigDecimal cost = BigDecimal.valueOf(hit.pricePerNight())
-                .multiply(BigDecimal.valueOf(BudgetService.roomsFor(draft.partySize())))
-                .multiply(BigDecimal.valueOf(Math.max(draft.days() - 1, 1)));
+        BigDecimal cost = BudgetService.lodgingCost(BigDecimal.valueOf(hit.pricePerNight()), draft.days(), draft.partySize());
         List<String> tags = new ArrayList<>(List.of("酒店"));
         int rooms = BudgetService.roomsFor(draft.partySize());
         if (rooms > 1) {

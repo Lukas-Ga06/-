@@ -66,6 +66,29 @@ class StructuredPlannerTest {
     }
 
     @Test
+    void lodgingIsOmittedForDayTripAndChargedOnceForTwoRooms() throws Exception {
+        String json = """
+                {"days":[{"day":1,"items":[
+                  {"type":"hotel","name":"城心酒店","startTime":"09:00","endTime":"09:30"},
+                  {"type":"hotel","name":"城心酒店","startTime":"09:30","endTime":"10:00"},
+                  {"type":"attraction","name":"故宫","startTime":"10:00","endTime":"11:45"},
+                  {"type":"restaurant","name":"老字号烤鸭","startTime":"12:00","endTime":"13:00"}]}]}
+                """;
+        var oneDay = new StructuredPlanner.TripDraftView(city.name(), 1, draft.startDate(), draft.budget(), 3, List.of());
+        var threeDays = new StructuredPlanner.TripDraftView(city.name(), 3, draft.startDate(), draft.budget(), 3, List.of());
+        var dayTrip = planner.parseNewTrip(city, oneDay, json).drafts();
+        var overnight = planner.parseNewTrip(city, threeDays, json).drafts();
+
+        assertEquals(2, dayTrip.size());
+        assertEquals(3, overnight.size());
+        assertEquals(0, BigDecimal.valueOf(1600).compareTo(overnight.get(0).getCost()));
+        assertEquals(0, BigDecimal.valueOf(180).compareTo(dayTrip.get(0).getCost()));
+        assertEquals(0, BigDecimal.valueOf(360).compareTo(dayTrip.get(1).getCost()));
+        assertEquals(0, new BigDecimal("600.00").compareTo(
+                com.travel.agent.service.BudgetService.roomRateLimit(BigDecimal.valueOf(6000), 3, 4)));
+    }
+
+    @Test
     void fabricatedNamesAndBadDaysAreDropped() throws Exception {
         String json = """
                 {"reasoning":"r","days":[
