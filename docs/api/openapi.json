@@ -259,6 +259,9 @@
           "execution" : {
             "$ref" : "#/components/schemas/ExecutionSummary"
           },
+          "failureCode" : {
+            "type" : "string"
+          },
           "focus" : {
             "$ref" : "#/components/schemas/AgentFocus"
           },
@@ -2774,6 +2777,12 @@
               "$ref" : "#/components/schemas/DiffChange"
             },
             "type" : "array"
+          },
+          "retainedItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetainedItem"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -3054,6 +3063,28 @@
           "title" : {
             "maxLength" : 40,
             "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RetainedItem" : {
+        "properties" : {
+          "dayIndex" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "startTime" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "title" : {
             "type" : "string"
           }
         },

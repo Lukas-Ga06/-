@@ -153,6 +153,79 @@ test('部分同步失败 → 模块失败态可重试 → 重试后翻转成完�
   await expect(panel).not.toContainText('预算服务超时');
 });
 
+test('方案失效后重新生成，仍需用户确认新方案', async ({ page }) => {
+  const requestMessages: (string | null)[] = [];
+  const confirmationIds: string[] = [];
+  const requestMessage = '保留酒店，只调整明天下午';
+  const nextPlanId = `${PLAN_ID}-new`;
+  await page.route('**/api/access-ticket**', (route) =>
+    route.fulfill(ok({ ticket: 'e2e-ticket', expiresInSeconds: 300 })),
+  );
+  await page.route('**/api/agent/stream*', (route) => {
+    requestMessages.push(new URL(route.request().url()).searchParams.get('message'));
+    const refreshed = requestMessages.length > 1;
+    const planId = refreshed ? nextPlanId : PLAN_ID;
+    const plan = {
+      ...PENDING_PLAN,
+      planId,
+      confirmation: { ...PENDING_PLAN.confirmation, planId },
+      diff: {
+        ...PENDING_PLAN.diff,
+        retainedItems: [{ id: 71, title: '已入住酒店', dayIndex: 1, status: 'COMPLETED' }],
+        changes: [{ type: 'ADD', title: refreshed ? '历史博物馆' : '美术馆', dayIndex: 2 }],
+        budgetAfter: 2960.25,
+      },
+    };
+    return route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: `event: complete
+data: ${JSON.stringify(plan)}
+
+`,
+    });
+  });
+  await page.route('**/api/agent/confirm', (route) => {
+    const planId = route.request().postDataJSON().planId;
+    confirmationIds.push(planId);
+    return route.fulfill(
+      ok(
+        planId === PLAN_ID
+          ? {
+              planId,
+              status: 'FAILED',
+              failureCode: 'PLAN_INVALIDATED',
+              message: '行程已变化，请重新生成。',
+            }
+          : { planId, status: 'COMPLETED', message: '新方案已提交。' },
+      ),
+    );
+  });
+
+  await page.goto('/');
+  await page.getByTestId('assistant-fab').click();
+  const drawer = page.getByRole('dialog').first();
+  await drawer.getByRole('textbox').first().fill(requestMessage);
+  await drawer.getByRole('button', { name: '发送', exact: true }).click();
+
+  const dialog = page.getByTestId('plan-diff-dialog');
+  const confirm = page.getByTestId('plan-diff-confirm');
+  await expect(dialog.getByRole('region', { name: '保留安排' })).toContainText('已入住酒店');
+  await expect(dialog).toContainText('减少 ¥39.75');
+  await confirm.click();
+
+  await expect(page.getByText('方案已失效', { exact: true })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await page.getByRole('button', { name: '重新生成方案' }).click();
+
+  await expect(dialog.getByRole('region', { name: '本次调整' })).toContainText('历史博物馆');
+  expect(requestMessages).toEqual([requestMessage, requestMessage]);
+  expect(confirmationIds).toEqual([PLAN_ID]);
+  await confirm.click();
+  await expect(page.getByText('新方案已提交。', { exact: true })).toBeVisible();
+  expect(confirmationIds).toEqual([PLAN_ID, nextPlanId]);
+});
+
 test('地图失败但时间轴可用：失败态可重试，主栏照常渲染行程项', async ({ page }) => {
   // 造一个带行程项的行程：时间轴要有真实内容，才能证明「地图坏了主栏还在」
   const tripName = `e2e-map-${Date.now()}`;
