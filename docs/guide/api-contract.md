@@ -165,6 +165,7 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 - V41 个人资料：`GET /api/auth/me` 增加 `bio` / `avatarUrl`，`PUT /api/auth/me` 更新昵称 / 简介（null = 保持、空串 = 清空），`POST /api/auth/me/avatar`（multipart，≤2MB，不计照片配额）、`DELETE /api/auth/me/avatar`；头像读取 `GET /api/users/{id}/avatar/raw`（登录态或 media-read 票据，未设置 / 用户不存在 404，响应头同照片通道）。
 - M3 足迹统计：`GET /api/footprints/stats` 一次返回指标卡、`byProvince`（省份 → 足迹数/城市数）、`byYear`（年 → 足迹数/花费估算）、`byTransport`（交通方式占比，未填归 `unset`）与 `totalMileageKm`；无坐标足迹不计里程但计入总数，条数在 `excludedCount`。里程与花费均为估算，口径见 `capability-boundaries` §1.6。
 - M5 足迹导入导出：`GET /api/footprints/export?format=json|xlsx` 返回附件（JSON 快照含 V38 全字段 + 标签 + 照片元数据，不含二进制；xlsx 是中文表头模板）。`POST /api/footprints/import`（multipart `file` + `mode=dryrun|skip|overwrite`）返回 `{mode,dryRun,total,created,updated,skipped,errors[{row,message}]}`；dryrun 不写库、skip 逐行容错、overwrite 先整体校验任何失败不写；JSON 的 `username` 与当前账号不一致 403，跨用户 tripId 逐行 400。文件限 10MB / 5000 行，口径见 `capability-boundaries` §1.7。
+- `GET /api/auth/me/export` 返回账号导出 v2。保留 v1 集合，新增 `footprints`、`footprintPhotos`、`tags`、`footprintTags`、`diaries`、`diaryPhotos`、`wishlist`、`tripCities`、`tripPlaces`、`tripBudgets`、`tripEvents`、`knowledgeVersions` 及相应计数。账号资料新增 `bio`、`hasAvatar`、`avatarUrl`。头像和照片地址仍需本人登录，媒体文件须在注销前另行下载。
 
 这些字段只改在 Java 代码里，所以**快照与前端类型必须重新生成**：按第 3 节两条命令重建
 （`mvn -B -Dtest=OpenApiSnapshotTest -Dopenapi.update=true test` → `npm run api:generate`），

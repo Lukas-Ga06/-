@@ -5,14 +5,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.dto.FootprintDtos;
 import com.travel.agent.dto.FootprintTransferDtos;
 import com.travel.agent.entity.Footprint;
+import com.travel.agent.entity.FootprintPhoto;
 import com.travel.agent.entity.User;
 import com.travel.agent.exception.BusinessException;
 import com.travel.agent.repository.FootprintPhotoRepository;
 import com.travel.agent.repository.FootprintRepository;
+import com.travel.agent.repository.TripRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,6 +28,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -52,12 +59,18 @@ public class FootprintTransferService {
     public static final String MODE_OVERWRITE = "overwrite";
     public static final long MAX_IMPORT_BYTES = 10L * 1024 * 1024;
     private static final int MAX_IMPORT_ROWS = 5000;
+    private static final int EXPORT_BATCH_SIZE = 500;
+    private static final int SKIP_BATCH_SIZE = 500;
+    private static final int LOCK_BATCH_SIZE = 500;
     private static final DateTimeFormatter VISITED_AT_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final FootprintService footprintService;
     private final FootprintRepository footprintRepository;
     private final FootprintPhotoRepository photoRepository;
+    private final FootprintBulkWriter bulkWriter;
+    private final TripRepository tripRepository;
+    private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final Validator validator;
     private final PlatformTransactionManager transactionManager;
@@ -72,7 +85,7 @@ public class FootprintTransferService {
                 .count(0)
                 .footprints(List.of())
                 .build();
-        List<FootprintTransferDtos.ExportRow> rows = exportRows(user.getId());
+        List<FootprintTransferDtos.ExportRow> rows = exportRows(user.getId(), true);
         bundle.setCount(rows.size());
         bundle.setFootprints(rows);
         try {
@@ -83,7 +96,7 @@ public class FootprintTransferService {
     }
 
     public byte[] exportXlsx(User user) {
-        List<FootprintTransferDtos.ExportRow> rows = exportRows(user.getId());
+        List<FootprintTransferDtos.ExportRow> rows = exportRows(user.getId(), false);
         List<FootprintTransferDtos.ExcelRow> excelRows = rows.stream().map(this::toExcelRow).toList();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         EasyExcel.write(out, FootprintTransferDtos.ExcelRow.class)
@@ -97,13 +110,14 @@ public class FootprintTransferService {
         return "footprints-" + safe + "-" + LocalDate.now() + "." + format;
     }
 
-    private List<FootprintTransferDtos.ExportRow> exportRows(Long userId) {
+    private List<FootprintTransferDtos.ExportRow> exportRows(Long userId, boolean includePhotos) {
         List<Footprint> footprints = footprintRepository.findByUserIdOrderByVisitedAtAscIdAsc(userId);
         if (footprints.isEmpty()) {
             return List.of();
         }
-        Map<Long, List<String>> tags = footprintService.tagNamesByFootprintIds(
-                footprints.stream().map(Footprint::getId).toList());
+        List<Long> ids = footprints.stream().map(Footprint::getId).toList();
+        Map<Long, List<String>> tags = footprintService.tagNamesByFootprintIds(ids);
+        Map<Long, List<FootprintTransferDtos.PhotoMeta>> photos = includePhotos ? photoMetadata(userId, ids) : Map.of();
         List<FootprintTransferDtos.ExportRow> rows = new ArrayList<>(footprints.size());
         for (Footprint footprint : footprints) {
             rows.add(FootprintTransferDtos.ExportRow.builder()
@@ -122,22 +136,29 @@ public class FootprintTransferService {
                     .perCapitaCost(footprint.getPerCapitaCost())
                     .source(footprint.getSource())
                     .tags(tags.getOrDefault(footprint.getId(), List.of()))
-                    .photos(photoMeta(footprint.getId()))
+                    .photos(photos.getOrDefault(footprint.getId(), List.of()))
                     .build());
         }
         return rows;
     }
 
-    private List<FootprintTransferDtos.PhotoMeta> photoMeta(Long footprintId) {
-        return photoRepository.findByFootprintIdOrderBySortOrderAscIdAsc(footprintId).stream()
-                .map(photo -> FootprintTransferDtos.PhotoMeta.builder()
+    private Map<Long, List<FootprintTransferDtos.PhotoMeta>> photoMetadata(Long userId, List<Long> ids) {
+        Map<Long, List<FootprintTransferDtos.PhotoMeta>> photos = new HashMap<>();
+        for (int start = 0; start < ids.size(); start += EXPORT_BATCH_SIZE) {
+            List<Long> batch = ids.subList(start, Math.min(start + EXPORT_BATCH_SIZE, ids.size()));
+            for (FootprintPhoto photo :
+                    photoRepository.findByUserIdAndFootprintIdInOrderByFootprintIdAscSortOrderAscIdAsc(userId, batch)) {
+                var metadata = FootprintTransferDtos.PhotoMeta.builder()
                         .originalName(photo.getOriginalName())
                         .contentType(photo.getContentType())
                         .sizeBytes(photo.getSizeBytes())
                         .sortOrder(photo.getSortOrder())
                         .storageKey(photo.getStoredName())
-                        .build())
-                .toList();
+                        .build();
+                photos.computeIfAbsent(photo.getFootprintId(), id -> new ArrayList<>()).add(metadata);
+            }
+        }
+        return photos;
     }
 
     private FootprintTransferDtos.ExcelRow toExcelRow(FootprintTransferDtos.ExportRow row) {
@@ -264,25 +285,18 @@ public class FootprintTransferService {
     private FootprintTransferDtos.ImportReport apply(
             User user, List<FootprintTransferDtos.ExportRow> rows, String mode, int rowOffset) {
         boolean dryRun = MODE_DRYRUN.equals(mode);
-        Map<String, Long> existing = footprintRepository.findByUserIdOrderByVisitedAtAscIdAsc(user.getId())
-                .stream()
-                .collect(Collectors.toMap(
-                        f -> matchKey(f.getVisitedAt(), f.getCityName(), f.getPlaceName()),
-                        Footprint::getId,
-                        (first, second) -> first));
+        Set<Long> tripIds = ownedTripIds(user.getId());
         List<FootprintTransferDtos.ImportError> errors = new ArrayList<>();
         List<Prepared> prepared = new ArrayList<>();
         for (int index = 0; index < rows.size(); index++) {
             int rowNumber = index + rowOffset;
             try {
                 FootprintDtos.FootprintRequest request = toRequest(rows.get(index));
-                validate(request, user.getId());
-                LocalDateTime visitedAt = FootprintService.parseVisitedAt(request.getVisitedAt(), null);
-                if (visitedAt == null) {
-                    throw new BusinessException(400, "到访时间不能为空");
-                }
+                validate(request, tripIds);
+                Footprint values = footprintService.importValues(user.getId(), request.getTripId(), request, false);
                 prepared.add(new Prepared(rowNumber, request,
-                        matchKey(visitedAt, request.getCityName(), request.getPlaceName())));
+                        matchKey(values.getVisitedAt(), values.getCityName(), values.getPlaceName()),
+                        FootprintService.normalizeTagNames(request.getTags())));
             } catch (BusinessException e) {
                 errors.add(FootprintTransferDtos.ImportError.builder()
                         .row(rowNumber)
@@ -297,19 +311,22 @@ public class FootprintTransferService {
 
         int[] counts = new int[3]; // created, updated, skipped
         if (dryRun) {
+            Set<MatchKey> seen = new HashSet<>(existingByKey(user.getId()).keySet());
             // dryrun 按 skip 语义预览：新增 vs 已存在；不写库
             for (Prepared row : prepared) {
-                if (existing.containsKey(row.key())) {
-                    counts[2]++;
-                } else {
+                if (seen.add(row.key())) {
                     counts[0]++;
-                    existing.put(row.key(), 0L);
+                } else {
+                    counts[2]++;
                 }
             }
-        } else if (MODE_OVERWRITE.equals(mode)) {
-            applyOverwrite(user, prepared, existing, counts);
-        } else {
-            applyRowByRow(user, prepared, existing, counts, errors);
+        } else if (!prepared.isEmpty()) {
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+            if (MODE_OVERWRITE.equals(mode)) {
+                counts = applyOverwrite(user.getId(), prepared, transaction);
+            } else {
+                applySkip(user.getId(), prepared, transaction, counts, errors);
+            }
         }
         return FootprintTransferDtos.ImportReport.builder()
                 .mode(mode)
@@ -322,50 +339,140 @@ public class FootprintTransferService {
                 .build();
     }
 
-    private void applyRowByRow(User user, List<Prepared> prepared, Map<String, Long> existing,
-                               int[] counts, List<FootprintTransferDtos.ImportError> errors) {
-        for (Prepared row : prepared) {
-            if (existing.containsKey(row.key())) {
-                counts[2]++;
-                continue;
-            }
+    private void applySkip(Long userId, List<Prepared> rows, TransactionTemplate transaction,
+                           int[] counts, List<FootprintTransferDtos.ImportError> errors) {
+        for (int start = 0; start < rows.size(); start += SKIP_BATCH_SIZE) {
+            List<Prepared> batch = rows.subList(start, Math.min(start + SKIP_BATCH_SIZE, rows.size()));
             try {
-                FootprintDtos.FootprintResponse created =
-                        footprintService.create(user.getId(), row.request());
-                existing.put(row.key(), created.getId());
-                counts[0]++;
-            } catch (BusinessException e) {
-                errors.add(FootprintTransferDtos.ImportError.builder()
-                        .row(row.rowNumber()).message(e.getMessage()).build());
-            } catch (RuntimeException e) {
-                errors.add(FootprintTransferDtos.ImportError.builder()
-                        .row(row.rowNumber()).message("写入失败：" + e.getMessage()).build());
+                addCounts(counts, transaction.execute(status -> writeRows(userId, batch, false)));
+            } catch (RuntimeException ignored) {
+                // 整批回滚后逐行重试，避免把坏行的足迹和标签留在库中；Error 不接。
+                for (Prepared row : batch) {
+                    try {
+                        addCounts(counts, transaction.execute(status -> writeRows(userId, List.of(row), false)));
+                    } catch (BusinessException rowError) {
+                        errors.add(importError(row.rowNumber(), rowError.getMessage()));
+                    } catch (RuntimeException rowError) {
+                        errors.add(importError(row.rowNumber(), writeFailureMessage(rowError)));
+                    }
+                }
             }
         }
     }
 
-    private void applyOverwrite(User user, List<Prepared> prepared, Map<String, Long> existing, int[] counts) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
+    private int[] applyOverwrite(Long userId, List<Prepared> rows, TransactionTemplate transaction) {
         try {
-            template.executeWithoutResult(status -> {
-                for (Prepared row : prepared) {
-                    Long id = existing.get(row.key());
-                    if (id == null) {
-                        FootprintDtos.FootprintResponse created =
-                                footprintService.create(user.getId(), row.request());
-                        existing.put(row.key(), created.getId());
-                        counts[0]++;
-                    } else {
-                        footprintService.replaceForImport(id, user.getId(), row.request());
-                        counts[1]++;
-                    }
-                }
-            });
-        } catch (BusinessException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            throw new BusinessException(400, "导入失败，已整体回滚：" + e.getMessage());
+            return transaction.execute(status -> writeRows(userId, rows, true));
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(400, "写入数据不符合数据库约束，导入已整体回滚");
         }
+    }
+
+    private int[] writeRows(Long userId, List<Prepared> rows, boolean overwrite) {
+        // 匹配键不是唯一约束，同行程导入必须在读取已有足迹之前按账号串行。
+        if (jdbc.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, userId).isEmpty()) {
+            throw new BusinessException(401, "用户不存在");
+        }
+        Map<MatchKey, Long> existing = existingByKey(userId);
+        Set<Long> tripIds = ownedTripIds(userId);
+        Map<String, Long> resolvedTags = new HashMap<>();
+        Map<Long, List<Long>> tagsByFootprint = new LinkedHashMap<>();
+        List<Footprint> updates = new ArrayList<>();
+        Set<Long> updatedIds = new LinkedHashSet<>();
+        int[] counts = new int[3];
+
+        for (Prepared row : rows) {
+            Long id = existing.get(row.key());
+            if (id != null && !overwrite) {
+                counts[2]++;
+                continue;
+            }
+            Long tripId = row.request().getTripId();
+            requireOwnedTrip(tripIds, tripId);
+            Footprint values = footprintService.importValues(userId, tripId, row.request(), id == null);
+            if (id == null) {
+                id = bulkWriter.insert(values);
+                existing.put(row.key(), id);
+                counts[0]++;
+            } else {
+                values.setId(id);
+                updates.add(values);
+                updatedIds.add(id);
+                counts[1]++;
+            }
+            List<Long> tagIds = row.tags().stream()
+                    .map(name -> resolvedTags.computeIfAbsent(name, key -> footprintService.findOrCreateTag(userId, key).getId()))
+                    .distinct().toList();
+            tagsByFootprint.put(id, tagIds);
+        }
+        requireUpdatedFootprintsPresent(userId, updatedIds);
+        bulkWriter.update(updates);
+        bulkWriter.writeTags(List.copyOf(updatedIds), tagsByFootprint);
+        return counts;
+    }
+
+    /**
+     * 覆盖写只更新已有行，但匹配键不是唯一约束：必须按最新已提交数据锁住目标行，
+     * 防止并发删除后 UPDATE 影响 0 行却仍写标签、上报 updated。
+     */
+    private void requireUpdatedFootprintsPresent(Long userId, Set<Long> updatedIds) {
+        if (updatedIds.isEmpty()) {
+            return;
+        }
+        List<Long> targets = updatedIds.stream().sorted().toList();
+        Set<Long> locked = new HashSet<>();
+        for (int start = 0; start < targets.size(); start += LOCK_BATCH_SIZE) {
+            List<Long> batch = targets.subList(start, Math.min(start + LOCK_BATCH_SIZE, targets.size()));
+            String placeholders = batch.stream().map(id -> "?").collect(Collectors.joining(","));
+            Object[] args = new Object[batch.size() + 1];
+            args[0] = userId;
+            for (int i = 0; i < batch.size(); i++) {
+                args[i + 1] = batch.get(i);
+            }
+            locked.addAll(jdbc.queryForList(
+                    "SELECT id FROM footprint WHERE user_id = ? AND id IN (" + placeholders + ") FOR UPDATE",
+                    Long.class, args));
+        }
+        if (locked.size() != updatedIds.size()) {
+            throw new BusinessException(409, "足迹已被并发删除或修改，请重新导入");
+        }
+    }
+
+    private static String writeFailureMessage(RuntimeException error) {
+        if (error instanceof DataIntegrityViolationException) {
+            return "写入失败：数据不符合数据库约束";
+        }
+        String message = error.getMessage();
+        return "写入失败：" + (message == null || message.isBlank()
+                ? error.getClass().getSimpleName() : message);
+    }
+
+    private Map<MatchKey, Long> existingByKey(Long userId) {
+        return footprintRepository.findByUserIdOrderByVisitedAtAscIdAsc(userId).stream()
+                .collect(Collectors.toMap(
+                        f -> matchKey(f.getVisitedAt(), f.getCityName(), f.getPlaceName()),
+                        Footprint::getId,
+                        (first, second) -> first));
+    }
+
+    private Set<Long> ownedTripIds(Long userId) {
+        return new HashSet<>(tripRepository.findIdsByUserId(userId));
+    }
+
+    private static void requireOwnedTrip(Set<Long> tripIds, Long tripId) {
+        if (tripId != null && !tripIds.contains(tripId)) {
+            throw new BusinessException(404, "行程不存在或无权访问");
+        }
+    }
+
+    private static void addCounts(int[] counts, int[] batch) {
+        for (int i = 0; i < counts.length; i++) {
+            counts[i] += batch[i];
+        }
+    }
+
+    private static FootprintTransferDtos.ImportError importError(int row, String message) {
+        return FootprintTransferDtos.ImportError.builder().row(row).message(message).build();
     }
 
     private FootprintDtos.FootprintRequest toRequest(FootprintTransferDtos.ExportRow row) {
@@ -388,7 +495,7 @@ public class FootprintTransferService {
         return request;
     }
 
-    private void validate(FootprintDtos.FootprintRequest request, Long userId) {
+    private void validate(FootprintDtos.FootprintRequest request, Set<Long> tripIds) {
         if (request.getVisitedAt() == null || request.getVisitedAt().isBlank()) {
             throw new BusinessException(400, "到访时间不能为空");
         }
@@ -400,7 +507,7 @@ public class FootprintTransferService {
                     .collect(Collectors.joining("；"));
             throw new BusinessException(400, message);
         }
-        footprintService.validateForImport(userId, request);
+        requireOwnedTrip(tripIds, request.getTripId());
     }
 
     private static List<String> parseTags(String raw) {
@@ -418,14 +525,17 @@ public class FootprintTransferService {
     }
 
     /** 匹配键：到访时间（秒）+ 城市 + 地点，大小写/空白归一；导入的「同一条」按此判定 */
-    private static String matchKey(LocalDateTime visitedAt, String cityName, String placeName) {
-        return visitedAt.withNano(0) + "|" + normalize(cityName) + "|" + normalize(placeName);
+    private static MatchKey matchKey(LocalDateTime visitedAt, String cityName, String placeName) {
+        return new MatchKey(visitedAt.withNano(0), normalize(cityName), normalize(placeName));
     }
 
     private static String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
-    private record Prepared(int rowNumber, FootprintDtos.FootprintRequest request, String key) {
+    private record MatchKey(LocalDateTime visitedAt, String city, String place) {
+    }
+
+    private record Prepared(int rowNumber, FootprintDtos.FootprintRequest request, MatchKey key, List<String> tags) {
     }
 }

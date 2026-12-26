@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -197,6 +198,7 @@ class MySqlFootprintTransferRoundTripTest {
         assertThat(countRows("footprint_photo")).isZero();
         assertThat(countTags(userId)).isEqualTo(TAGS.size());
         assertThat(countRows("footprint_tag")).isEqualTo(ROWS);
+        assertTagAssociations(userId);
 
         // 抽样回读：500 字符 + emoji 完整、null 字段保持 null、visited_at 秒级一致
         assertThat((String) readFootprint(userId, placeName(ROW_FULL_NOTE)).get("note"))
@@ -322,6 +324,7 @@ class MySqlFootprintTransferRoundTripTest {
                 .as("原照片元数据仍挂在同一条足迹上（覆盖是原地更新，不重建）").isEqualTo(1);
         assertThat(countTags(userId)).as("覆盖回导不得重复创建标签").isEqualTo(TAGS.size());
         assertThat(countRows("footprint_tag")).isEqualTo(ROWS);
+        assertTagAssociations(userId);
         assertThat((String) readFootprint(userId, placeName(ROW_FULL_NOTE)).get("note"))
                 .as("覆盖回导后 500 字符备注仍完整")
                 .isEqualTo(FULL_LENGTH_NOTE);
@@ -453,6 +456,17 @@ class MySqlFootprintTransferRoundTripTest {
     private static MockMultipartFile jsonFile(byte[] bytes) {
         return new MockMultipartFile(
                 "file", "footprints-mysql-it.json", "application/json", bytes);
+    }
+
+    private void assertTagAssociations(long userId) {
+        List<String> tags = jdbc.queryForList("""
+                SELECT t.name FROM footprint f
+                JOIN footprint_tag l ON l.footprint_id = f.id
+                JOIN tag t ON t.id = l.tag_id AND t.user_id = f.user_id
+                WHERE f.user_id = ? ORDER BY f.visited_at, f.id
+                """, String.class, userId);
+        assertThat(tags).containsExactlyElementsOf(
+                IntStream.range(0, ROWS).mapToObj(i -> TAGS.get(i % TAGS.size())).toList());
     }
 
     private static long elapsedMillis(long startedNanos) {

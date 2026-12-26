@@ -248,9 +248,11 @@
 - **修复**：`agent_run_spend` 按 `user_id = ? OR run_id IN (本人的 agent_run)` 删——快照的 `user_id` 只是冗余列（ctx 无用户时为空，归属只能从 run 推），`user_id` 分支兜住 run 已被 14 天保留期清走、快照落单的行；`trip_budget` 按 `trip_id IN (本人的 trip)` 删。两者都在父表之前执行；`DeletionResult.deletedRows` 多出这两个键。
 - **回归形态**：`service.AbstractAccountDeletionResidueTest` 是 H2 / MySQL 共用基类，`AccountDeletionResidueTest`（H2，普通 `mvn test`）与 `migration.MySqlAccountDeletionResidueTest`（MySQL 孪生，`MYSQL_IT=true`，一次性库用后 DROP；随 `scripts/mysql-it.ps1` 与 CI `mysql-migration` job 执行）只是给出各自的豁免清单。四道断言：覆盖守卫（schema 里每张表要么进 seed、要么被豁免，集合相等）、逐表残留（按注销前记下的行键计数，A 必须为 0）、删除报告（`deletedRows` 覆盖每张 seed 表）、隔离（B 逐行保留）。新增实体表不再依赖人工维护清单：多一张表，守卫直接红。
 - **真实 MySQL 复核读数**：修复前 `schema=42 seeded=35 residue={agent_run_spend=1, trip_budget=1}`，修复后 `residue={}`；H2 同红同绿（`schema=35`）。完整读数与一次性库名见 [ACCEPTANCE](../ACCEPTANCE.md) §5。
+- **注销 SQL 执行计划**：`agent_run_spend`、`operation_history`、`expense` 现在按行的 `user_id` 和父记录归属分两次删除。两次删除同事务，重叠的行只计一次。MySQL 合成负载证实三表从全表扫描改为使用现有索引。详见 [隔离补验](../ACCEPTANCE.md#隔离补验)。
 - **注销仍不覆盖的范围**（边界，不是缺陷）：
   - **6 张退役表**（`daily_report` / `mail_item` / `meeting_minutes` / `invoice` / `learning_artifact` / `health_record`，办公 / 学习 / 健康产品线）：V1 基线建的，没有实体与接口，Flyway 永远不会删它们。注销 API 不碰；H2 测试库（create-drop）里根本不存在，只有 Flyway 管理的真实库才有，孪生用例把它们显式豁免。历史库若仍有某用户的数据，按 `scripts/cleanup-legacy-tables.sql` 先只读盘点、备份后手工删（runbook 附录 D）。
-  - **账号级导出 `AccountExportService` 的范围落后于注销**：目前只导出 trip / itinerary_item / expense / memo / schedule_item / 会话 / 个人知识库文档（`rag_document`）/ 行程照片清单。注销会删、但导出**没有**的用户数据：足迹与足迹照片（`footprint` / `footprint_photo`）、标签（`tag` / `footprint_tag`）、日记与日记照片（`travel_diary` / `travel_diary_photo`）、心愿单（`wishlist`）、行程城市与地点（`trip_city` / `trip_place`）、分类预算（`trip_budget`）、行程事件（`trip_event`）、个人资料 V41（`users.bio` / `avatar_key`）、知识库版本与分块（`rag_document_version` / `rag_chunk`）。类注释写的是「范围与 AccountDeletionService 对齐，避免能导出但注销不删或反过来」，当前「注销删了但导不出」这一侧不成立——用户注销前拿不回这部分数据。
+
+- **账号导出 v2**覆盖 22 张本人业务表。操作历史快照、Agent 运行及重放日志、确认与投递内部状态、限额计数、可重建的知识库分块与向量共 13 张表，逐项记录在 H2/MySQL 共用的覆盖测试中。头像及照片提供本人可访问的地址和元数据，用户可在注销前另存原文件。提供访问地址的字段采用白名单，口令、令牌和内部对象键不进入账号导出。
 
 ### 5.2 上线分级与剩余缺口（2026-12-03 复核）
 
@@ -260,13 +262,13 @@
 | B 受控灰度 | **未具备** | 下表 #1–#3 |
 | C 公网 v1 | **未具备** | B 全部 + 下表 #4–#7 |
 
-已关闭的缺口（成果落地、MySQL 8.4 全量迁移与备份恢复、容器冷启动、GitHub 安全开关、LLM 连压测、高德真实链路、账号级数据导出、注销逐表残留、Linux 视觉基线、航班与搜索真实 provider 验收）的读数见 [ACCEPTANCE](../ACCEPTANCE.md) 与 git 历史。
+已关闭的缺口（成果落地、MySQL 8.4 全量迁移与备份恢复、GitHub 安全开关、LLM 连压测、高德真实链路、账号级数据导出、注销逐表残留、Linux 视觉基线、航班与搜索真实 provider 验收）的读数见 [ACCEPTANCE](../ACCEPTANCE.md) 与 git 历史。
 
 | # | 缺口 | 现状 | 关闭动作 | 归属 |
 | --- | --- | --- | --- | --- |
-| 1 | 告警真实渠道送达 | 2026-12-03 复跑本地 Sink 13/13 PASS（critical 9.4s 送达、抑制生效、resolved 249.6s 受 group_interval 约束）；真实渠道仍 **BLOCKED**：`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，主/备值班人未定（[ACCEPTANCE](../ACCEPTANCE.md) §2） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 值班人在真实渠道确认收到 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
-| 2 | 生产 Key 容器内复验 | compose 已透传航班 / 搜索的开关、Key 与配额（2026-12-03 `docker compose config` 校验通过）；本机 Docker Desktop 的 WSL 服务被禁用（`WSL/ERROR_SERVICE_DISABLED`），daemon 起不来，容器内实跑 **BLOCKED**；生产 Key 仍未提供 | 在可用 Docker 主机上用生产 `.env` → `docker compose up -d` → `/api/system/status` 逐项核对 | 工程（需生产 Key + 可用 Docker） |
-| 3 | RTO/RPO 目标值 | 单机实测（48.8 MB / 28 表）：dump 1.01–1.25s、restore 4.06–5.07s、应用 validate 12.09s，技术 RTO≈16s；建议灰度 RTO ≤30min / RPO ≤1h（小时级全量 + 异机保留），公网 RTO ≤15min / RPO ≤15min（需 binlog/PITR + 自动切换，当前单机不具备）；**目标值待业务确认**，见 [runbook](../operations/runbook.md) 附录 E | 业务确认后写入发布记录，并落地定时备份与异机保留 | 运营方 / 工程 |
+| 1 | 告警真实渠道送达 | 2026-12-19 复核仍 **BLOCKED**：`ALERT_WEBHOOK_CRITICAL/WARNING/INFO` 全为空，主/备值班人未提供；脚本与路由已覆盖三档 firing / resolved（info 按 30 分钟 `group_interval`） | 填 3 个真实 webhook → `scripts/alert-routing-drill.ps1 -Mode synthetic` → 主/备值班人在真实渠道确认 critical / warning / info 的 firing 与 resolved | 运营方给 webhook 与主/备值班人；工程跑演练 |
+| 2 | 生产容器冷启动、迁移与回滚 | 2026-12-19 复核 **BLOCKED**：只有 Docker CLI，daemon 不可用，WSL 服务被禁用；无真实 `.env.production` 与生产域名。本机 JVM 证书链验证通过（SAN `mysql` + JKS 信任库，MySQL TLSv1.3，Flyway validate 41 条；无信任库时 PKIX 拒绝），但**不是容器验收** | 提供可用 Docker 主机与真实 `.env.production`；通过挂载覆盖 `mysql` 主机名的服务端证书/CA，并让后端 JVM 信任签发 CA；先跑 `scripts/production-preflight.ps1`，再冷启动、迁移、回滚复验 | 运营方 / 工程 |
+| 3 | RTO/RPO 目标值 | 2026-12-19 真实 OSS 异机恢复演练通过：RTO 71.19 s、取回时备份年龄 21 s（单次，42 表）；需求目标为灰度 RTO ≤30 min / RPO ≤1 h。自动每小时备份、异机保留与最近成功时间监控尚未部署，业务签收记录待回填；公网目标 RTO ≤15 min / RPO ≤15 min 仍需 binlog/PITR 与自动切换 | 部署定时备份与监控，保持连续达标后由业务签收并写入发布记录，见 [runbook](../operations/runbook.md) 附录 E | 运营方 / 工程 |
 | 4 | 法务与许可 | `docs/legal/` 已随文档精简删除；隐私政策 5 个占位（运营主体 / 注册地址 / 隐私邮箱 / 生效日期 / 版本号）、留存期等 5 项裁定、许可证路线均未定（签署单见 git 历史 `2bc4c3d^:docs/legal/signoff-sheet.md`） | 法务定稿 → 回填占位 → 隐私页上线 | 运营方 / 法务（外部） |
 | 5 | 生产环境 | 主机 / 域名 / 备案 / TLS 证书在仓库内无记录；`.env.production.example` 的 `CORS_ALLOWED_ORIGINS` 仍是占位域名 | 确定部署目标；面向国内公网需先完成 ICP 备案 | 运营方 |
 | 6 | 发布记录与生产回滚 | 回滚只在本机演练过（N-1 jar，RTO≈15 s，无需恢复数据库） | 生产环境回滚一次；发布记录写 commit / 迁移版本 / 门禁链接 / 真实验收结果 / 已知风险 | 工程（#5 就绪后） |

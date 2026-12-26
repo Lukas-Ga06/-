@@ -5,8 +5,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -29,6 +32,7 @@ import java.util.Locale;
  * 与本类检查的"不安全配置"是两回事，不要混进 fail-fast。
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class SecurityStartupGuard implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityStartupGuard.class);
@@ -86,6 +90,9 @@ public class SecurityStartupGuard implements ApplicationRunner {
             violations.add("cookie-secure=false（HTTPS 部署应设 COOKIE_SECURE=true）："
                     + "登录 Cookie 无 Secure 属性，http 下可被嗅探");
         }
+        if (!StringUtils.hasText(environment.getProperty("travel.jwt.secret"))) {
+            violations.add("缺少 JWT_SECRET，重启后全部登录态将失效");
+        }
 
         if (!failOnInsecure) {
             for (String violation : violations) {
@@ -94,7 +101,7 @@ public class SecurityStartupGuard implements ApplicationRunner {
             return;
         }
         if (violations.isEmpty()) {
-            log.info("[SECURITY] 生产配置体检通过：demo 账号关闭 / Cookie Secure / H2 控制台关闭（profile={}）",
+            log.info("[SECURITY] 生产配置体检通过：demo 账号关闭 / Cookie Secure / H2 控制台关闭 / JWT 密钥已提供（profile={}）",
                     profileText);
             return;
         }
