@@ -38,6 +38,15 @@ class ReplanScopeTest {
         assertThat(ReplanScope.fits(item(1, 13, 14, ItineraryItem.TYPE_ATTRACTION, null), List.of(running))).isTrue();
     }
 
+    @Test
+    void parsesNumericDaysWithoutAcceptingOutOfRangeValues() {
+        ReplanScope third = ReplanScope.of(trip, "调整第003天", null, now);
+        assertThat(third.day()).isEqualTo(3);
+        assertThat(third.valid()).isTrue();
+        assertThat(ReplanScope.of(trip, "调整第999天", null, now).valid()).isFalse();
+        assertThat(ReplanScope.of(trip, "调整第0天", null, now).valid()).isFalse();
+    }
+
     private ItineraryItem item(int day, int start, int end, String type, String status) {
         var date = trip.getStartDate().plusDays(day - 1L);
         return ItineraryItem.builder().dayIndex(day).startTime(date.atTime(start, 0))

@@ -80,8 +80,10 @@ record ReplanScope(Trip trip, Integer day, int fromHour, int untilHour,
         var ordinal = DAY.matcher(clause);
         if (ordinal.find()) {
             String number = ordinal.group(1);
-            return Character.isDigit(number.charAt(0)) ? Integer.valueOf(number)
-                    : "一二三四五六七八九十".indexOf(number) + 1;
+            if (number.charAt(0) >= '0' && number.charAt(0) <= '9') {
+                return number.chars().reduce(0, (day, digit) -> day * 10 + (digit - '0'));
+            }
+            return "一二三四五六七八九十".indexOf(number) + 1;
         }
         int offset = MessageParser.relativeDayOffset(clause);
         if (offset != MessageParser.NO_RELATIVE_DATE) {
