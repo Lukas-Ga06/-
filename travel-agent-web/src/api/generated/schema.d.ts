@@ -1542,6 +1542,7 @@ export interface components {
             confirmation?: components["schemas"]["ConfirmationRequest"];
             diff?: components["schemas"]["PlanDiff"];
             execution?: components["schemas"]["ExecutionSummary"];
+            failureCode?: string;
             focus?: components["schemas"]["AgentFocus"];
             intent?: string;
             message?: string;
@@ -2487,6 +2488,7 @@ export interface components {
             budgetAfter?: number;
             budgetBefore?: number;
             changes?: components["schemas"]["DiffChange"][];
+            retainedItems?: components["schemas"]["RetainedItem"][];
         };
         PlanIssue: {
             message?: string;
@@ -2580,6 +2582,15 @@ export interface components {
             serverTime?: string;
         };
         RenameConversationRequest: {
+            title?: string;
+        };
+        RetainedItem: {
+            /** Format: int32 */
+            dayIndex?: number;
+            /** Format: int64 */
+            id?: number;
+            startTime?: string;
+            status?: string;
             title?: string;
         };
         RollbackResult: {

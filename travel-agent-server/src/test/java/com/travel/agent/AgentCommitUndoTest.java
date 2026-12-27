@@ -149,6 +149,8 @@ class AgentCommitUndoTest extends IntegrationTestSupport {
                 .build();
 
         var preview = executorAgent.preview(plan, trip);
+        assertThat(preview.getDiff().getRetainedItems()).singleElement()
+                .satisfies(item -> assertThat(item.id()).isEqualTo(retained.getId()));
         assertThat(preview.getDiff().getBudgetBefore()).isEqualByComparingTo("1900");
         assertThat(preview.getDiff().getBudgetAfter()).isEqualByComparingTo("1680.01");
         assertThat(itemRepository.findById(modified.getId()).orElseThrow().getCost()).isEqualByComparingTo("600");

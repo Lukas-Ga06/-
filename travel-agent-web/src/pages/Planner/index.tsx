@@ -58,6 +58,8 @@ export default function Planner() {
   const streaming = useAgentStore((s) => s.streaming);
   const messages = useAgentStore((s) => s.messages);
   const pendingConfirm = useAgentStore((s) => s.pendingConfirm);
+  const canRegenerate = useAgentStore((s) => s.pendingRequest != null);
+  const regenerate = useAgentStore((s) => s.regenerate);
   const confirm = useAgentStore((s) => s.confirm);
   const cancel = useAgentStore((s) => s.cancel);
   const committedTripId = useAgentStore((s) => s.committedTripId);
@@ -332,6 +334,7 @@ export default function Planner() {
       <PlanDiff
         open={!!pendingConfirm}
         result={pendingConfirm}
+        onRegenerate={canRegenerate ? regenerate : undefined}
         onConfirm={(acknowledgeIssues?: boolean) => {
           confirm(acknowledgeIssues);
         }}

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PlanDiff from './index';
 import type { AgentResult } from '../../types/agent';
 import type { TransportCompareResult } from '../../types/transport';
@@ -351,5 +351,77 @@ describe('PlanDiff · 黄历（confirmation.almanac）', () => {
     await waitFor(() => expect(screen.getByTestId('plan-diff-dialog')).toBeTruthy());
     expect(screen.queryByTestId('plan-diff-almanac')).toBeNull();
     expect(screen.queryByTestId('almanac-card')).toBeNull();
+  });
+});
+
+describe('行程确认与失效', () => {
+  it('区分保留与修改，并显示精确到分的前后预算和差额', () => {
+    render(
+      <PlanDiff
+        open
+        result={result({
+          diff: {
+            retainedItems: [{ id: 10, title: '已入住的酒店', status: 'COMPLETED', dayIndex: 1 }],
+            changes: [
+              {
+                type: 'MODIFY',
+                itemId: 11,
+                title: '午餐',
+                dayIndex: 2,
+                startTime: '2026-12-27T12:00:00',
+              },
+            ],
+            budgetBefore: 1900,
+            budgetAfter: 1680.01,
+          },
+        })}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const retained = within(screen.getByRole('region', { name: '保留安排' }));
+    const adjusted = within(screen.getByRole('region', { name: '本次调整' }));
+    expect(retained.getByText('已入住的酒店')).toBeTruthy();
+    expect(retained.getByText('已完成')).toBeTruthy();
+    expect(adjusted.queryByText('已入住的酒店')).toBeNull();
+    expect(adjusted.getByText('修改')).toBeTruthy();
+    expect(adjusted.getByText('第 2 天 · 12:00')).toBeTruthy();
+    expect(screen.getByText('¥1,900.00')).toBeTruthy();
+    expect(screen.getByText('¥1,680.01')).toBeTruthy();
+    expect(screen.getByText('减少 ¥219.99')).toBeTruthy();
+  });
+
+  it('保留零费用语义，缺失金额时提示未提供', () => {
+    render(
+      <PlanDiff
+        open
+        result={result({ diff: { changes: [], budgetBefore: null, budgetAfter: 0 } })}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByText('未提供')).toBeTruthy();
+    expect(screen.getByText('¥0.00')).toBeTruthy();
+    expect(screen.queryByText('费用不变')).toBeNull();
+  });
+
+  it('失效后移除提交按钮，只响应用户点击重新生成', () => {
+    const onRegenerate = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <PlanDiff
+        open
+        result={result({ failureCode: 'PLAN_INVALIDATED', message: '行程已变化，请重新生成。' })}
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+        onRegenerate={onRegenerate}
+      />,
+    );
+    expect(screen.getByText('方案已失效')).toBeTruthy();
+    expect(screen.queryByTestId('plan-diff-confirm')).toBeNull();
+    expect(onRegenerate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '重新生成方案' }));
+    expect(onRegenerate).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

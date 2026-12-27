@@ -22,6 +22,8 @@ export default function AssistantDrawer() {
   const send = useAgentStore((s) => s.send);
   const streaming = useAgentStore((s) => s.streaming);
   const pendingConfirm = useAgentStore((s) => s.pendingConfirm);
+  const canRegenerate = useAgentStore((s) => s.pendingRequest != null);
+  const regenerate = useAgentStore((s) => s.regenerate);
   const confirm = useAgentStore((s) => s.confirm);
   const cancel = useAgentStore((s) => s.cancel);
   const setScope = useAgentStore((s) => s.setScope);
@@ -86,7 +88,8 @@ export default function AssistantDrawer() {
         <PlanDiff
           open={!!pendingConfirm}
           result={pendingConfirm}
-          onConfirm={() => confirm()}
+          onRegenerate={canRegenerate ? regenerate : undefined}
+          onConfirm={(acknowledgeIssues) => void confirm(acknowledgeIssues)}
           onCancel={() => cancel()}
           loading={streaming}
         />

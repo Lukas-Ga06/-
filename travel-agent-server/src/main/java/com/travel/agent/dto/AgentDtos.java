@@ -20,6 +20,7 @@ public class AgentDtos {
     public static final String STATUS_COMPLETED = "COMPLETED";
     public static final String STATUS_NEED_CONFIRMATION = "NEED_CONFIRMATION";
     public static final String STATUS_FAILED = "FAILED";
+    public static final String FAILURE_PLAN_INVALIDATED = "PLAN_INVALIDATED";
 
     @Data
     @Builder
@@ -31,6 +32,7 @@ public class AgentDtos {
         private String message;
         private String intent;
         private String status;
+        private String failureCode;
         private AgentFocus focus;
         private PlanDiff diff;
         private BudgetSummary budget;
@@ -129,8 +131,12 @@ public class AgentDtos {
     @AllArgsConstructor
     public static class PlanDiff {
         private List<DiffChange> changes;
+        private List<RetainedItem> retainedItems;
         private BigDecimal budgetBefore;
         private BigDecimal budgetAfter;
+    }
+
+    public record RetainedItem(Long id, String title, Integer dayIndex, String startTime, String status) {
     }
 
     @Data

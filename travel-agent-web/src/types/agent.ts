@@ -21,8 +21,17 @@ export interface DiffChange {
   startTime?: string | null;
 }
 
+export interface RetainedPlanItem {
+  id: number;
+  title?: string | null;
+  dayIndex?: number | null;
+  startTime?: string | null;
+  status?: string | null;
+}
+
 export interface PlanDiffDTO {
   changes: DiffChange[];
+  retainedItems?: RetainedPlanItem[] | null;
   budgetBefore: number | null;
   budgetAfter: number | null;
 }
@@ -97,6 +106,7 @@ export interface AgentResult {
   message: string;
   intent?: string | null;
   status: string; // COMPLETED / NEED_CONFIRMATION / FAILED
+  failureCode?: string | null;
   focus?: AgentFocus | null;
   diff?: PlanDiffDTO | null;
   budget?: BudgetSummaryDTO | null;

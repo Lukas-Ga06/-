@@ -87,6 +87,7 @@ public class PlanConfirmationService {
             return AgentDtos.AgentResult.builder()
                     .planId(planId)
                     .status(AgentDtos.STATUS_FAILED)
+                    .failureCode(AgentDtos.FAILURE_PLAN_INVALIDATED)
                     .message("确认会话不存在或已过期，请重新发起请求。")
                     .build();
         }
@@ -133,6 +134,7 @@ public class PlanConfirmationService {
                             .planId(planId)
                             .tripId(pending.tripId())
                             .status(AgentDtos.STATUS_FAILED)
+                            .failureCode(AgentDtos.FAILURE_PLAN_INVALIDATED)
                             .message(pending.tripId() == null
                                     ? "日程在你确认前已经发生变化（新增、删除或改时间），这份方案已失效，请重新发起。"
                                     : "行程在你确认前已经发生变化（安排、预算或日期被修改），这份方案已失效，请重新发起调整。")

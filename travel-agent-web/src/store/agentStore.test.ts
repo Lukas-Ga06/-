@@ -424,6 +424,7 @@ describe('agentStore · V2.2 运行追踪与执行同步', () => {
     paramsRef.current = null;
     clearConversationSpy.mockClear();
     confirmPlanMock.mockReset();
+    vi.mocked(cancelPlan).mockClear();
   });
 
   it('run 事件记录 currentRun，并把事件追加进 activity 时间线', () => {
@@ -565,30 +566,69 @@ describe('agentStore · V2.2 运行追踪与执行同步', () => {
     expect(confirmPlanMock).toHaveBeenCalledWith('plan-1', hash, true);
   });
 
-  it('确认遇到 409 时给出「此行程已在其他位置更新」，并且不丢弃待确认方案（阶段 D）', async () => {
-    confirmPlanMock.mockRejectedValue(
-      Object.assign(new Error('数据已被其他操作修改，请刷新后重试'), { status: 409 }),
-    );
-    useAgentStore.getState().send({ message: '安排' });
+  it.each([409, 404])('确认遇到 %s 后，只能重新生成原需求', async (status) => {
+    confirmPlanMock.mockRejectedValue(Object.assign(new Error('确认冲突'), { status }));
+    useAgentStore.getState().setScope('trip:42');
+    useAgentStore.getState().send({ message: '只调整第二天下午', tripId: 42, currentDay: 2 });
     handlersRef.current?.onComplete?.(
       completedResult({
         status: 'NEED_CONFIRMATION',
-        planId: 'plan-3',
-        confirmation: { planId: 'plan-3', summary: '新增 2 项', riskLevel: 'LOW' },
+        planId: 'plan-old',
+        confirmation: { planId: 'plan-old', summary: '调整 2 项', riskLevel: 'LOW' },
       }),
     );
 
-    const result = await useAgentStore.getState().confirm();
-
-    expect(result).toBeNull();
-    // 冲突不是「服务端故障」：方案还在，用户刷新行程后可以重新确认
-    expect(useAgentStore.getState().pendingConfirm?.planId).toBe('plan-3');
+    expect(await useAgentStore.getState().confirm()).toBeNull();
+    expect(useAgentStore.getState().pendingConfirm?.failureCode).toBe('PLAN_INVALIDATED');
     expect(useAgentStore.getState().streaming).toBe(false);
-    const messages = useAgentStore.getState().messages;
-    const last = messages[messages.length - 1];
-    expect(last?.role).toBe('assistant');
-    expect(last?.content).toContain('此行程已在其他位置更新');
-    expect(last?.content).toContain('本次提交未生效');
+    expect(useAgentStore.getState().messages.slice(-1)[0]?.content).toContain('本次提交未生效');
+    await useAgentStore.getState().confirm();
+    expect(confirmPlanMock).toHaveBeenCalledTimes(1);
+
+    useAgentStore.getState().regenerate();
+    expect(paramsRef.current).toMatchObject({
+      message: '只调整第二天下午',
+      tripId: 42,
+      currentDay: 2,
+    });
+    expect(useAgentStore.getState().pendingConfirm).toBeNull();
+    handlersRef.current?.onComplete?.(
+      completedResult({ status: 'NEED_CONFIRMATION', planId: 'plan-new' }),
+    );
+    expect(useAgentStore.getState().pendingConfirm?.planId).toBe('plan-new');
+    expect(useAgentStore.getState().pendingConfirm?.failureCode).toBeUndefined();
+  });
+
+  it('识别业务失效响应，取回的历史方案缺少原请求时只在本地关闭', async () => {
+    confirmPlanMock.mockResolvedValue(
+      completedResult({
+        status: 'FAILED',
+        failureCode: 'PLAN_INVALIDATED',
+        message: '确认会话不存在或已过期。',
+      }),
+    );
+    useAgentStore
+      .getState()
+      .restorePending(completedResult({ status: 'NEED_CONFIRMATION', planId: 'restored' }));
+    await useAgentStore.getState().confirm();
+
+    expect(useAgentStore.getState().pendingConfirm?.failureCode).toBe('PLAN_INVALIDATED');
+    expect(useAgentStore.getState().pendingRequest).toBeNull();
+    useAgentStore.getState().regenerate();
+    expect(paramsRef.current).toBeNull();
+    await useAgentStore.getState().cancel();
+    expect(cancelPlan).not.toHaveBeenCalled();
+    expect(useAgentStore.getState().pendingConfirm).toBeNull();
+  });
+
+  it('网络错误保留原方案供用户重试', async () => {
+    confirmPlanMock.mockRejectedValue(new Error('网络暂不可用'));
+    useAgentStore
+      .getState()
+      .restorePending(completedResult({ status: 'NEED_CONFIRMATION', planId: 'retry' }));
+    await useAgentStore.getState().confirm();
+    expect(useAgentStore.getState().pendingConfirm?.planId).toBe('retry');
+    expect(useAgentStore.getState().pendingConfirm?.failureCode).toBeUndefined();
   });
 
   it('setLastExecution 覆盖执行结果（重试成功后由面板回写）', () => {

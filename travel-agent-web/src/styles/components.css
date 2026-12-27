@@ -258,6 +258,24 @@
    Diff 弹窗
    ============================================================ */
 
+.plan-arrangements {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.plan-arrangements h3 {
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.plan-arrangements h3 span {
+  margin-inline-start: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .diff-row {
   display: flex;
   align-items: center;
@@ -276,13 +294,29 @@
   background: rgba(52, 199, 89, 0.09);
 }
 
+.diff-row.modify,
+.diff-row.retained {
+  background: var(--surface-2);
+}
+
+.diff-row .dr-content {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.diff-row .dr-detail {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
 .diff-row .dr-icon {
   width: 21px;
   height: 21px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--ink-2);
   font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
@@ -290,24 +324,32 @@
 
 .diff-row.remove .dr-icon {
   background: var(--red);
+  color: #fff;
 }
 
 .diff-row.add .dr-icon {
   background: var(--green);
+  color: #fff;
 }
 
 .diff-row .dr-title {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .diff-row .dr-extra {
   margin-left: auto;
   color: var(--ink-3);
   font-size: 12px;
-  flex-shrink: 0;
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 8px;
   align-items: center;
+}
+
+.diff-row .dr-extra .ant-tag {
+  margin-inline-end: 0;
 }
 
 .diff-budget-box {
@@ -315,9 +357,10 @@
   padding: 13px 16px;
   border-radius: var(--radius-md);
   background: rgba(0, 122, 255, 0.06);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px 12px;
   align-items: center;
-  justify-content: space-between;
 }
 
 .diff-budget-box .db-label {
@@ -326,8 +369,16 @@
 }
 
 .diff-budget-box .db-value {
-  font-size: 21px;
+  font-size: clamp(14px, 3.7vw, 21px);
+  overflow-wrap: anywhere;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-budget-delta {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 

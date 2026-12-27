@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Checkbox, Modal, Tag } from 'antd';
 import {
   ArrowRightOutlined,
+  CheckOutlined,
   CloseOutlined,
   DiffOutlined,
   DownOutlined,
@@ -12,6 +13,7 @@ import {
   UpOutlined,
 } from '@ant-design/icons';
 import type { AgentResult, DiffChange } from '../../types/agent';
+import { itineraryStatusLabel } from '../../types/trip';
 import CitationList from '../CitationList';
 import TransportCompareCard from '../TransportCompareCard';
 import AlmanacCard from '../AlmanacCard';
@@ -26,6 +28,7 @@ interface Props {
    */
   onConfirm: (acknowledgeIssues?: boolean) => void;
   onCancel: () => void;
+  onRegenerate?: () => void;
   loading?: boolean;
 }
 
@@ -34,31 +37,57 @@ function shortHash(hash: string): string {
   return hash.length > 16 ? `${hash.slice(0, 8)}…${hash.slice(-8)}` : hash;
 }
 
+const amount = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function costText(value: number | null | undefined) {
+  return value == null ? '未提供' : `¥${amount.format(value)}`;
+}
+
+function timeLabel(day?: number | null, start?: string | null) {
+  const time = start?.match(/T(\d{2}:\d{2})/)?.[1];
+  return [day == null ? null : `第 ${day} 天`, time].filter(Boolean).join(' · ');
+}
+
 function renderChange(c: DiffChange, key: number) {
   const isRemove = c.type === 'REMOVE';
   const isModify = c.type === 'MODIFY';
   return (
-    <div key={key} className={`diff-row ${isRemove ? 'remove' : 'add'}`}>
+    <div key={key} className={`diff-row ${isRemove ? 'remove' : isModify ? 'modify' : 'add'}`}>
       <span className="dr-icon" aria-hidden="true">
         {isRemove ? <CloseOutlined /> : isModify ? <EditOutlined /> : <PlusOutlined />}
       </span>
-      <span className="dr-title">{c.title}</span>
-      {c.detail && !isRemove && (
-        <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>{c.detail}</span>
-      )}
+      <div className="dr-content">
+        <span className="dr-title">{c.title}</span>
+        {c.detail && !isRemove && <span className="dr-detail">{c.detail}</span>}
+      </div>
       <span className="dr-extra">
-        {c.cost != null && c.cost > 0 && <span>¥{c.cost}</span>}
-        {c.dayIndex != null && <Tag style={{ marginInlineEnd: 0 }}>Day {c.dayIndex}</Tag>}
+        <Tag>{isRemove ? '移除' : isModify ? '修改' : '新增'}</Tag>
+        {timeLabel(c.dayIndex, c.startTime)}
+        {c.cost != null && <span>{costText(c.cost)}</span>}
       </span>
     </div>
   );
 }
 
 /** Plan Diff：任何 AI 修改都不直接覆盖，先 Diff → 确认 → Commit */
-export default function PlanDiff({ open, result, onConfirm, onCancel, loading }: Props) {
+export default function PlanDiff({
+  open,
+  result,
+  onConfirm,
+  onCancel,
+  onRegenerate,
+  loading,
+}: Props) {
   const changes = result?.diff?.changes ?? [];
-  const before = result?.diff?.budgetBefore ?? 0;
-  const after = result?.diff?.budgetAfter ?? 0;
+  const retained = result?.diff?.retainedItems;
+  const before = result?.diff?.budgetBefore ?? result?.budget?.previousTotal;
+  const after = result?.diff?.budgetAfter ?? result?.budget?.total;
+  const delta =
+    before == null || after == null ? null : Math.round(after * 100) - Math.round(before * 100);
+  const invalidated = result?.failureCode === 'PLAN_INVALIDATED';
   const highRisk = result?.confirmation?.riskLevel === 'HIGH';
   const warnings = result?.warnings ?? [];
   const contentHash = result?.confirmation?.contentHash;
@@ -86,6 +115,24 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
   if (ackSeed.open !== open || ackSeed.planId !== result?.planId) {
     setAckSeed({ open, planId: result?.planId });
     setAck(false);
+  }
+
+  if (invalidated) {
+    return (
+      <Modal
+        open={open}
+        title="方案已失效"
+        okText={onRegenerate ? '重新生成方案' : '返回重新发起'}
+        cancelText="关闭"
+        onOk={onRegenerate ?? onCancel}
+        onCancel={onCancel}
+      >
+        <div data-testid="plan-diff-dialog">
+          <Alert type="warning" showIcon message={result.message} />
+          {!onRegenerate && <p>请返回对话，按当前行程重新发送调整需求。</p>}
+        </div>
+      </Modal>
+    );
   }
 
   const handleOk = () => {
@@ -135,11 +182,60 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
               showIcon
               message={result.confirmation.summary}
               description={
-                highRisk ? '本次调整会超出原预算，属于高风险操作，请确认后再提交。' : undefined
+                highRisk ? '本次调整的预计费用超出适用预算，请确认后再提交。' : undefined
               }
               style={{ marginBottom: 14, marginTop: 4 }}
             />
           )
+        )}
+        <div className="plan-arrangements">
+          {changes.length > 0 && (
+            <section aria-label="本次调整">
+              <h3>
+                本次调整 <span>{changes.length} 项</span>
+              </h3>
+              {changes.map((change, index) => renderChange(change, index))}
+            </section>
+          )}
+          {!!retained?.length && (
+            <section aria-label="保留安排">
+              <h3>
+                保留安排 <span>{retained.length} 项</span>
+              </h3>
+              {retained.map((item) => (
+                <div key={item.id} className="diff-row retained">
+                  <span className="dr-icon" aria-hidden="true">
+                    <CheckOutlined />
+                  </span>
+                  <span className="dr-title">{item.title}</span>
+                  <span className="dr-extra">
+                    <Tag>{itineraryStatusLabel(item.status)}</Tag>
+                    {timeLabel(item.dayIndex, item.startTime)}
+                  </span>
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+        {(before != null || after != null) && (
+          <div className="diff-budget-box" aria-label="预计费用">
+            <div>
+              <div className="db-label">调整前预计费用</div>
+              <div className="db-value">{costText(before)}</div>
+            </div>
+            <ArrowRightOutlined aria-hidden="true" />
+            <div>
+              <div className="db-label">调整后预计费用</div>
+              <div className="db-value">{costText(after)}</div>
+            </div>
+            {delta != null && (
+              <div className="diff-budget-delta">
+                {delta === 0
+                  ? '费用不变'
+                  : `${delta > 0 ? '增加' : '减少'} ${costText(Math.abs(delta) / 100)}`}
+              </div>
+            )}
+          </div>
         )}
         {transport && (
           <div className="plan-transport" data-testid="plan-diff-transport">
@@ -226,29 +322,6 @@ export default function PlanDiff({ open, result, onConfirm, onCancel, loading }:
             <span className="pf-hint">确认将绑定此方案内容</span>
           </div>
         )}
-        <div style={{ maxHeight: 320, overflowY: 'auto' }}>
-          {changes.map((c, idx) => renderChange(c, idx))}
-        </div>
-        <div className="diff-budget-box">
-          <div>
-            <div className="db-label">调整前</div>
-            <div className="db-value" style={{ color: 'var(--ink-3)' }}>
-              ¥{Number(before).toFixed(0)}
-            </div>
-          </div>
-          <ArrowRightOutlined style={{ fontSize: 20, color: 'var(--primary)' }} />
-          <div style={{ textAlign: 'right' }}>
-            <div className="db-label">
-              调整后（{(after - before >= 0 ? '+' : '') + Number(after - before).toFixed(0)}）
-            </div>
-            <div
-              className="db-value"
-              style={{ color: after > before ? 'var(--danger)' : 'var(--success)' }}
-            >
-              ¥{Number(after).toFixed(0)}
-            </div>
-          </div>
-        </div>
         {ackRequired && (
           <div className="plan-ack">
             <Checkbox

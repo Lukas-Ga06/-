@@ -88,6 +88,8 @@ export default function TripPage() {
 
   const lastFocus = useAgentStore((s) => s.lastFocus);
   const pendingConfirm = useAgentStore((s) => s.pendingConfirm);
+  const canRegenerate = useAgentStore((s) => s.pendingRequest != null);
+  const regenerate = useAgentStore((s) => s.regenerate);
   const confirm = useAgentStore((s) => s.confirm);
   const cancel = useAgentStore((s) => s.cancel);
   const streaming = useAgentStore((s) => s.streaming);
@@ -456,6 +458,7 @@ export default function TripPage() {
       <TripModals
         open={!!pendingConfirm}
         result={pendingConfirm}
+        onRegenerate={canRegenerate ? regenerate : undefined}
         onConfirm={onConfirm}
         onCancel={() => cancel()}
         loading={streaming}
