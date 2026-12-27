@@ -302,9 +302,9 @@ public IntentResult detect(AgentContext ctx, Trip trip) {
 
 | 规则 | 实现 | 行为 |
 | --- | --- | --- |
-| 只动未开始条目 | `PlannerAgent.isAdjustable`：`status == null` 或 `PENDING` | 天气替换、选中替换、结构化修改都只收集 `PENDING` 条目 |
-| 锁定复核 | `tryStructuredModify` 收集目标行程项的 `lockedIds`，`REMOVE` 命中即回退规则路径 | 模型不能替换已开始/已完成/已跳过的条目；回退后由确定性替换逻辑处理 |
-| 选中条目锁定 | `planModification` 对 `selectedElement` 先查状态 | 非 `PENDING` 时返回「已开始或已完成，不能再被自动替换」，不产出操作 |
+| 只动未开始条目 | 规则与结构化规划共用 `ReplanScope` | 整程重排和局部调整仅能改动范围内的待执行条目，历史空状态沿用待执行口径 |
+| 保留安排 | 调整前检查用户指定的日期、时段及保留类别 | 已结束时段不补排，保留住宿不重复加入，新安排避开保留条目 |
+| 确认时复核 | `ExecutorAgent.commit` 锁定当前行程条目，`ItineraryService.applyOperations` 验证目标状态 | 状态冲突整单回滚，行程、足迹及操作历史保持一致 |
 | 状态变更落事件 | `ItineraryService.updateStatus` → `TripEventService.record` | `COMPLETED` 写 `CHECK_IN`，`IN_PROGRESS`/`SKIPPED` 写 `MANUAL_EDIT`，`source=user` |
 | 撤销可还原 | `OperationHistoryService.withHistory` 先快照再变更 | `before` 含 `status/startedAt/completedAt/visitedAt`，撤销后回到未开始 |
 

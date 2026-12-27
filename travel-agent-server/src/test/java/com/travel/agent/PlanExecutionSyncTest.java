@@ -14,11 +14,14 @@ import com.travel.agent.repository.PlanExecutionRepository;
 import com.travel.agent.repository.ScheduleItemRepository;
 import com.travel.agent.repository.TripRepository;
 import com.travel.agent.service.PlanExecutionService;
+import com.travel.agent.service.PlanOutboxDispatcher;
 import com.travel.agent.service.ScheduleService;
 import com.travel.agent.support.IntegrationTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -44,7 +47,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>清理：撤销（删除）行程时，同步出来的日程与执行台账一并清理。</li>
  * </ul>
  */
+@TestPropertySource(properties =
+        "spring.datasource.url=jdbc:h2:mem:plan-execution-sync;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 class PlanExecutionSyncTest extends IntegrationTestSupport {
+
+    // 此处验证请求内同步，定时投递由 ReleaseAcceptanceTest 独立覆盖。
+    @MockitoBean
+    private PlanOutboxDispatcher outboxDispatcher;
 
     @Autowired
     private PendingPlanStore pendingPlans;

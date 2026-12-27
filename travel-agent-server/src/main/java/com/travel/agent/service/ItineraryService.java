@@ -71,6 +71,14 @@ public class ItineraryService {
         return ItineraryDtos.ItineraryItemDTO.from(item, priceReferenceService.build(item, trip));
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<ItineraryItem> lockForAgentCommit(Long tripId) {
+        return repository.findByTripIdOrderByIdAsc(tripId).stream()
+                .sorted(java.util.Comparator.comparing(ItineraryItem::getDayIndex)
+                        .thenComparing(ItineraryItem::getStartTime))
+                .toList();
+    }
+
     public List<ItineraryItem> listEntities(Long tripId) {
         return repository.findByTripIdOrderByDayIndexAscStartTimeAsc(tripId);
     }
@@ -217,6 +225,14 @@ public class ItineraryService {
     /** 应用 Agent 计划（已确认后）：REMOVE / ADD / MODIFY */
     @Transactional
     public void applyOperations(Long tripId, List<PlanOperation> operations) {
+        for (PlanOperation op : operations) {
+            if (PlanOperation.REMOVE.equals(op.getType()) || PlanOperation.MODIFY.equals(op.getType())) {
+                ItineraryItem item = requireItemOfTrip(tripId, op.getTargetItemId());
+                if (!item.isPending()) {
+                    throw new BusinessException(409, "行程条目已开始或已结束，请重新生成调整方案");
+                }
+            }
+        }
         for (PlanOperation op : operations) {
             switch (op.getType()) {
                 case "REMOVE_ITEM" -> {

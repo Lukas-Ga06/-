@@ -1,12 +1,16 @@
 package com.travel.agent.agent;
 
 import com.travel.agent.dto.AgentDtos;
+import com.travel.agent.entity.ItineraryItem;
+import com.travel.agent.service.ItineraryService;
 import com.travel.agent.entity.AgentTask;
 import com.travel.agent.entity.Trip;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -41,6 +45,7 @@ public class PlanReviewLoop {
     private final ReflectAgent reflectAgent;
     private final PlanRepairService repairService;
     private final Coordinator coordinator;
+    private final ItineraryService itineraryService;
 
     /**
      * 闭环结果：最终计划 / 最终判定 / 重规划次数 / 修复动作 / 最终 REVIEW 任务句柄。
@@ -88,7 +93,7 @@ public class PlanReviewLoop {
             }
             final int attemptNumber = attempts;
             // 本轮修复基于「进入本轮时」的计划快照；修复器是确定性的，同一份输入得到同一组动作
-            final AgentPlan current = plan;
+            final AgentPlan current = copyForRepair(plan);
             Coordinator.TaskSpec spec = Coordinator.TaskSpec
                     .after(AgentTask.RECEIVER_REVIEWER, "REPLAN", currentReview)
                     .replacing(lastReplan, attempts - 1, "第 " + attempts + " 次重规划");
@@ -100,10 +105,10 @@ public class PlanReviewLoop {
                             summarizer(attemptNumber));
             PlanRepairService.Result repaired = receipt.value();
             lastReplan = receipt.handle();
-            repairs.addAll(repaired.actions());
-            if (!repaired.changed()) {
+            if (!repaired.changed() || !preservesScope(ctx, trip, repaired.plan())) {
                 break;
             }
+            repairs.addAll(repaired.actions());
             plan = repaired.plan();
             // 修复后必须再审：REPLAN → REVIEW 的依赖边保证「没重规划完就不会有新一轮审核」
             final AgentPlan planned = plan;
@@ -134,6 +139,38 @@ public class PlanReviewLoop {
                 .issues(issues)
                 .repairs(List.copyOf(outcome.repairs()))
                 .build();
+    }
+
+    private static AgentPlan copyForRepair(AgentPlan plan) {
+        List<PlanOperation> operations = new ArrayList<>();
+        for (PlanOperation op : plan.getOperations()) {
+            var draft = op.getDraft() == null ? null : op.getDraft().toBuilder().build();
+            operations.add(op.toBuilder().draft(draft).build());
+        }
+        return plan.toBuilder().operations(operations).extras(new HashMap<>(plan.getExtras())).build();
+    }
+
+    private boolean preservesScope(AgentContext ctx, Trip trip, AgentPlan plan) {
+        if (trip == null || plan.getTripId() == null || ctx == null || ctx.getMessage() == null) {
+            return true;
+        }
+        Integer day = IntentResult.MODIFY_ITINERARY.equals(plan.getIntent()) ? ctx.getCurrentDay() : null;
+        ReplanScope scope = ReplanScope.of(trip, ctx.getMessage(), day, LocalDateTime.now());
+        List<ItineraryItem> retained = itineraryService.listEntities(trip.getId()).stream()
+                .filter(item -> plan.getOperations().stream().noneMatch(op ->
+                        item.getId().equals(op.getTargetItemId())))
+                .toList();
+        return plan.getOperations().stream().allMatch(op -> {
+            if (op.getDraft() != null && (!scope.contains(op.getDraft()) || !ReplanScope.fits(op.getDraft(), retained))) {
+                return false;
+            }
+            if (!IntentResult.PLAN_TRIP.equals(plan.getIntent()) || !PlanOperation.REMOVE.equals(op.getType())) {
+                return true;
+            }
+            return op.getOriginal() != null && plan.getOperations().stream().anyMatch(next ->
+                    PlanOperation.ADD.equals(next.getType()) && next.getDraft() != null
+                            && op.getOriginal().getDayIndex().equals(next.getDraft().getDayIndex()));
+        });
     }
 
     /** REPLAN 任务摘要：有修复动作写动作，没有就写「无可自动修复项」（≤1000 列宽） */

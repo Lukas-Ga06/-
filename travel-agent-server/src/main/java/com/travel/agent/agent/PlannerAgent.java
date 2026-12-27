@@ -141,9 +141,23 @@ public class PlannerAgent {
                 : (trip != null && trip.getStartDate() != null
                         ? trip.getStartDate()
                         : (departure.explicit() && departure.date() != null ? departure.date() : today.plusDays(1)));
-        if (startDate.isBefore(today)) {
+        if (trip == null && startDate.isBefore(today)) {
             return emptyPlan(intent, city, trip,
                     "出发日期 " + startDate + " 已经过去了，请确认年份或换一个日期。");
+        }
+
+        ReplanScope scope = trip == null ? null : ReplanScope.of(trip, message, null, LocalDateTime.now());
+        List<ItineraryItem> original = trip == null ? List.of() : itineraryService.listEntities(trip.getId());
+        if (scope != null) {
+            CityCatalog currentCity = catalog.matchCity(trip.getDestination());
+            String destination = currentCity == null ? trip.getDestination() : currentCity.name();
+            if (!scope.valid() || days != trip.totalDays() || !city.name().equals(destination)) {
+                return emptyPlan(intent, city, trip, "调整范围超出了当前行程，请重新指定范围或创建新行程。");
+            }
+            startDate = trip.getStartDate();
+            if (!original.isEmpty() && original.stream().noneMatch(scope::canChange)) {
+                return emptyPlan(intent, city, trip, "所选范围内没有可重新规划的待执行安排。");
+            }
         }
 
         // 交通对比（真实数据）：出发地与需求槽位同源（Trip.origin 由槽位落库），拿不到就不猜。
@@ -186,7 +200,7 @@ public class PlannerAgent {
         if (llmProperties.usable()) {
             if (timeBudget.allows(AgentBudget.MIN_STRUCTURED_PLAN_MS)) {
                 AgentPlan structured = tryStructuredNewTrip(ctx, intent, city, trip, draft, days, budget, message,
-                        researchNotes, transport, timeBudget);
+                        researchNotes, transport, timeBudget, scope, original);
                 if (structured != null) {
                     attachKnowledge(structured, citations);
                     return structured;
@@ -196,15 +210,6 @@ public class PlannerAgent {
                         "预算不足，跳过 LLM 结构化规划，改用规则规划");
             }
         }
-        // 重新规划已有行程：先清空原条目
-        if (trip != null) {
-            for (ItineraryItem item : itineraryService.listEntities(trip.getId())) {
-                ops.add(PlanOperation.builder().type(PlanOperation.REMOVE)
-                        .targetItemId(item.getId()).original(item)
-                        .detail("清除原安排：" + item.getTitle()).build());
-            }
-        }
-
         // 酒店预算上限 = 总预算 * 40% / 天数
         BigDecimal perNightCap = budget.multiply(BigDecimal.valueOf(0.4))
                 .divide(BigDecimal.valueOf(Math.max(days, 1)), 2, RoundingMode.HALF_UP);
@@ -234,6 +239,13 @@ public class PlannerAgent {
             extras.put("budgetAdjusted", "为守住预算已自动精简：" + String.join("、", trimmed));
         }
 
+        if (scope != null) {
+            prepareReplan(scope, original, drafts, ops);
+            if (drafts.isEmpty()) {
+                return emptyPlan(intent, city, trip, "所选范围内没有可用且不冲突的新安排，已保留原行程。");
+            }
+            total = replanTotal(original, drafts, ops);
+        }
         for (ItineraryItem item : drafts) {
             ops.add(PlanOperation.builder().type(PlanOperation.ADD).draft(item).detail("新增：" + item.getTitle()).build());
         }
@@ -255,7 +267,8 @@ public class PlannerAgent {
                 .tripDraft(draft)
                 .operations(ops)
                 .focus(AgentDtos.AgentFocus.builder().type("itinerary").day(1).build())
-                .reasoning(startDate + " 出发，基于 " + city.name() + days + " 天行程与 ¥" + budget.stripTrailingZeros().toPlainString()
+                .reasoning(scope != null ? "已按指定范围重新安排待执行条目，并保留范围外及受保护的安排。"
+                        : startDate + " 出发，基于 " + city.name() + days + " 天行程与 ¥" + budget.stripTrailingZeros().toPlainString()
                         + " 预算：酒店选择「" + (hotel == null ? "-" : hotel.name()) + "」"
                         + (preferSubway ? "（近地铁）" : "") + "；景点按「上午户外 + 下午室内」搭配，餐饮就近安排。"
                         + (trimmed.isEmpty() ? "" : " " + extras.get("budgetAdjusted") + "。"))
@@ -409,12 +422,16 @@ public class PlannerAgent {
         List<ItineraryDtos.ItineraryItemDTO> fetched =
                 (List<ItineraryDtos.ItineraryItemDTO>) tools.invoke(ctx, "get_itinerary", Map.of("tripId", trip.getId()));
         final List<ItineraryDtos.ItineraryItemDTO> items = fetched == null ? List.of() : fetched;
+        ReplanScope scope = ReplanScope.of(trip, message, ctx.getCurrentDay(), LocalDateTime.now());
+        if (!scope.valid()) {
+            return emptyPlan(intent, city, trip, "调整日期不在当前行程内，请重新指定范围。");
+        }
         // P1：修改方案同样带知识依据，便于用户判断替换推荐是否有出处
         List<RagCitation> citations = knowledgeCitations(ctx, city.name(), message);
         // 日期 → 行程第几天：不在行程区间内时按「当前天 + 偏移」顺推，并把这件事告诉用户
         MessageParser.TripDay tripDay = MessageParser.resolveTripDay(trip, ctx.getCurrentDay(), message);
-        int scopeDay = tripDay.dayIndex();
-        LocalDate targetDate = tripDay.date();
+        int scopeDay = scope.day() == null ? tripDay.dayIndex() : scope.day();
+        LocalDate targetDate = trip.getStartDate().plusDays(scopeDay - 1L);
         String dateNote = tripDay.outsideTrip()
                 ? "（你提到的日期不在行程 " + trip.getStartDate() + " ~ " + trip.getEndDate()
                         + " 内，已按 Day " + scopeDay + " 处理）"
@@ -439,7 +456,7 @@ public class PlannerAgent {
         if (llmProperties.usable()) {
             if (modifyBudget.allows(AgentBudget.MIN_STRUCTURED_PLAN_MS)) {
                 AgentPlan structured = tryStructuredModify(ctx, intent, city, trip, items, weather,
-                        message, dateNote, modifyBudget);
+                        message, dateNote, modifyBudget, scope);
                 if (structured != null) {
                     attachKnowledge(structured, citations);
                     return structured;
@@ -451,9 +468,6 @@ public class PlannerAgent {
         }
 
         List<ItineraryDtos.ItineraryItemDTO> targets = new ArrayList<>();
-        // 注意：不要写成三元表达式——int 与 Integer 混用会被拆箱，currentDay 为 null 时直接 NPE
-        final Integer dayFilter = resolveDayFilter(message, ctx.getCurrentDay(), scopeDay);
-
         // P1 行中锁定：已开始/已完成/已跳过是既成事实，自动重规划不得覆盖（只允许动 PENDING）
         if (IntentResult.TARGET_SELECTED.equals(intent.getTarget()) && ctx.getSelectedElement() != null) {
             Long selId = ctx.getSelectedElement().getId();
@@ -461,9 +475,9 @@ public class PlannerAgent {
             java.util.Optional<ItineraryDtos.ItineraryItemDTO> selected = items.stream()
                     .filter(i -> selId != null && selId.equals(i.getId())).findFirst()
                     .or(() -> items.stream().filter(i -> selTitle != null && selTitle.equals(i.getTitle())).findFirst());
-            if (selected.isPresent() && !isAdjustable(selected.get())) {
+            if (selected.isPresent() && !scope.canChange(OperationHistoryService.toEntity(trip, selected.get()))) {
                 return emptyPlan(intent, city, trip,
-                        "「" + selected.get().getTitle() + "」已开始或已完成，不能再被自动替换。"
+                        "「" + selected.get().getTitle() + "」已受保护或超出调整范围，不能自动替换。"
                                 + "如需调整，请先在行程里把它重置为未开始，或改选其他安排。");
             }
             selected.ifPresent(targets::add);
@@ -471,8 +485,7 @@ public class PlannerAgent {
             items.stream()
                     .filter(i -> ItineraryItem.TYPE_ATTRACTION.equals(i.getItemType()))
                     .filter(i -> i.getTags() != null && i.getTags().contains("室外"))
-                    .filter(i -> dayFilter == null || dayFilter.equals(i.getDayIndex()))
-                    .filter(PlannerAgent::isAdjustable)
+                    .filter(i -> scope.canChange(OperationHistoryService.toEntity(trip, i)))
                     .forEach(targets::add);
         }
 
@@ -544,7 +557,7 @@ public class PlannerAgent {
             }
         }
 
-        if (ops.isEmpty()) {
+        if (ops.isEmpty() || !validModification(scope, trip, items, ops)) {
             return emptyPlan(intent, city, trip, "没有找到合适的替换方案，试试更换其他日期或景点。");
         }
 
@@ -697,7 +710,7 @@ public class PlannerAgent {
     private AgentPlan tryStructuredNewTrip(AgentContext ctx, IntentResult intent, CityCatalog city,
                                            Trip trip, TripDraft draft, int days, BigDecimal budget, String message,
                                            List<String> researchNotes, TransportCompareResult transport,
-                                           AgentBudget timeBudget) {
+                                           AgentBudget timeBudget, ReplanScope scope, List<ItineraryItem> original) {
         StructuredPlanner.TripDraftView view = new StructuredPlanner.TripDraftView(
                 city.name(), days, draft.getStartDate(), budget,
                 BudgetService.effectiveParty(draft.getPartySize()), draft.getPreferences());
@@ -713,11 +726,10 @@ public class PlannerAgent {
         appendTransportLegs(ctx, drafts);
 
         List<PlanOperation> ops = new ArrayList<>();
-        if (trip != null) {
-            for (ItineraryItem item : itineraryService.listEntities(trip.getId())) {
-                ops.add(PlanOperation.builder().type(PlanOperation.REMOVE)
-                        .targetItemId(item.getId()).original(item)
-                        .detail("清除原安排：" + item.getTitle()).build());
+        if (scope != null) {
+            prepareReplan(scope, original, drafts, ops);
+            if (drafts.isEmpty()) {
+                return null;
             }
         }
         for (ItineraryItem item : drafts) {
@@ -725,7 +737,7 @@ public class PlannerAgent {
                     .detail("新增：" + item.getTitle()).build());
         }
 
-        BigDecimal total = budgetService.totalOf(drafts);
+        BigDecimal total = replanTotal(original, drafts, ops);
         String hotelName = drafts.stream()
                 .filter(i -> ItineraryItem.TYPE_HOTEL.equals(i.getItemType()))
                 .findFirst().map(i -> i.getTitle().replaceFirst("^入住 · ", "")).orElse("暂无");
@@ -752,11 +764,33 @@ public class PlannerAgent {
                 .build();
     }
 
+    private static void prepareReplan(ReplanScope scope, List<ItineraryItem> original,
+                                      List<ItineraryItem> drafts, List<PlanOperation> ops) {
+        List<ItineraryItem> retained = original.stream().filter(item -> !scope.canChange(item)).toList();
+        drafts.removeIf(item -> !scope.contains(item) || !ReplanScope.fits(item, retained));
+        for (ItineraryItem item : original) {
+            if (scope.canChange(item) && drafts.stream().anyMatch(draft -> item.getDayIndex().equals(draft.getDayIndex())
+                    && (!ItineraryItem.TYPE_HOTEL.equals(item.getItemType())
+                    || ItineraryItem.TYPE_HOTEL.equals(draft.getItemType())))) {
+                ops.add(PlanOperation.builder().type(PlanOperation.REMOVE)
+                        .targetItemId(item.getId()).original(item)
+                        .detail("替换原安排：" + item.getTitle()).build());
+            }
+        }
+    }
+
+    private BigDecimal replanTotal(List<ItineraryItem> original, List<ItineraryItem> drafts, List<PlanOperation> ops) {
+        List<ItineraryItem> retained = original.stream()
+                .filter(item -> ops.stream().noneMatch(op -> item.getId().equals(op.getTargetItemId())))
+                .toList();
+        return budgetService.totalOf(retained).add(budgetService.totalOf(drafts));
+    }
+
     /** 结构化修改：LLM 的 REMOVE/ADD 意图 → 校验后的操作计划；失败返回 null 走规则路径 */
     private AgentPlan tryStructuredModify(AgentContext ctx, IntentResult intent, CityCatalog city, Trip trip,
                                           List<ItineraryDtos.ItineraryItemDTO> items, WeatherInfo weather,
                                           String message, String dateNote,
-                                          AgentBudget timeBudget) {
+                                          AgentBudget timeBudget, ReplanScope scope) {
         String weatherHint = weather == null ? null
                 : weather.condition() + "，降雨概率 " + weather.rainProbability()
                         + "%（" + (weather.isRainy() ? "雨天优先把户外景点换成室内" : "适合户外安排") + "）";
@@ -764,18 +798,6 @@ public class PlannerAgent {
                 structuredPlanner.planModification(city, items, trip.getStartDate(), weatherHint, message,
                         ctx.getHistory(), timeBudget);
         if (parse == null || !parse.ok()) {
-            return null;
-        }
-        // P1 行中锁定复核：模型不得替换已开始/已完成/已跳过的条目；命中即回退规则路径
-        java.util.Set<Long> lockedIds = items.stream()
-                .filter(i -> !isAdjustable(i))
-                .map(ItineraryDtos.ItineraryItemDTO::getId)
-                .filter(java.util.Objects::nonNull)
-                .collect(java.util.stream.Collectors.toSet());
-        boolean touchesLocked = parse.removes().stream()
-                .anyMatch(remove -> remove.target() != null && lockedIds.contains(remove.target().getId()));
-        if (touchesLocked) {
-            log.info("结构化修改命中了已开始/已完成条目，按行中锁定规则回退规则路径");
             return null;
         }
         List<PlanOperation> ops = new ArrayList<>();
@@ -798,7 +820,7 @@ public class PlannerAgent {
             replacements.add("新增「" + add.getTitle() + "」");
             focusDay = focusDay == null ? add.getDayIndex() : focusDay;
         }
-        if (ops.isEmpty()) {
+        if (ops.isEmpty() || !validModification(scope, trip, items, ops)) {
             return null;
         }
         int day = focusDay != null ? focusDay : 1;
@@ -884,12 +906,15 @@ public class PlannerAgent {
                 .build();
     }
 
-    /** 修改范围的"天"：说了相对日期就用它，否则用当前聚焦的天（可能为空=全部） */
-    private static Integer resolveDayFilter(String message, Integer currentDay, int scopeDay) {
-        if (MessageParser.relativeDayOffset(message) != MessageParser.NO_RELATIVE_DATE) {
-            return scopeDay;
-        }
-        return currentDay;
+    private static boolean validModification(ReplanScope scope, Trip trip,
+                                             List<ItineraryDtos.ItineraryItemDTO> items, List<PlanOperation> ops) {
+        List<ItineraryItem> retained = items.stream()
+                .filter(item -> ops.stream().noneMatch(op -> item.getId().equals(op.getTargetItemId())))
+                .map(item -> OperationHistoryService.toEntity(trip, item))
+                .toList();
+        return ops.stream().allMatch(op -> PlanOperation.REMOVE.equals(op.getType())
+                ? scope.canChange(op.getOriginal())
+                : scope.contains(op.getDraft()) && ReplanScope.fits(op.getDraft(), retained));
     }
 
     /** 从 LLM 约束或消息句式中提取目录外城市名 */
