@@ -132,18 +132,19 @@ class SecurityStartupGuardTest {
             assertTrue(message.contains("DEMO_ACCOUNT=false"), message);
             assertTrue(message.contains("COOKIE_SECURE=true"), message);
             assertTrue(message.contains("profile=[prod]"), message);
-            assertTrue(message.contains("3 项不安全配置"), message);
+            assertTrue(message.contains("JWT_SECRET"), message);
+            assertTrue(message.contains("4 项不安全配置"), message);
 
             List<ILoggingEvent> events = logs.events();
             assertFalse(events.isEmpty(), "拒绝启动前应至少记录 1 条 ERROR（0 条 = 日志被级别过滤，不是文案问题）");
             long errorLines = events.stream().filter(event -> event.getLevel() == Level.ERROR).count();
-            assertEquals(3, errorLines, "每个违规项都应有独立 ERROR 行：" + events);
+            assertEquals(4, errorLines, "每个违规项都应有独立 ERROR 行：" + events);
         }
     }
 
     @Test
     void strictModeOnCleanProductionLogsPassLineAndDoesNotThrow() {
-        MockEnvironment environment = new MockEnvironment();
+        MockEnvironment environment = new MockEnvironment().withProperty("travel.jwt.secret", "fixture");
         environment.setActiveProfiles("mysql");
         SecurityStartupGuard guard = guard(environment, false, false, true, true);
 
@@ -167,7 +168,7 @@ class SecurityStartupGuardTest {
         Level originalAgentLevel = agentLogger.getLevel();
         agentLogger.setLevel(Level.WARN);
         try {
-            MockEnvironment environment = new MockEnvironment();
+            MockEnvironment environment = new MockEnvironment().withProperty("travel.jwt.secret", "fixture");
             environment.setActiveProfiles("prod");
             SecurityStartupGuard guard = guard(environment, false, false, true, true);
 

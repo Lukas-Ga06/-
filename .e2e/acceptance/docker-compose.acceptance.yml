@@ -1,10 +1,15 @@
 # 验收专用 compose 覆盖：只改环境变量，不改镜像/端口/卷。
+# 仅用于本地纯 HTTP 验收（http://localhost:8081），因此显式关闭生产安全默认值。
 # 用法：docker compose -f docker-compose.yml -f .e2e/acceptance/docker-compose.acceptance.yml up -d --build
 services:
   backend:
     environment:
       # 验收需要固定账号与可重复的确定性路径
       DEMO_ACCOUNT: "true"
+      MYSQL_SSL_MODE: REQUIRED
+      COOKIE_SECURE: "false"
+      SECURITY_FAIL_ON_INSECURE: "false"
+      CORS_ALLOWED_ORIGINS: "http://localhost:8081"
       RATE_LIMIT_ENABLED: "false"
       LLM_ENABLED: "false"
       WEATHER_SIMULATION: "true"

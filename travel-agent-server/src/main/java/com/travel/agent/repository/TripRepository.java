@@ -19,6 +19,9 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
     Optional<Trip> findByIdAndUserId(Long id, Long userId);
 
+    @Query("select t.id from Trip t where t.userId = :userId")
+    List<Long> findIdsByUserId(@Param("userId") Long userId);
+
     /** 计划成本口径（FR-09 预算快照）：行程条目 cost 合计，与 GET /api/trips/{id}/budget 的 planned 一致 */
     @Query("select coalesce(sum(i.cost), 0) from ItineraryItem i where i.tripId = :tripId")
     BigDecimal sumItineraryCost(@Param("tripId") Long tripId);
