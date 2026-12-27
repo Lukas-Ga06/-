@@ -3,8 +3,17 @@
     "schemas" : {
       "Account" : {
         "properties" : {
+          "avatarUrl" : {
+            "type" : "string"
+          },
+          "bio" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "type" : "string"
+          },
+          "hasAvatar" : {
+            "type" : "boolean"
           },
           "id" : {
             "format" : "int64",
@@ -33,6 +42,20 @@
           "counts" : {
             "$ref" : "#/components/schemas/Counts"
           },
+          "diaries" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "diaryPhotos" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
           "expenses" : {
             "items" : {
               "additionalProperties" : { },
@@ -42,6 +65,27 @@
           },
           "exportedAt" : {
             "type" : "string"
+          },
+          "footprintPhotos" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "footprintTags" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "footprints" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
           },
           "formatVersion" : {
             "type" : "string"
@@ -54,6 +98,13 @@
             "type" : "array"
           },
           "knowledgeDocuments" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "knowledgeVersions" : {
             "items" : {
               "additionalProperties" : { },
               "type" : "object"
@@ -80,7 +131,49 @@
             },
             "type" : "array"
           },
+          "tags" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "tripBudgets" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "tripCities" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "tripEvents" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "tripPlaces" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
           "trips" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "wishlist" : {
             "items" : {
               "additionalProperties" : { },
               "type" : "object"
@@ -1876,7 +1969,27 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "diaries" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "diaryPhotos" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "expenses" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "footprintPhotos" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "footprintTags" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "footprints" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -1885,6 +1998,10 @@
             "type" : "integer"
           },
           "knowledgeDocuments" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "knowledgeVersions" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -1904,7 +2021,31 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "tags" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tripBudgets" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tripCities" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tripEvents" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tripPlaces" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "trips" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wishlist" : {
             "format" : "int32",
             "type" : "integer"
           }

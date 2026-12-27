@@ -471,6 +471,8 @@ Spring Boot 3.5.16、全栈 Docker 化。）
 
 ## 构建与测试的本地注意事项（第十批补充）
 
+直接启用 `mysql` profile 时设置 `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USERNAME`、`MYSQL_PASSWORD`。本机隔离实例可显式设置 `MYSQL_SSL_MODE=REQUIRED`，生产使用 `VERIFY_IDENTITY` 和对应 CA。隔离数据库测试使用 `scripts/mysql-it.ps1`，其中往返、注销与连接池专项测试各自创建并清理自己的临时库。
+
 - 本机只有 Windows PowerShell 5.1（**没有 `pwsh` 7**）。PS 5.1 把无 BOM 的 UTF-8 脚本按 ANSI 解码，
   中文注释会吞掉下一行——脚本一律纯 ASCII，或存成 UTF-8 with BOM；**PowerShell 传空密码会被吞**，
   repair 工具用 `-` 占位；

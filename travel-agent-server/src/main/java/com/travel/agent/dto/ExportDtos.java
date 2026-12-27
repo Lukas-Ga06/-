@@ -11,9 +11,7 @@ import java.util.Map;
 /**
  * 账号级数据导出（{@code GET /api/auth/me/export}）的响应契约。
  *
- * <p>只含本人可见的结构化数据：账号资料、行程与行程项、记账、备忘、日程、会话与消息、
- * 个人知识库文档，以及照片清单。照片<b>不导出二进制</b>，只给 {@code /api/photos/{id}/raw}
- * 访问地址（仍需本人凭证），因此导出文件体积与账号数据量无关，可整段放进内存。
+ * <p>只含本人可见的结构化业务数据。照片和头像只提供清单与访问地址，读取仍需本人凭证。
  *
  * <p>不导出的内部数据：{@code agent_run} / {@code agent_task} / {@code tool_call_trace}
  * 只存执行状态与参数摘要（哈希），对话正文已在 {@link Conversation#getMessages()} 里；
@@ -26,7 +24,7 @@ import java.util.Map;
 public class ExportDtos {
 
     /** 导出格式版本：字段增删或语义变化时递增，消费方可据此判断兼容性。 */
-    public static final String FORMAT_VERSION = "1";
+    public static final String FORMAT_VERSION = "2";
 
     @Data
     @Builder
@@ -48,6 +46,18 @@ public class ExportDtos {
         private List<Conversation> conversations;
         private List<Map<String, Object>> knowledgeDocuments;
         private List<PhotoDtos.Photo> photos;
+        private List<Map<String, Object>> footprints;
+        private List<Map<String, Object>> footprintPhotos;
+        private List<Map<String, Object>> tags;
+        private List<Map<String, Object>> footprintTags;
+        private List<Map<String, Object>> diaries;
+        private List<Map<String, Object>> diaryPhotos;
+        private List<Map<String, Object>> wishlist;
+        private List<Map<String, Object>> tripCities;
+        private List<Map<String, Object>> tripPlaces;
+        private List<Map<String, Object>> tripBudgets;
+        private List<Map<String, Object>> tripEvents;
+        private List<Map<String, Object>> knowledgeVersions;
     }
 
     /** 账号资料：永远不含密码哈希、token 版本等内部字段。 */
@@ -59,6 +69,9 @@ public class ExportDtos {
         private Long id;
         private String username;
         private String nickname;
+        private String bio;
+        private boolean hasAvatar;
+        private String avatarUrl;
         private String createdAt;
     }
 
@@ -76,6 +89,18 @@ public class ExportDtos {
         private int messages;
         private int knowledgeDocuments;
         private int photos;
+        private int footprints;
+        private int footprintPhotos;
+        private int tags;
+        private int footprintTags;
+        private int diaries;
+        private int diaryPhotos;
+        private int wishlist;
+        private int tripCities;
+        private int tripPlaces;
+        private int tripBudgets;
+        private int tripEvents;
+        private int knowledgeVersions;
     }
 
     /** 一次会话及其全部消息（按发生顺序），比把两张表平铺开更好还原上下文。 */
