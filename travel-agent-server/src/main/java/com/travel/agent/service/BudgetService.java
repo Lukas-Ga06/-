@@ -34,8 +34,9 @@ public class BudgetService {
         BigDecimal total = BigDecimal.ZERO;
         for (ItineraryItem item : items) {
             if (item.getCost() == null) continue;
-            breakdown.merge(item.getItemType(), item.getCost(), BigDecimal::add);
-            total = total.add(item.getCost());
+            BigDecimal cost = toCurrency(item.getCost());
+            breakdown.merge(item.getItemType(), cost, BigDecimal::add);
+            total = total.add(cost);
         }
         return AgentDtos.BudgetSummary.builder()
                 .total(total)
@@ -53,10 +54,19 @@ public class BudgetService {
     }
 
     public BigDecimal totalOf(List<ItineraryItem> items) {
+        return sumPlannedCosts(items);
+    }
+
+    public static BigDecimal sumPlannedCosts(List<ItineraryItem> items) {
         return items.stream()
                 .map(ItineraryItem::getCost)
-                .filter(c -> c != null)
+                .filter(Objects::nonNull)
+                .map(BudgetService::toCurrency)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal toCurrency(BigDecimal cost) {
+        return cost.scale() > 2 ? cost.setScale(2, RoundingMode.HALF_UP) : cost;
     }
 
     // ==================== 人数口径（FR-01） ====================
@@ -75,6 +85,20 @@ public class BudgetService {
     public static int roomsFor(int partySize) {
         int people = effectiveParty(partySize);
         return Math.max(1, (people + 1) / 2);
+    }
+
+    public static int nightsFor(int days) {
+        return days <= 1 ? 0 : days - 1;
+    }
+
+    public static BigDecimal lodgingCost(BigDecimal roomRate, int days, int partySize) {
+        return roomRate.multiply(BigDecimal.valueOf((long) nightsFor(days) * roomsFor(partySize)));
+    }
+
+    public static BigDecimal roomRateLimit(BigDecimal availableBudget, int days, int partySize) {
+        long roomNights = (long) nightsFor(days) * roomsFor(partySize);
+        return roomNights == 0 ? BigDecimal.ZERO : availableBudget.max(BigDecimal.ZERO)
+                .multiply(BigDecimal.valueOf(0.4)).divide(BigDecimal.valueOf(roomNights), 2, RoundingMode.DOWN);
     }
 
     /** 人均单价按人数放大（景点门票 / 餐饮人均）；单价为空按 0 计 */

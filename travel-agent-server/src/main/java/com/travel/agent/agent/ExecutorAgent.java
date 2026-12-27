@@ -54,8 +54,6 @@ public class ExecutorAgent {
     /** 生成 Diff 预览与确认请求 */
     public AgentDtos.AgentResult preview(AgentPlan plan, Trip trip) {
         List<AgentDtos.DiffChange> changes = new ArrayList<>();
-        BigDecimal removed = BigDecimal.ZERO;
-        BigDecimal added = BigDecimal.ZERO;
         int removedCount = 0;
         int addedCount = 0;
         int scheduleRemoved = 0;
@@ -71,7 +69,6 @@ public class ExecutorAgent {
                             .startTime(d.getStartTime() == null ? null : d.getStartTime().toString())
                             .build());
                     addedCount++;
-                    if (d.getCost() != null) added = added.add(d.getCost());
                 }
                 case PlanOperation.REMOVE -> {
                     ItineraryItem o = op.getOriginal();
@@ -86,7 +83,6 @@ public class ExecutorAgent {
                             .startTime(o == null || o.getStartTime() == null ? null : o.getStartTime().toString())
                             .build());
                     removedCount++;
-                    if (o != null && o.getCost() != null) removed = removed.add(o.getCost());
                 }
                 case PlanOperation.MODIFY -> {
                     ItineraryItem d = op.getDraft();
@@ -94,7 +90,6 @@ public class ExecutorAgent {
                             .type("MODIFY").itemId(op.getTargetItemId()).itemType(d.getItemType())
                             .title(d.getTitle()).detail(op.getDetail()).cost(d.getCost())
                             .dayIndex(d.getDayIndex()).build());
-                    if (d.getCost() != null) added = added.add(d.getCost());
                 }
                 case PlanOperation.REMOVE_SCHEDULE -> {
                     ScheduleSnapshot s = op.getScheduleOriginal();
@@ -130,16 +125,15 @@ public class ExecutorAgent {
             }
         }
 
-        BigDecimal before = trip != null ? budgetService.totalOf(itineraryService.listEntities(trip.getId()))
-                : BigDecimal.ZERO;
-        BigDecimal after = before.subtract(removed).add(added);
+        List<ItineraryItem> original = trip == null ? List.of() : itineraryService.listEntities(trip.getId());
+        BigDecimal before = budgetService.totalOf(original);
+        BigDecimal after = budgetService.totalOf(PlanInspector.projectedItems(plan, original));
         AgentDtos.PlanDiff diff = AgentDtos.PlanDiff.builder()
                 .changes(changes).budgetBefore(before).budgetAfter(after).build();
         AgentDtos.BudgetSummary budget = AgentDtos.BudgetSummary.builder()
                 .total(after).previousTotal(before).difference(after.subtract(before)).build();
 
-        BigDecimal referenceBudget = trip != null ? trip.getBudget()
-                : (plan.getTripDraft() != null ? plan.getTripDraft().getBudget() : null);
+        BigDecimal referenceBudget = PlanInspector.budgetLimit(plan, trip);
         RiskLevel risk = safetyInterceptor.evaluatePlanChange(plan.getOperations().isEmpty(), after, referenceBudget);
 
         String summary = summarize(plan, removedCount, addedCount, scheduleRemoved, expenseAdded, before, after);
@@ -328,6 +322,7 @@ public class ExecutorAgent {
         if (conflicts) {
             throw new BusinessException(409, "新安排与已受保护的行程冲突，请重新生成调整方案");
         }
+        BigDecimal previousTotal = budgetService.totalOf(before);
         itineraryService.applyOperations(trip.getId(), itineraryOps);
         List<ItineraryItem> after = itineraryService.listEntities(trip.getId());
         historyService.recordCommit(trip, userId, beforeSnapshot, after, plan.getReasoning());
@@ -368,7 +363,7 @@ public class ExecutorAgent {
                 .focus(AgentDtos.AgentFocus.builder().type("itinerary").tripId(trip.getId())
                         .day(plan.getFocus() == null ? null : plan.getFocus().getDay())
                         .itemId(focusItemId).build())
-                .budget(budgetService.summarize(after, budgetService.totalOf(before)))
+                .budget(budgetService.summarize(after, previousTotal))
                 .citations(citationsOf(plan))
                 .build();
     }

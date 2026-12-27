@@ -2,6 +2,7 @@ package com.travel.agent.agent;
 
 import com.travel.agent.entity.ItineraryItem;
 import com.travel.agent.entity.Trip;
+import com.travel.agent.service.BudgetService;
 import com.travel.agent.model.RouteInfo;
 import com.travel.agent.model.WeatherLookup;
 import com.travel.agent.service.ItineraryService;
@@ -16,10 +17,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -54,28 +55,44 @@ public class PlanInspector {
     public record DayLeg(int dayIndex, ItineraryItem from, ItineraryItem to, RouteInfo route, int gapMinutes) {
     }
 
-    /**
-     * 应用计划之后的行程视图：按天分组，含 REMOVE / MODIFY / ADD 三种操作的最终效果。
-     *
-     * <p>新行程（plan.tripDraft 存在）只有 ADD；重新规划已有行程时规划器会先 REMOVE 全部旧条目再 ADD，
-     * 因此只看 ADD 即可；只有「在现有行程上做局部修改」（tripDraft 为空）才需要把库里的条目与操作合并。
-     */
     public Map<Integer, List<ItineraryItem>> effectiveItemsByDay(AgentPlan plan, Trip trip) {
         Map<Integer, List<ItineraryItem>> byDay = new HashMap<>();
-        Set<Long> removed = new HashSet<>();
-        Map<Long, ItineraryItem> modified = new HashMap<>();
-        List<ItineraryItem> added = new ArrayList<>();
+        for (ItineraryItem item : projectedItems(plan, originalItems(plan, trip))) {
+            if (item.getStartTime() != null) {
+                byDay.computeIfAbsent(item.getDayIndex(), key -> new ArrayList<>()).add(item);
+            }
+        }
+        return byDay;
+    }
 
+    List<ItineraryItem> originalItems(AgentPlan plan, Trip trip) {
+        return trip == null || (plan.getTripId() == null && plan.getTripDraft() != null)
+                ? List.of() : itineraryService.listEntities(trip.getId());
+    }
+
+    BigDecimal projectedCost(AgentPlan plan, Trip trip) {
+        return BudgetService.sumPlannedCosts(projectedItems(plan, originalItems(plan, trip)));
+    }
+
+    static BigDecimal budgetLimit(AgentPlan plan, Trip trip) {
+        if (plan.getTripDraft() != null && plan.getTripDraft().getBudget() != null) {
+            return plan.getTripDraft().getBudget();
+        }
+        return trip == null ? null : trip.getBudget();
+    }
+
+    static List<ItineraryItem> projectedItems(AgentPlan plan, List<ItineraryItem> original) {
+        Map<Long, ItineraryItem> remaining = new LinkedHashMap<>();
+        for (ItineraryItem item : original) {
+            remaining.put(item.getId(), item);
+        }
+        List<ItineraryItem> added = new ArrayList<>();
         for (PlanOperation op : plan.getOperations()) {
             switch (op.getType()) {
-                case PlanOperation.REMOVE -> {
-                    if (op.getTargetItemId() != null) {
-                        removed.add(op.getTargetItemId());
-                    }
-                }
+                case PlanOperation.REMOVE -> remaining.remove(op.getTargetItemId());
                 case PlanOperation.MODIFY -> {
-                    if (op.getTargetItemId() != null && op.getDraft() != null) {
-                        modified.put(op.getTargetItemId(), op.getDraft());
+                    if (op.getDraft() != null) {
+                        remaining.computeIfPresent(op.getTargetItemId(), (id, item) -> merge(item, op.getDraft()));
                     }
                 }
                 case PlanOperation.ADD -> {
@@ -84,29 +101,13 @@ public class PlanInspector {
                     }
                 }
                 default -> {
-                    // 未知操作类型会在 Executor 阶段被拒绝，这里忽略即可
+                    // 日程和账单操作不改变旅行计划费用。
                 }
             }
         }
-
-        if (trip != null && plan.getTripDraft() == null) {
-            for (ItineraryItem item : itineraryService.listEntities(trip.getId())) {
-                if (removed.contains(item.getId())) {
-                    continue;
-                }
-                ItineraryItem draft = modified.get(item.getId());
-                ItineraryItem effective = draft == null ? item : merge(item, draft);
-                if (effective.getStartTime() != null) {
-                    byDay.computeIfAbsent(effective.getDayIndex(), k -> new ArrayList<>()).add(effective);
-                }
-            }
-        }
-        for (ItineraryItem draft : added) {
-            if (draft.getStartTime() != null) {
-                byDay.computeIfAbsent(draft.getDayIndex(), k -> new ArrayList<>()).add(draft);
-            }
-        }
-        return byDay;
+        List<ItineraryItem> result = new ArrayList<>(remaining.values());
+        result.addAll(added);
+        return result;
     }
 
     /** 行程的出发日期：新行程取草案日期，局部修改取行程本身 */
@@ -173,14 +174,15 @@ public class PlanInspector {
 
     /** MODIFY 的草稿可能只填了部分字段：以原条目为底、用非空字段覆盖，避免误判 */
     private static ItineraryItem merge(ItineraryItem base, ItineraryItem patch) {
-        return ItineraryItem.builder()
-                .id(base.getId())
-                .tripId(base.getTripId())
-                .dayIndex(patch.getDayIndex() == null ? base.getDayIndex() : patch.getDayIndex())
+        return base.toBuilder()
                 .itemType(patch.getItemType() == null ? base.getItemType() : patch.getItemType())
                 .title(patch.getTitle() == null ? base.getTitle() : patch.getTitle())
                 .startTime(patch.getStartTime() == null ? base.getStartTime() : patch.getStartTime())
                 .endTime(patch.getEndTime() == null ? base.getEndTime() : patch.getEndTime())
+                .latitude(patch.getLatitude())
+                .longitude(patch.getLongitude())
+                .tags(patch.getTags())
+                .cost(patch.getCost())
                 .build();
     }
 

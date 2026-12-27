@@ -131,6 +131,41 @@ class AgentCommitUndoTest extends IntegrationTestSupport {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void mixedReplanBudgetMatchesCommitAndRetainsOriginalAmounts() throws Exception {
+        Account account = registerNew();
+        Trip trip = replanTrip(account.id());
+        ItineraryItem retained = pricedItem(trip, 8, "1200");
+        ItineraryItem modified = pricedItem(trip, 10, "600");
+        ItineraryItem removed = pricedItem(trip, 12, "100");
+        ItineraryItem replacement = modified.toBuilder().cost(BigDecimal.valueOf(400)).build();
+        ItineraryItem added = removed.toBuilder().id(null).cost(new BigDecimal("80.005")).build();
+        AgentPlan plan = AgentPlan.builder().tripId(trip.getId()).planId("budget-mixed")
+                .intent(IntentResult.MODIFY_ITINERARY)
+                .operations(List.of(
+                        PlanOperation.builder().type(PlanOperation.MODIFY).targetItemId(modified.getId()).draft(replacement).build(),
+                        PlanOperation.builder().type(PlanOperation.REMOVE).targetItemId(removed.getId()).build(),
+                        PlanOperation.builder().type(PlanOperation.ADD).draft(added).build()))
+                .build();
+
+        var preview = executorAgent.preview(plan, trip);
+        assertThat(preview.getDiff().getBudgetBefore()).isEqualByComparingTo("1900");
+        assertThat(preview.getDiff().getBudgetAfter()).isEqualByComparingTo("1680.01");
+        assertThat(itemRepository.findById(modified.getId()).orElseThrow().getCost()).isEqualByComparingTo("600");
+
+        var committed = executorAgent.commit(plan, account.id());
+        assertThat(committed.getBudget().getPreviousTotal()).isEqualByComparingTo(preview.getDiff().getBudgetBefore());
+        assertThat(committed.getBudget().getTotal()).isEqualByComparingTo(preview.getDiff().getBudgetAfter());
+        assertThat(committed.getBudget().getDifference()).isEqualByComparingTo("-219.99");
+        assertThat(itemRepository.findById(retained.getId()).orElseThrow().getCost()).isEqualByComparingTo("1200");
+    }
+
+    private ItineraryItem pricedItem(Trip trip, int hour, String cost) {
+        var item = item(trip, 1, hour, ItineraryItem.TYPE_ATTRACTION, ItineraryItem.STATUS_PENDING);
+        item.setCost(new BigDecimal(cost));
+        return itemRepository.save(item);
+    }
+
     private Trip replanTrip(long userId) {
         TripDtos.TripRequest request = new TripDtos.TripRequest();
         request.setName("重规划数据保护");

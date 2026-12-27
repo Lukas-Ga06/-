@@ -87,10 +87,10 @@ public class ReflectAgent {
         List<String> warnings = new ArrayList<>();
 
         // 1. 预算检查（硬约束：REVISE 的判定依据）
-        if (plan.getExtras().get("total") instanceof BigDecimal total) {
-            BigDecimal budget = trip != null ? trip.getBudget()
-                    : (plan.getTripDraft() != null ? plan.getTripDraft().getBudget() : null);
-            if (budget != null && total.compareTo(budget) > 0) {
+        BigDecimal budget = PlanInspector.budgetLimit(plan, trip);
+        if (budget != null) {
+            BigDecimal total = inspector.projectedCost(plan, trip);
+            if (total.compareTo(budget) > 0) {
                 String message = "预计花费 ¥" + total.stripTrailingZeros().toPlainString()
                         + " 已超出预算 ¥" + budget.stripTrailingZeros().toPlainString() + "，可让我再精简一下";
                 issues.add(new PlanIssue(PlanIssue.TYPE_BUDGET, PlanIssue.SEVERITY_HIGH, message));

@@ -6,6 +6,7 @@ import com.travel.agent.model.Attraction;
 import com.travel.agent.model.CityCatalog;
 import com.travel.agent.model.RouteInfo;
 import com.travel.agent.model.WeatherLookup;
+import com.travel.agent.service.BudgetService;
 import com.travel.agent.service.RouteService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,8 +70,12 @@ public class PlanRepairService {
     public Result repair(AgentPlan plan, Trip trip) {
         List<String> actions = new ArrayList<>();
         Set<String> weatherProtected = replaceRainyOutdoor(plan, trip, actions);
-        trimToBudget(plan, trip, actions, weatherProtected);
         retimeTransfers(plan, actions);
+        List<ItineraryItem> original = inspector.originalItems(plan, trip);
+        trimToBudget(plan, trip, original, actions, weatherProtected);
+        if (plan.getExtras().containsKey("total")) {
+            plan.putExtra("total", recomputeTotal(plan, original));
+        }
         if (!actions.isEmpty()) {
             log.info("计划重规划修复 {} 项: {}", actions.size(), actions);
         }
@@ -128,7 +133,8 @@ public class PlanRepairService {
                 draft.setTitle(replacement.name());
                 draft.setLatitude(replacement.lat());
                 draft.setLongitude(replacement.lng());
-                draft.setCost(BigDecimal.valueOf(replacement.ticket()));
+                Integer partySize = plan.getTripDraft() != null ? plan.getTripDraft().getPartySize() : trip == null ? null : trip.getPartySize();
+                draft.setCost(BudgetService.perPerson(BigDecimal.valueOf(replacement.ticket()), BudgetService.effectiveParty(partySize)));
                 draft.setTags(String.join(",", replacement.tagsWithVenue()));
                 draft.setDescription(replacement.description());
                 op.setDetail("新增：" + replacement.name());
@@ -155,18 +161,13 @@ public class PlanRepairService {
 
     // ==================== 2. 预算超限 → 确定性精简 ====================
 
-    private void trimToBudget(AgentPlan plan, Trip trip, List<String> actions, Set<String> protectedTitles) {
-        // 局部修改计划不维护 extras.total（既有口径）：不在这里凭空引入预算判定
-        if (!plan.getExtras().containsKey("total")) {
+    private void trimToBudget(AgentPlan plan, Trip trip, List<ItineraryItem> original,
+                              List<String> actions, Set<String> protectedTitles) {
+        BigDecimal budget = PlanInspector.budgetLimit(plan, trip);
+        if (budget == null || !IntentResult.PLAN_TRIP.equals(plan.getIntent())) {
             return;
         }
-        BigDecimal total = recomputeTotal(plan);
-        plan.putExtra("total", total);
-        BigDecimal budget = trip != null ? trip.getBudget()
-                : (plan.getTripDraft() != null ? plan.getTripDraft().getBudget() : null);
-        if (budget == null) {
-            return;
-        }
+        BigDecimal total = recomputeTotal(plan, original);
         while (total.compareTo(budget) > 0) {
             PlanOperation candidateOp = heaviestRemovableAttraction(plan, protectedTitles);
             if (candidateOp == null) {
@@ -175,11 +176,10 @@ public class PlanRepairService {
             ItineraryItem candidate = candidateOp.getDraft();
             BigDecimal cost = candidate.getCost() == null ? BigDecimal.ZERO : candidate.getCost();
             plan.removeOperation(candidateOp);
-            total = recomputeTotal(plan);
+            total = recomputeTotal(plan, original);
             actions.add("为守住预算移除「" + candidate.getTitle() + "」（¥"
                     + cost.stripTrailingZeros().toPlainString() + "）");
         }
-        plan.putExtra("total", total);
     }
 
     /** 最贵的可移除景点：每天至少留 1 个景点，且不碰雨天换上的室内景点 */
@@ -211,7 +211,7 @@ public class PlanRepairService {
     }
 
     private static boolean isAttraction(PlanOperation op) {
-        return (PlanOperation.ADD.equals(op.getType()) || PlanOperation.MODIFY.equals(op.getType()))
+        return PlanOperation.ADD.equals(op.getType())
                 && op.getDraft() != null
                 && ItineraryItem.TYPE_ATTRACTION.equals(op.getDraft().getItemType());
     }
@@ -220,16 +220,8 @@ public class PlanRepairService {
         return item.getCost() == null ? BigDecimal.ZERO : item.getCost();
     }
 
-    /** 计划合计 = 全部 ADD/MODIFY 草稿费用之和（与 PlannerAgent 的 extras.total 同口径） */
-    private static BigDecimal recomputeTotal(AgentPlan plan) {
-        BigDecimal total = BigDecimal.ZERO;
-        for (PlanOperation op : plan.getOperations()) {
-            if ((PlanOperation.ADD.equals(op.getType()) || PlanOperation.MODIFY.equals(op.getType()))
-                    && op.getDraft() != null) {
-                total = total.add(costOf(op.getDraft()));
-            }
-        }
-        return total;
+    private static BigDecimal recomputeTotal(AgentPlan plan, List<ItineraryItem> original) {
+        return BudgetService.sumPlannedCosts(PlanInspector.projectedItems(plan, original));
     }
 
     // ==================== 3. 转场来不及 → 整体后移 ====================

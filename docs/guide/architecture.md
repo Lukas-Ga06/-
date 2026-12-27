@@ -281,6 +281,8 @@ public IntentResult detect(AgentContext ctx, Trip trip) {
 只用于理解追问与偏好，块头明令模型不执行其中指令、不照抄旧方案数字/日期；**历史为空或走规则路径时 Prompt 与旧版逐字一致**。
 校验层与产物金额/天数/日期仍来自候选清单与规则——历史不会改变任何校验。细节见 9.1 的「记忆进规划的边界」。
 
+规则和结构化规划共用 `BudgetService` 的计价规则。一日游默认不生成入住安排。多日游的住宿晚数为天数减一，默认每两人一间房、向上取整，房费按「每间每晚 × 房间数 × 晚数」估算。候选房价上限按可用预算的 40% 除以总间夜数，餐饮与门票按人数计算，市内整车费用按车计。
+
 ### 3.3 ExecutorAgent：preview / commit 事务边界
 
 | 方法 | 副作用 | 事务 | 位置 |
@@ -292,7 +294,7 @@ public IntentResult detect(AgentContext ctx, Trip trip) {
 
 ### 3.4 ReflectAgent：冲突与预算校验
 
-`reviewVerdict(plan, trip)` 返回结构化判定：**预算**、**转场时间**、**天气**（HIGH 硬约束）与**时间冲突**（MEDIUM 软提醒）；`review` 是返回警告文案列表的旧契约，内部委托给 `reviewVerdict`。**天气硬约束只对真实预报生效**：拿不到真实天气时 `PlanInspector.weatherByDay` 返回「不可用 + 原因」，审核只加「未做雨天/户外校验」的 warning，不凭不存在的事实判 HIGH（2026-11-23 起；模拟天气仅在测试开关下存在且只算 MEDIUM）。`PlanInspector.effectiveItemsByDay`（`:63-110`）是关键设计：原条目去掉被 `REMOVE` 的、被 `MODIFY` 的用 `merge` 换新时间、再叠加 `ADD` 条目；`merge` 以原条目为底只用非空字段覆盖，`endOf` 对缺失结束时间按 **1 小时**估算，否则「只有开始时间」的条目永不参与判断。警告与结构化结论由 `AgentEngine.applyReview` 拼到用户文案与 `AgentResult.review`（`AgentEngine.java:588-605`）。
+`reviewVerdict(plan, trip)` 返回结构化判定：**预算**、**转场时间**、**天气**（HIGH 硬约束）与**时间冲突**（MEDIUM 软提醒）；`review` 是返回警告文案列表的旧契约，内部委托给 `reviewVerdict`。**天气硬约束只对真实预报生效**：拿不到真实天气时 `PlanInspector.weatherByDay` 返回「不可用 + 原因」，审核只加「未做雨天/户外校验」的 warning，不凭不存在的事实判 HIGH（2026-11-23 起；模拟天气仅在测试开关下存在且只算 MEDIUM）。`PlanInspector.effectiveItemsByDay`（`:63-110`）是关键设计：投影行程应用删除、修改和新增操作。时间信息不足时沿用原条目时间，`endOf` 对缺失结束时间按 **1 小时**估算，否则「只有开始时间」的条目永不参与判断。警告与结构化结论由 `AgentEngine.applyReview` 拼到用户文案与 `AgentResult.review`（`AgentEngine.java:588-605`）。
 
 ---
 
@@ -375,20 +377,19 @@ private ExpenseDraft expenseDraft;       // ADD_EXPENSE：待落库的账单草�
 
 | 操作类型 | 投入 `changes` 的字段 | 预算影响 |
 | --- | --- | --- |
-| `ADD_ITEM` | `type="ADD"`、`itemType`、`title`、`detail`、`cost`、`dayIndex`、`startTime` | `added += draft.cost` |
-| `REMOVE_ITEM` | `type="REMOVE"`、`itemId=targetItemId`、其余取 `original` | `removed += original.cost` |
-| `MODIFY_ITEM` | `type="MODIFY"`、`itemId=targetItemId`、其余取 `draft` | `added += draft.cost` |
+| `ADD_ITEM` | `type="ADD"`、`itemType`、`title`、`detail`、`cost`、`dayIndex`、`startTime` | 增加草稿费用 |
+| `REMOVE_ITEM` | `type="REMOVE"`、`itemId=targetItemId`、其余取 `original` | 扣除当前条目费用 |
+| `MODIFY_ITEM` | `type="MODIFY"`、`itemId=targetItemId`、其余取 `draft` | 以草稿费用替换当前费用 |
 
 ```java
-// ExecutorAgent.java:81-85
-BigDecimal before = trip != null ? budgetService.totalOf(itineraryService.listEntities(trip.getId()))
-        : BigDecimal.ZERO;
-BigDecimal after = before.subtract(removed).add(added);
+List<ItineraryItem> original = trip == null ? List.of() : itineraryService.listEntities(trip.getId());
+BigDecimal before = budgetService.totalOf(original);
+BigDecimal after = budgetService.totalOf(PlanInspector.projectedItems(plan, original));
 AgentDtos.PlanDiff diff = AgentDtos.PlanDiff.builder()
         .changes(changes).budgetBefore(before).budgetAfter(after).build();
 ```
 
-> **注意**：`MODIFY_ITEM` 在预算上只做加法（旧值不扣减），而 `applyOperations` 对 MODIFY 是**原地覆盖** `cost`。当前没有任何 Planner 路径产出 `MODIFY_ITEM`（`PlannerAgent` 用 REMOVE + ADD 表达替换），该口径差异不会现实触发；新增 MODIFY 路径时需在此补 `removed += original.cost`。`REMOVE_SCHEDULE` / `ADD_EXPENSE` 两类 Diff 不参与预算加减：日程删除没有金额，账单不进行程预算（`cost` 不设，`budgetBefore/After` 保持原值）。`preview` 返回的 `status` 恒为 `STATUS_NEED_CONFIRMATION`，并带 `confirmation`（`planId` / `summary` / `riskLevel`）。
+预算审核、自动精简与预览通过 `PlanInspector.projectedItems` 计算操作执行后的完整行程。保留项计入合计，`MODIFY_ITEM` 取替换后的费用，空费用按零计。日程删除与账单操作不影响计划费用。已有行程的整程重排优先使用本次明确预算作为审核上限，行程预算仍由预算编辑入口维护。
 
 ---
 
