@@ -6,7 +6,15 @@
  * - 步骤门禁与文案和 UI 解耦：页面只负责「显示哪一句、停在哪个步骤」，判定本身可测。
  */
 import {
+  basicIssue,
+  preferenceIssue,
+  guideTextIssue,
+  hasQueryLink,
+  submissionIssue,
+} from './planningInput';
+import {
   COMPANION_LABEL,
+  emptyPlanForm,
   PACE_LABEL,
   type CompanionType,
   type GuideInput,
@@ -23,14 +31,16 @@ export const PLANNER_STEPS: readonly PlannerStep[] = [1, 2, 3];
  * 草稿 key 带版本号：草稿结构或表单字段变化时，旧草稿自然失效，
  * 而不是把缺字段的脏数据灌进新表单。
  */
-export const DRAFT_STORAGE_KEY = 'travel:planner-draft:v1';
-export const DRAFT_VERSION = 1;
+export const DRAFT_STORAGE_KEY = 'travel:planner-draft:v2';
+export const DRAFT_VERSION = 2;
+const LEGACY_KEY = 'travel:planner-draft:v1';
 
-/** 自动保存防抖窗口：攻略正文可达一万五千字，不必每敲一个键就序列化一次 */
+/** 自动保存防抖窗口 */
 export const DRAFT_SAVE_DELAY_MS = 400;
 
 export interface PlanDraft {
   version: number;
+  ownerId: number | null;
   form: PlanFormState;
   step: PlannerStep;
   /** 最后编辑时间（毫秒时间戳），「恢复上次未完成规划」提示里展示 */
@@ -77,7 +87,9 @@ export function hasPlanTime(form: PlanFormState): boolean {
 }
 
 export function hasGuideContent(form: PlanFormState): boolean {
-  return form.guides.some((guide) => guide.content.trim().length > 0);
+  return form.guides.some(
+    (guide) => guide.content.trim().length > 0 && !guideTextIssue(guide.content),
+  );
 }
 
 /**
@@ -85,16 +97,9 @@ export function hasGuideContent(form: PlanFormState): boolean {
  * 第 1 步是必填项；第 2 步只有攻略模式要求至少一篇正文（从零规划可全部留空）。
  */
 export function stepIssue(step: PlannerStep, form: PlanFormState): string | null {
-  if (step === 1) {
-    if (!form.destination.trim()) return '先填写目的地';
-    if (!hasPlanTime(form)) return '请填写出行时间';
-    if (!(form.adults >= 1)) return '请填写同行人数';
-    return null;
-  }
-  if (step === 2 && form.mode === 'guides' && !hasGuideContent(form)) {
-    return '攻略模式至少需要一篇攻略正文，或切换为「我还没有攻略」';
-  }
-  return null;
+  if (step === 1) return basicIssue(form);
+  if (step === 2) return preferenceIssue(form);
+  return submissionIssue(form);
 }
 
 /**
@@ -111,6 +116,10 @@ export function hasRequirementInput(form: PlanFormState): boolean {
     form.focus.length > 0 ||
     form.interests.length > 0 ||
     form.budgetEnabled ||
+    form.rooms != null ||
+    form.includeIntercity != null ||
+    Object.values(form.meals).some((v) => v != null) ||
+    form.appointments.length > 0 ||
     (form.days != null && form.days > 0) ||
     form.startDate ||
     form.endDate ||
@@ -127,8 +136,66 @@ export function createDraft(
   form: PlanFormState,
   step: PlannerStep,
   updatedAt: number = Date.now(),
+  ownerId: number | null = null,
 ): PlanDraft {
-  return { version: DRAFT_VERSION, form, step, updatedAt };
+  const restorable = (value: string) => (hasQueryLink(value) ? '' : value);
+  // 白名单只保留用户填写的需求，新资料与冲突选择不得随整张表单序列化。
+  const {
+    mode,
+    destination,
+    origin,
+    days,
+    startDate,
+    endDate,
+    adults,
+    kids,
+    companion,
+    budgetEnabled,
+    budget,
+    pace,
+    interests,
+    notes,
+    focus,
+    locked,
+    rooms,
+    meals,
+    includeIntercity,
+    appointments,
+  } = form;
+  return {
+    version: DRAFT_VERSION,
+    ownerId,
+    updatedAt,
+    step: mode === 'guides' && step === 3 ? 2 : step,
+    form: {
+      ...emptyPlanForm(),
+      mode,
+      destination: restorable(destination),
+      origin: restorable(origin),
+      days,
+      startDate,
+      endDate,
+      adults,
+      kids,
+      companion,
+      budgetEnabled,
+      budget,
+      pace,
+      interests,
+      notes: restorable(notes),
+      focus,
+      locked: restorable(locked),
+      rooms,
+      meals: { breakfast: meals.breakfast, lunch: meals.lunch, dinner: meals.dinner },
+      includeIntercity,
+      appointments: appointments.map(({ title, day, start, end }) => ({
+        title: restorable(title),
+        day,
+        start,
+        end,
+      })),
+    },
+  };
 }
 
 /**
@@ -150,7 +217,10 @@ export function saveDraft(draft: PlanDraft, storage?: DraftStorage | null): bool
  * 读取草稿。任何异常情况（没有存储、无效 JSON、版本不符、字段缺失或类型不对）
  * 一律返回 null：宁可不恢复，也不能把半截数据填进表单让用户误以为是自己的输入。
  */
-export function readDraft(storage?: DraftStorage | null): PlanDraft | null {
+export function readDraft(
+  storage?: DraftStorage | null,
+  ownerId: number | null = null,
+): PlanDraft | null {
   const store = resolveStorage(storage);
   if (!store) return null;
 
@@ -170,17 +240,25 @@ export function readDraft(storage?: DraftStorage | null): PlanDraft | null {
   }
 
   if (!isRecord(parsed)) return null;
-  if (parsed.version !== DRAFT_VERSION) return null;
+  if (parsed.ownerId !== ownerId || parsed.version !== DRAFT_VERSION) return null;
   if (!isPlannerStep(parsed.step)) return null;
   if (typeof parsed.updatedAt !== 'number' || !Number.isFinite(parsed.updatedAt)) return null;
   if (!isPlanFormState(parsed.form)) return null;
 
-  return {
-    version: DRAFT_VERSION,
-    form: parsed.form,
-    step: parsed.step,
-    updatedAt: parsed.updatedAt,
-  };
+  return createDraft(parsed.form, parsed.step, parsed.updatedAt, ownerId);
+}
+
+/** 旧草稿含未绑定账号的攻略原文，不解析、不恢复。 */
+export function removeLegacyDraft(storage?: DraftStorage | null) {
+  const store = resolveStorage(storage);
+  if (!store) return false;
+  try {
+    if (store.getItem(LEGACY_KEY) === null) return false;
+    store.removeItem(LEGACY_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** 清除草稿；没有存储或删除失败都不抛异常（调用方不需要区分） */
@@ -189,6 +267,7 @@ export function clearDraft(storage?: DraftStorage | null): void {
   if (!store) return;
   try {
     store.removeItem(DRAFT_STORAGE_KEY);
+    store.removeItem(LEGACY_KEY);
   } catch {
     // 删除失败只会留下一条旧草稿，不影响当前页面继续使用
   }
@@ -251,6 +330,25 @@ export function isPlanFormState(value: unknown): value is PlanFormState {
   if (typeof value.notes !== 'string') return false;
   if (!isGuideArray(value.guides)) return false;
   if (!isStringArray(value.focus)) return false;
-  if (typeof value.locked !== 'string') return false;
+  if (typeof value.locked !== 'string' || !isFiniteNumberOrNull(value.rooms)) return false;
+  if (value.includeIntercity !== null && typeof value.includeIntercity !== 'boolean') return false;
+  const meals = value.meals;
+  if (
+    !isRecord(meals) ||
+    !['breakfast', 'lunch', 'dinner'].every((key) => isFiniteNumberOrNull(meals[key]))
+  )
+    return false;
+  if (
+    !Array.isArray(value.appointments) ||
+    !value.appointments.every(
+      (a) =>
+        isRecord(a) &&
+        typeof a.title === 'string' &&
+        isFiniteNumber(a.day) &&
+        typeof a.start === 'string' &&
+        typeof a.end === 'string',
+    )
+  )
+    return false;
   return true;
 }

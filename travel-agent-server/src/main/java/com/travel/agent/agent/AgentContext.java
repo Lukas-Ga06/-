@@ -24,6 +24,8 @@ public class AgentContext {
     private Long tripId;
     private String sessionId;
     private String message;
+    @JsonIgnore
+    private PlanningConstraints planningConstraints;
     private Integer currentDay;
 
     /**

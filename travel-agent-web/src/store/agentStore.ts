@@ -16,7 +16,7 @@ import type {
 } from '../types/agent';
 import type { TransportCompareResult } from '../types/transport';
 import type { AlmanacInfo } from '../types/almanac';
-import type { ConversationMessageView } from '../api/agent';
+import type { AgentStreamParams, ConversationMessageView } from '../api/agent';
 import { stageText, type ActivityEvent } from './stageText';
 import { parseTransportCompareResult } from '../lib/transport';
 import { parseAlmanacInfo } from '../lib/almanac';
@@ -24,6 +24,7 @@ import { getErrorStatus } from '../api/client';
 import { registerSessionCleanup } from './sessionCleanup';
 
 export interface SendPayload {
+  planningInput?: AgentStreamParams['planningInput'];
   message: string;
   tripId?: number | null;
   currentDay?: number | null;
@@ -33,10 +34,10 @@ export interface SendPayload {
   conversationId?: string | null;
   /**
    * 传输通道：默认 GET（EventSource，消息走 URL，≤500 字）；
-   * 'post' 走 fetch SSE（请求体，≤2 万字），结构化规划表单带攻略正文时必须用它。
+   * 'post' 走 fetch SSE（请求体，≤2 万字），携带 planningInput 时自动使用。
    */
   transport?: 'get' | 'post';
-  /** 聊天记录里展示给用户看的文案；长文本（如攻略正文）提交时用它换成简短摘要 */
+  /** 聊天记录里展示给用户看的文案；结构化提交时只展示简短摘要 */
   displayText?: string;
 }
 
@@ -266,8 +267,12 @@ export const useAgentStore = create<AgentState>()(
          * 页面自己带了 tripId 时以页面为准 —— 用户此刻就在那个行程里，比历史绑定更可信。
          */
         const restoredTripId =
-          payload.tripId == null ? (get().resumedTripId ?? undefined) : payload.tripId;
-        const streamFn = payload.transport === 'post' ? streamAgentChatPost : streamAgentChat;
+          payload.tripId ??
+          (payload.planningInput ? undefined : (get().resumedTripId ?? undefined));
+        const streamFn =
+          payload.planningInput || payload.transport === 'post'
+            ? streamAgentChatPost
+            : streamAgentChat;
         /** 迟到的旧流回调一律丢弃：不让上一轮的结果串进当前会话（P0-02） */
         const stale = () => seq !== streamSeq;
         /** 本次命令的幂等键：整条连接（含自动重连）复用同一个值（P0-01） */

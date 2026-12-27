@@ -95,6 +95,29 @@
   overflow: hidden;
 }
 
+.plan3-recorded summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.plan3-recorded p {
+  color: var(--text-2);
+}
+.plan3-recorded .plan3-chips,
+.plan3-conflict .plan3-chips {
+  align-items: center;
+  margin-block: 12px;
+}
+.plan3-recorded input[type='time'] {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 5px;
+}
+.plan3-conflict {
+  overflow-wrap: anywhere;
+}
+
 .plan3-scroll {
   padding: 20px 22px 4px;
 }

@@ -104,14 +104,17 @@ export type ConversationResumeMatchesSchema = Assert<
 // ==================== Chat 请求 ====================
 
 /**
- * SSE 对话请求：前端 `AgentStreamParams` 与后端 `ChatRequest` 一致。
+ * SSE 对话请求：POST 可额外携带 planningInput，普通聊天沿用 ChatRequest。
  * 注意 `message` 的长度限制（前端 500 / 表单流式 2 万）在 schema 里是 `maxLength`，
  * 属于运行时校验而非类型，不在类型断言范围内。
  *
  * V21 起 `scope` 也在其中：前端传的是 store 的当前作用域，后端据此把会话归属记下来。
  */
 export type ChatStreamParamsMatchSchema = Assert<
-  SameShape<AgentStreamParams, ApiSchema<'ChatRequest'>>
+  SameShape<Omit<AgentStreamParams, 'planningInput'>, ApiSchema<'ChatRequest'>>
+>;
+export type PlanStreamParamsMatchSchema = Assert<
+  SameShape<AgentStreamParams, ApiSchema<'PlanStreamRequest'>>
 >;
 
 // ==================== 核心路由存在性 ====================

@@ -1,4 +1,5 @@
 import { Button, Checkbox, Input, InputNumber } from 'antd';
+import RecordedRequirements from './RecordedRequirements';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   FOCUS_OPTIONS,
@@ -44,7 +45,9 @@ export default function PlanStepPreferences({ form, patch }: Props) {
             onClick={() => patch({ mode: 'guides' })}
           >
             <b>我已经收藏了攻略</b>
-            <span>粘贴最多三篇小红书攻略、朋友行程或自己的草稿，我会合并、筛选和重新安排。</span>
+            <span>
+              最多三篇，仅在本页提取兴趣标签。正文和标题不会上传或保存，具体地点请写入特别要求。
+            </span>
           </button>
           <button
             type="button"
@@ -62,7 +65,7 @@ export default function PlanStepPreferences({ form, patch }: Props) {
         <div className="plan3-sec">
           <div className="plan3-sec-head">
             <b>添加你收藏的攻略</b>
-            <span>可以是完整行程，也可以只是美食、景点、拍照点或当地活动</span>
+            <span>每篇上限 6,000 字，共 15,000 字。仅有链接时请补充正文。</span>
           </div>
           <div className="plan3-guides">
             {form.guides.map((g, i) => (
@@ -99,8 +102,7 @@ export default function PlanStepPreferences({ form, patch }: Props) {
                   rows={5}
                   placeholder="粘贴攻略正文……"
                   value={g.content}
-                  maxLength={GUIDE_MAX_CHARS}
-                  showCount
+                  showCount={{ formatter: ({ count }) => count + '/' + GUIDE_MAX_CHARS }}
                   onChange={(e) =>
                     patch({
                       guides: form.guides.map((x, j) =>
@@ -164,7 +166,7 @@ export default function PlanStepPreferences({ form, patch }: Props) {
           </Checkbox>
           {form.budgetEnabled && (
             <InputNumber
-              min={100}
+              min={0.01}
               max={1000000}
               step={100}
               value={form.budget ?? undefined}
@@ -214,6 +216,7 @@ export default function PlanStepPreferences({ form, patch }: Props) {
         </div>
       </div>
 
+      <RecordedRequirements form={form} patch={patch} />
       <div className="plan3-sec">
         <div className="plan3-sec-head">
           <b>哪些内容不能被修改？</b>

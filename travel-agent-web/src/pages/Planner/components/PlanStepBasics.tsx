@@ -1,10 +1,16 @@
+import { hasQueryLink, effectiveCompanion } from '../planningInput';
 import { useEffect, useRef, useState } from 'react';
 import { AutoComplete, Button, DatePicker, Input, InputNumber, Radio, Tag } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { searchCities, type CitySuggestion } from '../../../api/city';
 import type { CompanionType, PlanFormState } from '../planForm';
-import { describeParsed, lowConfidenceHints, type ParsedPlanPrompt } from '../parsePrompt';
+import {
+  spanDays,
+  describeParsed,
+  lowConfidenceHints,
+  type ParsedPlanPrompt,
+} from '../parsePrompt';
 import type { PatchPlanForm } from './types';
 
 /** 目的地补全防抖：太短会每敲一个字都请求一次，太长会让补全看起来没反应 */
@@ -56,7 +62,7 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
     if (citySearchTimer.current) clearTimeout(citySearchTimer.current);
     const query = keyword.trim();
     const seq = ++citySearchSeq.current;
-    if (query.length < CITY_SEARCH_MIN_LENGTH) {
+    if (query.length < CITY_SEARCH_MIN_LENGTH || hasQueryLink(query)) {
       setCityOptions([]);
       setCitySearching(false);
       return;
@@ -122,14 +128,25 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
               ))}
             </ul>
           )}
-          {parsedPrompt.conflicts.map((conflict) => (
-            <div className="plan3-conflict" role="alert" key={conflict}>
-              {conflict}
-            </div>
-          ))}
         </div>
       )}
 
+      {form.days != null &&
+        form.startDate &&
+        form.endDate &&
+        form.days !== spanDays(form.startDate, form.endDate) && (
+          <div className="plan3-conflict" role="alert">
+            天数与日期对不上，请确认保留哪一项
+            <div className="plan3-chips">
+              <Button size="small" onClick={() => patch({ days: null })}>
+                按日期，共 {spanDays(form.startDate, form.endDate)} 天
+              </Button>
+              <Button size="small" onClick={() => patch({ startDate: null, endDate: null })}>
+                只保留 {form.days} 天
+              </Button>
+            </div>
+          </div>
+        )}
       <div className="plan3-sec">
         <div className="plan3-sec-head">
           <b>目的地</b>
@@ -233,6 +250,7 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
               }
               onChange={(range) =>
                 patch({
+                  days: null,
                   startDate: range?.[0]?.format('YYYY-MM-DD') ?? null,
                   endDate: range?.[1]?.format('YYYY-MM-DD') ?? null,
                 })
@@ -245,15 +263,16 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
       <div className="plan3-sec">
         <div className="plan3-sec-head">
           <b>同行人员</b>
-          <span>用于判断节奏、房型和活动适配度</span>
+          <span>成人和儿童合计最多 20 人</span>
         </div>
         <div className="plan3-chips">
           {COMPANION_CHIPS.map((c) => (
             <button
               type="button"
               key={c.key}
-              aria-pressed={form.companion === c.key}
-              className={`plan3-chip-btn ${form.companion === c.key ? 'on' : ''}`}
+              aria-pressed={effectiveCompanion(form) === c.key}
+              className={`plan3-chip-btn ${effectiveCompanion(form) === c.key ? 'on' : ''}`}
+              disabled={c.key === 'alone' && form.adults + form.kids > 1}
               onClick={() => patch({ companion: c.key })}
             >
               {c.label}
@@ -272,8 +291,9 @@ export default function PlanStepBasics({ form, patch, parsedPrompt, onClearParse
           />
           <span className="plan3-label">儿童</span>
           <InputNumber
+            data-testid="planner-kids"
             min={0}
-            max={20}
+            max={19}
             value={form.kids}
             className="plan3-num-sm"
             onChange={(v) => patch({ kids: v ?? 0 })}

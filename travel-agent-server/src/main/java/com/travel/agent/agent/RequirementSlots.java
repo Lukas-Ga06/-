@@ -1,5 +1,6 @@
 package com.travel.agent.agent;
 
+import com.travel.agent.dto.PlanningInput;
 import com.travel.agent.entity.Trip;
 
 import java.math.BigDecimal;
@@ -42,6 +43,11 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
     public static final String DEFAULT_DESTINATION = "上海";
     /** 人数上限：与 trip.party_size 的校验口径一致 */
     public static final int MAX_PARTY_SIZE = 20;
+
+    public static RequirementSlots fromPlanningInput(PlanningInput input) {
+        return new RequirementSlots(input.destination().trim(), input.duration(), input.adults() + input.kids(),
+                input.budgetCny(), input.startDate(), input.origin() == null ? null : blankToNull(input.origin().trim()));
+    }
 
     /** 空槽位：什么都没解析到 */
     public static RequirementSlots empty() {

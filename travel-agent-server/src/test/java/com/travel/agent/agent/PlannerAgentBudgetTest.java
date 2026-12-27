@@ -140,6 +140,35 @@ class PlannerAgentBudgetTest {
     }
 
     @Test
+    void dayOnlyInputDoesNotQueryTransportForTheDefaultDate() throws Exception {
+        var form = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+                {"origin":"太原","destination":"测试市","days":3,"adults":2,"kids":1,"rooms":2,
+                 "meals":{"breakfast":0},"appointments":[{"day":1,"title":"展览","start":"10:00","end":"11:00"}]}
+                """, com.travel.agent.dto.PlanningInput.class);
+        form.validateRequirements();
+        var ctx = context(0L);
+        ctx.setMessage(form.summary());
+        ctx.setPlanningConstraints(PlanningConstraints.from(form));
+        var constraints = ctx.getPlanningConstraints();
+        assertThat(constraints.rooms()).isEqualTo(2);
+        assertThat(constraints.meals().breakfast()).isZero();
+        assertThat(constraints.appointments()).hasSize(1);
+        assertThat(constraints.slots().startDate()).isNull();
+
+        var catalog = mock(TravelCatalogService.class);
+        when(catalog.matchCity(anyString())).thenReturn(city);
+        var compare = mock(TransportCompareService.class);
+        var intent = planIntent();
+        intent.setSlots(constraints.slots().withDefaults(LocalDate.now()));
+        var plan = planner(tools(), catalog, mock(StructuredPlanner.class), mock(AgentToolLoop.class), compare)
+                .plan(ctx, intent, null);
+
+        assertThat(plan.getTripDraft().getOrigin()).isEqualTo("太原");
+        assertThat(plan.getTripDraft().getPartySize()).isEqualTo(3);
+        verifyNoInteractions(compare);
+    }
+
+    @Test
     @DisplayName("消息里能确定出发地时：交通对比挂进 extras（键固定），并携带两侧状态")
     void transportCompareIsAttachedToPlanExtras() {
         ToolInvoker tools = tools();

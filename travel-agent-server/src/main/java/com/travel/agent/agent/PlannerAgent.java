@@ -77,7 +77,7 @@ public class PlannerAgent {
         // 目的地以需求槽位为准（FR-01）：追问补齐后当前消息往往只有「两个人」，正文里没有城市名
         String slotCity = intent.getSlots() == null ? null : intent.getSlots().destination();
         CityCatalog city = slotCity == null || slotCity.isBlank() ? null : catalog.matchCity(slotCity);
-        if (city == null) {
+        if (city == null && ctx.getPlanningConstraints() == null) {
             city = catalog.matchCity(message);
         }
         if (city == null && trip != null) {
@@ -100,7 +100,7 @@ public class PlannerAgent {
                     .filter(CityNames::isPlausibleName)
                     .collect(java.util.stream.Collectors.joining("、"));
             return emptyPlan(intent, null, trip, unsupportedCityMessage(
-                    guessRequestedCity(message), supported, llmProperties.usable()));
+                    ctx.getPlanningConstraints() == null ? guessRequestedCity(message) : slotCity, supported, llmProperties.usable()));
         }
         return switch (intent.getIntent()) {
             case IntentResult.PLAN_TRIP -> planNewTrip(ctx, intent, city, trip, message);
@@ -127,7 +127,9 @@ public class PlannerAgent {
         int partySize = BudgetService.effectiveParty(slots.partySize() != null
                 ? slots.partySize() : (trip != null ? trip.getPartySize() : null));
         boolean preferSubway = MessageParser.mentions(message, "地铁");
-        boolean family = MessageParser.mentions(message, "亲子", "孩子", "带娃", "儿童");
+        boolean family = ctx.getPlanningConstraints() == null ? MessageParser.mentions(message, "亲子", "孩子", "带娃", "儿童")
+                : ctx.getPlanningConstraints().family()
+                || MessageParser.mentions(message, "亲子", "孩子", "带娃");
 
         List<String> preferences = new ArrayList<>();
         if (preferSubway) preferences.add("酒店近地铁");
@@ -161,7 +163,9 @@ public class PlannerAgent {
 
         // 交通对比（真实数据）：出发地与需求槽位同源（Trip.origin 由槽位落库），拿不到就不猜。
         // 放在结构化规划之前，摘要才能作为证据进入模型提示；服务内部已按侧降级，这里再兜一层异常。
-        TransportCompareResult transport = compareTransport(slots.origin(), city.name(), startDate, partySize);
+        // 按天模式的默认排程日期不代表用户确认的出发日期。
+        TransportCompareResult transport = ctx.getPlanningConstraints() != null && ctx.getPlanningConstraints().slots().startDate() == null
+                ? null : compareTransport(slots.origin(), city.name(), startDate, partySize);
 
         TripDraft draft = TripDraft.builder()
                 .name(city.name() + days + "日游")
@@ -847,7 +851,7 @@ public class PlannerAgent {
     }
 
     /**
-     * 交通对比：出发地只从消息里解析（{@code Trip} 没有 origin 字段），解析不到就不做对比。
+     * 交通对比：未指定出发地就不做对比。
      * 任何异常都吞掉只留日志——交通是增强信息，不能把规划打成失败。
      */
     private TransportCompareResult compareTransport(String origin, String destination,

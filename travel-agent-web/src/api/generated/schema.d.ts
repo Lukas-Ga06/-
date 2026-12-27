@@ -1986,6 +1986,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        Appointment: {
+            /** Format: int32 */
+            day: number;
+            end: string;
+            start: string;
+            title: string;
+        };
         AuthResponse: {
             avatarUrl?: string;
             bio?: string;
@@ -2409,6 +2416,14 @@ export interface components {
             /** Format: double */
             lng?: number;
         };
+        Meals: {
+            /** Format: int32 */
+            breakfast?: number;
+            /** Format: int32 */
+            dinner?: number;
+            /** Format: int32 */
+            lunch?: number;
+        };
         Memo: {
             content?: string;
             /** Format: date-time */
@@ -2509,11 +2524,39 @@ export interface components {
             currentDay?: number;
             mapCenter?: components["schemas"]["MapLocation"];
             message: string;
+            planningInput?: components["schemas"]["PlanningInput"];
             requestId?: string;
             scope?: string;
             selectedElement?: components["schemas"]["SelectedElement"];
             /** Format: int64 */
             tripId?: number;
+        };
+        PlanningInput: {
+            /** Format: int32 */
+            adults: number;
+            appointments?: components["schemas"]["Appointment"][];
+            budgetCny?: number;
+            companion?: string;
+            /** Format: int32 */
+            days?: number;
+            destination: string;
+            /** Format: date */
+            endDate?: string;
+            focus?: string[];
+            guideLengths?: number[];
+            includeIntercity?: boolean;
+            interests?: string[];
+            /** Format: int32 */
+            kids: number;
+            locked?: string;
+            meals?: components["schemas"]["Meals"];
+            notes?: string;
+            origin?: string;
+            pace?: string;
+            /** Format: int32 */
+            rooms?: number;
+            /** Format: date */
+            startDate?: string;
         };
         PriceDTO: {
             amount?: number;

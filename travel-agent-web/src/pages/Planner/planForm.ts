@@ -1,7 +1,11 @@
-/**
- * 结构化规划表单 → Agent 需求文本 的纯编译逻辑（参考 ziyutravel.cn 的双模式规划表单）。
- * 只做字符串拼装，不发请求、不依赖组件，方便单测。
- */
+import {
+  effectiveCompanion,
+  submissionIssue,
+  guideTextIssue,
+  cleanNotes,
+  planningInterests,
+} from './planningInput';
+import { spanDays } from './parsePrompt';
 
 export type PlanMode = 'guides' | 'scratch';
 export type CompanionType = 'alone' | 'partner' | 'friends' | 'parents' | 'kids' | 'other';
@@ -16,7 +20,7 @@ export interface GuideInput {
 export interface PlanFormState {
   mode: PlanMode;
   destination: string;
-  /** 出发地（可选）：留空表示不指定，编译需求时只有非空才输出「出发地：」行 */
+  /** 出发地（可选），留空时不查询跨城交通 */
   origin: string;
   /** 出行时间两种形态：直接给天数，或给具体日期范围 */
   days: number | null;
@@ -35,6 +39,11 @@ export interface PlanFormState {
   focus: string[];
   /** 哪些内容不能被修改（已购门票、必须去的景点等） */
   locked: string;
+  rooms: number | null;
+  meals: Record<'breakfast' | 'lunch' | 'dinner', number | null>;
+  includeIntercity: boolean | null;
+  appointments: { title: string; day: number; start: string; end: string }[];
+  accepted?: Record<string, string>;
 }
 
 export const COMPANION_LABEL: Record<CompanionType, string> = {
@@ -74,12 +83,7 @@ export const FOCUS_OPTIONS = [
   '保留景点，只优化路线',
 ] as const;
 
-/** 单篇攻略正文上限（字符） */
-export const GUIDE_MAX_CHARS = 6000;
-/** 全部攻略合计上限（字符） */
-export const GUIDES_MAX_TOTAL = 15000;
-/** POST /api/agent/stream 校验的 message 上限，留 2000 余量给编译出的需求框架 */
-export const PLAN_MESSAGE_MAX = 18000;
+export { GUIDE_MAX_CHARS, GUIDES_MAX_TOTAL } from './planningInput';
 
 export function emptyPlanForm(): PlanFormState {
   return {
@@ -100,6 +104,10 @@ export function emptyPlanForm(): PlanFormState {
     guides: [{ title: '', content: '' }],
     focus: [],
     locked: '',
+    rooms: null,
+    meals: { breakfast: null, lunch: null, dinner: null },
+    includeIntercity: null,
+    appointments: [],
   };
 }
 
@@ -108,20 +116,12 @@ export function guidesTotalChars(guides: GuideInput[]): number {
 }
 
 export function isFormSubmittable(form: PlanFormState): boolean {
-  if (!form.destination.trim()) return false;
-  const hasDays = form.days != null && form.days > 0;
-  const hasDates = Boolean(form.startDate && form.endDate);
-  if (!hasDays && !hasDates) return false;
-  if (form.mode === 'guides') {
-    const usable = form.guides.filter((g) => g.content.trim().length > 0);
-    return usable.length > 0;
-  }
-  return true;
+  return !submissionIssue(form);
 }
 
 function timeText(form: PlanFormState): string {
   if (form.startDate && form.endDate) {
-    const days = form.days && form.days > 0 ? form.days : null;
+    const days = spanDays(form.startDate, form.endDate);
     return `${form.startDate} 至 ${form.endDate}${days ? `，共 ${days} 天` : ''}`;
   }
   if (form.days && form.days > 0) {
@@ -139,7 +139,7 @@ function budgetText(form: PlanFormState): string {
 }
 
 function describeCompanions(form: PlanFormState): string {
-  const base = COMPANION_LABEL[form.companion];
+  const base = COMPANION_LABEL[effectiveCompanion(form)];
   return `${base}（成人 ${form.adults || 1}，儿童 ${form.kids || 0}）`;
 }
 
@@ -157,7 +157,7 @@ export interface RequirementRow {
  * 保证用户在两处看到的字段口径完全一致（避免一边有预算一边没预算）。
  */
 export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
-  const usableGuides = form.guides.filter((g) => g.content.trim().length > 0);
+  const usableGuides = form.guides.filter((g) => g.content.trim() && !guideTextIssue(g.content));
   const rows: RequirementRow[] = [
     { key: 'destination', label: '目的地', value: form.destination.trim(), required: true },
     { key: 'origin', label: '出发地', value: form.origin.trim(), required: false },
@@ -165,15 +165,25 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
     { key: 'companions', label: '同行人员', value: describeCompanions(form), required: true },
     { key: 'budget', label: '预算', value: budgetText(form), required: false },
     { key: 'pace', label: '旅行节奏', value: PACE_LABEL[form.pace], required: false },
-    { key: 'interests', label: '想体验', value: form.interests.join('、'), required: false },
+    {
+      key: 'interests',
+      label: '想体验',
+      value: planningInterests(form).join('、'),
+      required: false,
+    },
     {
       key: 'mode',
       label: '规划方式',
-      value: form.mode === 'guides' ? `整合 ${usableGuides.length} 篇攻略` : '从零规划',
+      value:
+        form.mode === 'scratch'
+          ? '从零规划'
+          : usableGuides.length
+            ? `从 ${usableGuides.length} 篇攻略提取兴趣`
+            : '参考攻略（待填写）',
       required: false,
     },
     { key: 'locked', label: '不可修改项', value: form.locked.trim(), required: false },
-    { key: 'notes', label: '特别要求', value: form.notes.trim(), required: false },
+    { key: 'notes', label: '特别要求', value: cleanNotes(form), required: false },
   ];
   if (form.mode === 'guides' && form.focus.length > 0) {
     // 优化目标只对攻略整合生效：插在「规划方式」之后，跟着它一起读；
@@ -186,77 +196,32 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
       required: false,
     });
   }
-  return rows;
-}
-
-/**
- * 把表单编译成一段完整的中文需求文本交给 Agent。
- * 输出结构固定：需求要素 → 锁定项 → 优化目标 → 攻略正文 → 整合指令。
- */
-export function compilePlanPrompt(form: PlanFormState): string {
-  const lines: string[] = [];
-  lines.push(
-    '请为我规划一次旅行。以下是结构化表单提交的完整需求，信息以本条消息为准，无需再次向我确认这些字段。',
-  );
-  lines.push(`目的地：${form.destination.trim()}`);
-  if (form.origin.trim()) {
-    lines.push(`出发地：${form.origin.trim()}`);
-  }
-  lines.push(`出行时间：${describeTime(form)}`);
-  lines.push(`同行人员：${describeCompanions(form)}`);
-  lines.push(`预算：${budgetText(form)}`);
-  lines.push(`旅行节奏：${PACE_LABEL[form.pace]}`);
-  if (form.interests.length > 0) {
-    lines.push(`偏好体验：${form.interests.join('、')}`);
-  }
-  if (form.notes.trim()) {
-    lines.push(`特别要求：${form.notes.trim()}`);
-  }
-  if (form.mode === 'guides') {
-    if (form.locked.trim()) {
-      lines.push(`不可修改的安排（务必原样保留）：${form.locked.trim()}`);
-    }
-    if (form.focus.length > 0) {
-      lines.push(`整合攻略时重点优化：${form.focus.join('、')}`);
-    }
-    const usable = form.guides.filter((g) => g.content.trim().length > 0);
-    usable.forEach((g, i) => {
-      const title = g.title.trim() || `参考攻略 ${i + 1}`;
-      lines.push(`【${title}】`);
-      lines.push(g.content.trim());
+  const recorded = [
+    form.rooms == null ? '' : form.rooms + ' 间房',
+    form.includeIntercity == null ? '' : form.includeIntercity ? '含大交通' : '不含大交通',
+    ...(['breakfast', 'lunch', 'dinner'] as const).map((key, i) =>
+      form.meals[key] == null ? '' : ['早餐', '午餐', '晚餐'][i] + form.meals[key] + ' 次',
+    ),
+    ...form.appointments.map((a) => '第 ' + a.day + ' 天 ' + a.start + '–' + a.end + ' ' + a.title),
+  ].filter(Boolean);
+  if (recorded.length)
+    rows.push({
+      key: 'recorded',
+      label: '仅记录，未参与排程与计价',
+      value: recorded.join('、'),
+      required: false,
     });
-    lines.push(
-      `以上共 ${usable.length} 篇参考攻略：请把攻略内容与我的需求合并、筛选并重新安排成一份完整可执行的行程，` +
-        '合并重复项，保留攻略里独特且可靠的推荐，并按上面的节奏与优化目标排布。',
-    );
-  } else {
-    if (form.locked.trim()) {
-      lines.push(`不可修改的安排（务必原样保留）：${form.locked.trim()}`);
-    }
-    lines.push('请从零规划一份完整行程。');
-  }
-  return lines.join('\n');
+  return rows;
 }
 
 /** 聊天记录里展示用的短摘要（攻略正文不进聊天气泡） */
 export function compilePlanSummary(form: PlanFormState): string {
   const parts = [form.destination.trim() || '目的地待定'];
   parts.push(describeTime(form));
-  parts.push(COMPANION_LABEL[form.companion]);
+  parts.push(describeCompanions(form));
   if (form.mode === 'guides') {
-    const usable = form.guides.filter((g) => g.content.trim().length > 0);
-    parts.push(`含 ${usable.length} 篇参考攻略`);
+    const usable = form.guides.filter((g) => g.content.trim() && !guideTextIssue(g.content));
+    parts.push(`从 ${usable.length} 篇攻略提取兴趣`);
   }
   return `结构化需求提交：${parts.join(' · ')}`;
-}
-
-/**
- * 兜底裁剪：理论上表单约束（3 篇 × 6000 + 需求框架）不会超过上限，
- * 但用户可以绕过 UI 直接改状态，这里保证最终 message 不被服务端 2 万字符校验拒绝。
- */
-export function clampPlanMessage(message: string): string {
-  if (message.length <= PLAN_MESSAGE_MAX) {
-    return message;
-  }
-  return message.slice(0, PLAN_MESSAGE_MAX) + '\n（内容过长，已截断）';
 }

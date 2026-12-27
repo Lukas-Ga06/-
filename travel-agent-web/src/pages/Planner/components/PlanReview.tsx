@@ -1,30 +1,56 @@
 import { WarningOutlined } from '@ant-design/icons';
 import type { RequirementRow } from '../planForm';
-import type { ParsedPlanPrompt } from '../parsePrompt';
+import { Button } from 'antd';
+import type { RequirementConflict } from '../planningInput';
 
 interface StepConfirmProps {
   /** 结构化需求：第 3 步与右侧摘要共用同一份口径 */
   requirementRows: RequirementRow[];
-  parsedPrompt: ParsedPlanPrompt | null;
+  conflicts: RequirementConflict[];
+  onResolve: (conflict: RequirementConflict, choice: 'form' | 'notes') => void;
   /** 待核实项：解析置信度不足的字段 + 方案会替用户做的假设 */
   pendingItems: string[];
   /** 第 1、2 步的硬门禁文案；有值时说明恢复出来的需求不完整 */
   blockingIssue: string | null;
 }
 
-/**
- * 第 3 步：只读核对。把要提交的结构化需求、冲突与待核实项摆在一起，
- * 用户在这一步只需要确认，不再填写任何字段。
- */
+/** 第 3 步明确选择冲突值后才能生成。 */
 export function PlanStepConfirm({
   requirementRows,
-  parsedPrompt,
+  conflicts,
+  onResolve,
   pendingItems,
   blockingIssue,
 }: StepConfirmProps) {
   return (
     <div className="plan3-step-body">
       <div className="plan3-summary" data-testid="planner-summary">
+        {conflicts.length > 0 && (
+          <div className="plan3-pending" aria-live="polite">
+            <b>请核对以下需求</b>
+            {conflicts.map((c) => (
+              <div
+                key={c.field}
+                className="plan3-conflict"
+                role="group"
+                aria-label={c.label + '冲突'}
+              >
+                <strong>{c.label}</strong>
+                <div>
+                  表单填的是「{c.current}」，特别要求写了「{c.fragment}」。
+                </div>
+                <div className="plan3-chips">
+                  <Button size="small" onClick={() => onResolve(c, 'form')}>
+                    以表单为准
+                  </Button>
+                  <Button size="small" onClick={() => onResolve(c, 'notes')}>
+                    采用特别要求
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="plan3-summary-card">
           <dl className="plan3-rows">
             {requirementRows.map((row) => (
@@ -42,17 +68,6 @@ export function PlanStepConfirm({
           </dl>
         </div>
 
-        {parsedPrompt && parsedPrompt.conflicts.length > 0 && (
-          <div className="plan3-pending">
-            <b>需要你确认的冲突</b>
-            {parsedPrompt.conflicts.map((conflict) => (
-              <div className="plan3-conflict" role="alert" key={conflict}>
-                {conflict}
-              </div>
-            ))}
-          </div>
-        )}
-
         {pendingItems.length > 0 && (
           <div className="plan3-pending">
             <b>待核实字段</b>
@@ -67,7 +82,9 @@ export function PlanStepConfirm({
         {blockingIssue && (
           <div className="plan3-hint" role="alert">
             <WarningOutlined aria-hidden="true" />
-            <span>{blockingIssue}，请返回上一步补齐后再生成计划。</span>
+            <span>
+              {blockingIssue}。{!conflicts.length && '请返回上一步修改后再生成计划。'}
+            </span>
           </div>
         )}
       </div>
@@ -103,7 +120,7 @@ export function RequirementAside({ asideRows, missingRequired }: AsideProps) {
       </dl>
       <p className="plan3-aside-foot">
         {missingRequired.length === 0
-          ? '必填信息已齐全，可以一路确认到生成。'
+          ? '基本信息已填，请在最后一步核对。'
           : `还差：${missingRequired.join('、')}`}
       </p>
     </aside>

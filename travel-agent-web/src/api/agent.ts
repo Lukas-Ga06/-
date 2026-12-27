@@ -1,3 +1,4 @@
+import type { components } from './generated/schema';
 import { request } from './client';
 import { getAccessTicket } from './ticket';
 import type {
@@ -9,6 +10,7 @@ import type {
 } from '../types/agent';
 
 export interface AgentStreamParams {
+  planningInput?: components['schemas']['PlanningInput'];
   message: string;
   tripId?: number | null;
   currentDay?: number | null;
@@ -355,6 +357,7 @@ export async function streamAgentChat(
   params: AgentStreamParams,
   handlers: AgentStreamHandlers,
 ): Promise<() => void> {
+  if (params.planningInput) return streamAgentChatPost(params, handlers);
   // 票据按用途签发：SSE 必须用 agent-stream，照片原图用 media-read，不能互相挪用
   const ticket = await getAccessTicket('agent-stream');
   const qs = new URLSearchParams();
@@ -401,8 +404,7 @@ export async function streamAgentChat(
 }
 
 /**
- * POST 版 SSE 流：结构化规划表单（含参考攻略正文）专用。
- * EventSource 只能 GET、消息走 URL，长文本（攻略正文可上万字）放不下；
+ * POST 版 SSE 流用于结构化新建规划和普通长文本，表单字段不进入查询串。
  * fetch POST 走请求体 + Cookie 认证，用 ReadableStream 手工解析 SSE 帧。
  * 返回关闭函数（语义与 streamAgentChat 一致）。
  *
@@ -447,6 +449,7 @@ export async function streamAgentChatPost(
         credentials: 'same-origin',
         body: JSON.stringify({
           message: params.message,
+          planningInput: params.planningInput,
           tripId: params.tripId ?? null,
           currentDay: params.currentDay ?? null,
           conversationId: params.conversationId ?? null,

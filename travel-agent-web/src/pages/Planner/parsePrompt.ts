@@ -11,8 +11,7 @@
  * - 冲突不静默覆盖：「两天」与「11月21日-11月23日」同时出现时记录冲突，由用户决定；
  * - 解析失败必须无害：matched=false 时调用方原样保留用户原话。
  */
-import type { PlanFormState } from './planForm';
-import { INTEREST_OPTIONS } from './planForm';
+import type { PlanFormState, INTEREST_OPTIONS } from './planForm';
 
 /** 字段级置信度：missing 表示没提到，low 表示提到了但需要用户确认 */
 export type FieldConfidence = 'high' | 'low' | 'missing';
@@ -38,6 +37,9 @@ export interface ParsedPlanPrompt {
   };
   /** 天数与日期跨度互相矛盾的说明（为空表示没有冲突） */
   conflicts: string[];
+  fragments: Partial<
+    Record<'people' | 'budget' | 'days' | 'dates' | 'destination' | 'origin', string>
+  >;
   /** 解析后仍未被字段吸收的原文（进入「特别要求」） */
   leftovers: string;
   /** 是否识别到任何结构化字段 */
@@ -96,9 +98,10 @@ const CITY_STOPWORDS = new Set([
 ]);
 
 /** 没有任何句式线索时只靠城市名兜底，且只能给低置信 */
-const KNOWN_CITIES = [
+export const KNOWN_CITIES = [
   '北京',
   '上海',
+  '石家庄',
   '广州',
   '深圳',
   '杭州',
@@ -136,6 +139,10 @@ const KNOWN_CITIES = [
   '罗马',
   '纽约',
 ];
+
+export function guideInterests(text: string) {
+  return INTEREST_KEYWORDS.filter(({ pattern }) => pattern.test(text)).map(({ value }) => value);
+}
 
 const INTEREST_KEYWORDS: { pattern: RegExp; value: (typeof INTEREST_OPTIONS)[number] }[] = [
   { pattern: /美食|小吃|好吃的|吃[的地]|餐厅/, value: '当地美食' },
@@ -181,7 +188,12 @@ function iso(y: number, m: number, d: number): string | null {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
-function spanDays(start: string, end: string): number {
+export function spanDays(start: string, end: string): number {
+  const valid = (date: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date;
+  if (!valid(start) || !valid(end)) return 0;
   const a = Date.parse(`${start}T00:00:00`);
   const b = Date.parse(`${end}T00:00:00`);
   if (Number.isNaN(a) || Number.isNaN(b)) return 0;
@@ -214,6 +226,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
     interests: [],
     confidence,
     conflicts: [],
+    fragments: {},
     leftovers: source,
     matched: false,
   };
@@ -221,34 +234,38 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
 
   /** 命中后从剩余文本里抹掉，避免同一段被多个字段重复吸收 */
   let rest = source;
-  const consume = (matched: string | undefined) => {
-    if (matched) rest = rest.replace(matched, ' ');
+  const consume = (matched: string | undefined, field?: keyof ParsedPlanPrompt['fragments']) => {
+    if (!matched) return;
+    if (field) result.fragments[field] = matched;
+    rest = rest.replace(matched, ' ');
   };
 
   // ---------- 1) 人数：2人 / 两个人 / 3大1小 / 独自 ----------
   const adultKid = rest.match(
-    /(\d+|[一二两三四五六七八九十])\s*大\s*(\d+|[一二两三四五六七八九十])\s*小/,
+    /(\d+|[一二两三四五六七八九十]{1,3})\s*(?:大人?|名?成人)\s*[、，,和]?\s*(\d+|[零一二两三四五六七八九十]{1,3})\s*(?:名?儿童|小孩?|孩子)(?:同行)?/,
   );
   if (adultKid) {
     const adults = toNumber(adultKid[1]);
     const kids = toNumber(adultKid[2]);
-    if (adults) result.adults = adults;
+    if (adults !== null) result.adults = adults;
     if (kids !== null) result.kids = kids;
     confidence.people = 'high';
-    consume(adultKid[0]);
+    consume(adultKid[0], 'people');
   } else {
-    const people = rest.match(/(\d+|[一二两三四五六七八九十]{1,3})\s*(?:个?人|位)/);
+    const people = rest.match(
+      /(\d+|[一二两三四五六七八九十]{1,3})\s*(?:个?人|位)(?!间|房|桌|一间|均)(?:同行)?/,
+    );
     if (people) {
       const n = toNumber(people[1]);
       if (n && n > 0 && n <= 30) {
         result.adults = n;
         confidence.people = 'high';
-        consume(people[0]);
+        consume(people[0], 'people');
       }
     } else if (/独自|一个人|我自己|单人/.test(rest)) {
       result.adults = 1;
       confidence.people = 'high';
-      consume(rest.match(/独自|一个人|我自己|单人/)?.[0]);
+      consume(rest.match(/独自|一个人|我自己|单人/)?.[0], 'people');
     }
     if (confidence.people === 'missing' && /亲子/.test(rest)) {
       // 只说了「亲子」没说几个人：记 1 个孩子待确认，不编造大人数量
@@ -265,7 +282,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
     if (candidate) {
       result.origin = candidate;
       confidence.origin = 'high';
-      consume(explicitOrigin[0]);
+      consume(explicitOrigin[0], 'origin');
     }
   }
   if (!result.origin) {
@@ -274,20 +291,26 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
     if (candidate) {
       result.origin = candidate;
       confidence.origin = 'high';
-      consume(depart?.[0]);
+      consume(depart?.[0], 'origin');
     }
   }
 
   // ---------- 2) 目的地：城市 + 天数是最强句式（上海三日游 / 北京两日游） ----------
   // 注意：人数先抽走（见下），否则「3大1小去成都玩」里的「小」会被城市名句式吃掉
+  const explicitDestination = rest.match(/目的地\s*[:：]\s*([\u4e00-\u9fa5]{2,6})/);
+  if (explicitDestination) {
+    result.destination = explicitDestination[1];
+    confidence.destination = 'high';
+    consume(explicitDestination[0], 'destination');
+  }
   const cityWithDays = rest.match(new RegExp(`([\\u4e00-\\u9fa5]{2,8}?)\\s*${DAY_TOKEN}`));
-  if (cityWithDays) {
+  if (!result.destination && cityWithDays && !cityWithDays[1].endsWith('第')) {
     const candidate = cleanCity(cityWithDays[1]);
     if (candidate) {
       result.destination = candidate;
       confidence.destination = 'high';
       // 只抹掉城市那段，把「三日游」留给天数解析
-      consume(cityWithDays[1]);
+      consume(cityWithDays[1], 'destination');
     }
   }
   if (!result.destination) {
@@ -298,7 +321,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
     if (candidate) {
       result.destination = candidate;
       confidence.destination = 'high';
-      consume(verbMatch?.[0]);
+      consume(verbMatch?.[0], 'destination');
     }
   }
   if (!result.destination) {
@@ -311,13 +334,15 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
   }
 
   // ---------- 3) 天数：三天 / 3天 / 两日游 ----------
-  const dayMatch = rest.match(/(\d+|[零一二两三四五六七八九十]{1,3})\s*(?:天|日游)/);
+  const dayMatch = rest.match(
+    /(?<![第零一二两三四五六七八九十\d])(\d+|[零一二两三四五六七八九十]{1,3})\s*(?:天|日游)/,
+  );
   if (dayMatch) {
     const days = toNumber(dayMatch[1]);
     if (days && days > 0 && days <= 30) {
       result.days = days;
       confidence.days = 'high';
-      consume(dayMatch[0]);
+      consume(dayMatch[0], 'days');
     }
   }
   if (!result.days && /周末/.test(rest) && !result.startDate) {
@@ -341,16 +366,16 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
     }
   }
   const budgetMatch = rest.match(
-    /(?:预算|大概|大约|不超过|控制在|花)\s*(\d+(?:\.\d+)?)\s*(元|块钱|块|w|万)?/i,
+    /(?:总?预算|大概|大约|不超过|控制在|花)\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(元|块钱|块|w|万)?/i,
   );
   if (!perPersonMatch && budgetMatch) {
-    let value = Number(budgetMatch[1]);
-    const unit = (budgetMatch[2] || '').toLowerCase();
+    let value = Number(budgetMatch[1].replace(/,/g, '') + (budgetMatch[2] ?? ''));
+    const unit = (budgetMatch[3] || '').toLowerCase();
     if (unit === '万' || unit === 'w') value *= 10000;
     if (value > 0) {
-      result.budget = Math.round(value);
+      result.budget = unit === '万' || unit === 'w' ? Number(value.toFixed(2)) : value;
       confidence.budget = 'high';
-      consume(budgetMatch[0]);
+      consume(budgetMatch[0], 'budget');
     }
   }
 
@@ -365,7 +390,7 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
       result.startDate = start;
       result.endDate = end;
       confidence.dates = 'high';
-      consume(isoRange[0]);
+      consume(isoRange[0], 'dates');
     }
   }
   if (!result.startDate) {
@@ -377,12 +402,12 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
         cnRange[1]?.replace('年', '') || cnRange[4]?.replace('年', '') || currentYear(),
       );
       const start = iso(year, Number(cnRange[2]), Number(cnRange[3]));
-      const end = iso(year, Number(cnRange[5]), Number(cnRange[6]));
+      const end = iso(Number(cnRange[4] ?? year), Number(cnRange[5]), Number(cnRange[6]));
       if (start && end) {
         result.startDate = start;
         result.endDate = end;
         confidence.dates = 'high';
-        consume(cnRange[0]);
+        consume(cnRange[0], 'dates');
       }
     }
   }

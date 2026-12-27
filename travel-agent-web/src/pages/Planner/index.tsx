@@ -3,15 +3,14 @@ import { App, Button } from 'antd';
 import { ArrowLeftOutlined, WarningOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PlanDiff from '../../components/PlanDiff';
+import { useAuthStore } from '../../store/authStore';
+import { buildPlanningInput, conflictsFor, resolveConflict } from './planningInput';
 import { useAgentStore } from '../../store/agentStore';
 import { useAgentScope } from '../../hooks/useAgentScope';
 import {
-  clampPlanMessage,
-  compilePlanPrompt,
   compilePlanSummary,
   describeRequirementRows,
   emptyPlanForm,
-  isFormSubmittable,
   type PlanFormState,
 } from './planForm';
 import {
@@ -29,6 +28,7 @@ import {
   nextStep,
   prevStep,
   readDraft,
+  removeLegacyDraft,
   saveDraft,
   stepIssue,
   type PlanDraft,
@@ -50,6 +50,11 @@ import './planner.css';
  * 各步骤的表单、只读摘要、页脚与工作区在 components/ 下。
  */
 export default function Planner() {
+  const ownerId = useAuthStore((s) => s.user?.id ?? null);
+  return <PlannerForm key={ownerId} ownerId={ownerId} />;
+}
+
+function PlannerForm({ ownerId }: { ownerId: number | null }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { message } = App.useApp();
@@ -88,7 +93,7 @@ export default function Planner() {
    * 用户可能是带着一句话需求进来的，静默覆盖当前表单比多问一句更糟。
    */
   const [restorableDraft, setRestorableDraft] = useState<PlanDraft | null>(() => {
-    const stored = readDraft();
+    const stored = readDraft(undefined, ownerId);
     return isDraftUsable(stored) ? stored : null;
   });
   /** 已提交进入「规划工作区」（表单让位给对话） */
@@ -115,8 +120,14 @@ export default function Planner() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [streaming]);
 
-  // 自动保存：只在「没有待恢复草稿、还没提交」时写，避免把提示中的旧草稿覆盖掉。
-  // 空白表单不产生草稿，否则每次进规划页都会留下一条没有内容的「未完成规划」。
+  useEffect(() => {
+    if (removeLegacyDraft()) message.info('旧版草稿未关联账号，已清除。请重新填写需求。');
+  }, [message]);
+
+  // 连接建立并不代表生成成功。收到本次待确认方案前，保留可恢复的需求。
+  useEffect(() => {
+    if (started && pendingConfirm?.status === 'NEED_CONFIRMATION') clearDraft();
+  }, [started, pendingConfirm]);
   const canAutosave = !started && restorableDraft === null;
   useEffect(() => {
     if (!canAutosave) return;
@@ -125,13 +136,17 @@ export default function Planner() {
       return;
     }
     const timer = window.setTimeout(() => {
-      saveDraft(createDraft(form, step));
+      saveDraft(createDraft(form, step, Date.now(), ownerId));
     }, DRAFT_SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [canAutosave, form, step]);
+  }, [canAutosave, form, step, ownerId]);
 
   const patch = (p: Partial<PlanFormState>) => {
-    setForm((prev) => ({ ...prev, ...p }));
+    setForm((prev) => ({
+      ...prev,
+      ...p,
+      accepted: p.notes !== undefined ? undefined : prev.accepted,
+    }));
     setStepError(null);
     // 用户开始编辑当前表单，说明已经选择了「按现在这份继续」而不是恢复旧草稿；
     // 关掉提示，自动保存才能接管（否则提示会一直挡着草稿写入）。
@@ -141,7 +156,8 @@ export default function Planner() {
   const inWorkspace = started || messages.length > 0 || streaming;
 
   /** 第 1、2 步的硬门禁：有文案就停在当前步，不发任何请求 */
-  const blockingIssue = stepIssue(1, form) ?? stepIssue(2, form);
+  const conflicts = conflictsFor(form);
+  const blockingIssue = stepIssue(3, form);
 
   const requirementRows = describeRequirementRows(form);
   const missingRequired = requirementRows
@@ -171,16 +187,12 @@ export default function Planner() {
       message.warning(blockingIssue);
       return;
     }
-    if (!isFormSubmittable(form)) {
-      message.warning(form.mode === 'guides' ? '至少粘贴一篇攻略正文' : '请填写出行时间');
-      return;
-    }
     submittedRef.current = true;
     setStepError(null);
-    // 需求已经提交：草稿使命结束，否则下次进入会提示恢复一份已经生成过的需求
-    clearDraft();
+    saveDraft(createDraft(form, step, Date.now(), ownerId));
     send({
-      message: clampPlanMessage(compilePlanPrompt(form)),
+      message: '规划行程，目的地：' + form.destination.trim(),
+      planningInput: buildPlanningInput(form),
       displayText: compilePlanSummary(form),
       transport: 'post',
     });
@@ -203,7 +215,7 @@ export default function Planner() {
   };
 
   const handleSaveDraft = () => {
-    const saved = saveDraft(createDraft(form, step));
+    const saved = saveDraft(createDraft(form, step, Date.now(), ownerId));
     if (saved) {
       message.success('草稿已保存，下次进入可继续');
     } else {
@@ -233,6 +245,7 @@ export default function Planner() {
     setParsedPrompt(null);
     setStep(1);
     setStepError(null);
+    setRestorableDraft(null);
     clearDraft();
   };
 
@@ -262,9 +275,7 @@ export default function Planner() {
         />
         <div className="th-title">
           <b>规划新行程</b>
-          <span className="th-meta">
-            填写需求或粘贴攻略，Agent 会自动完成合并、搜索、排期与预算
-          </span>
+          <span className="th-meta">核对出行需求后生成行程草案和预算，确认后再保存</span>
         </div>
       </div>
       <div className="planner-body">
@@ -296,7 +307,17 @@ export default function Planner() {
                   <PlanStepConfirm
                     key="step-3"
                     requirementRows={requirementRows}
-                    parsedPrompt={parsedPrompt}
+                    conflicts={conflicts}
+                    onResolve={(conflict, choice) => {
+                      setForm((prev) => resolveConflict(prev, conflict, choice));
+                      message.success(
+                        conflict.label +
+                          '已采用' +
+                          (choice === 'form' ? '表单值' : '特别要求') +
+                          '，请核对下方摘要',
+                      );
+                      setStepError(null);
+                    }}
                     pendingItems={pendingItems}
                     blockingIssue={blockingIssue}
                   />
