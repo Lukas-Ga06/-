@@ -45,7 +45,7 @@ public record RequirementSlots(String destination, Integer days, Integer partySi
     public static final int MAX_PARTY_SIZE = 20;
 
     public static RequirementSlots fromPlanningInput(PlanningInput input) {
-        return new RequirementSlots(input.destination().trim(), input.duration(), input.adults() + input.kids(),
+        return new RequirementSlots(input.destination().trim(), input.duration(), input.partySize(),
                 input.budgetCny(), input.startDate(), input.origin() == null ? null : blankToNull(input.origin().trim()));
     }
 

@@ -43,8 +43,8 @@ public record PlanningInput(
         @Valid Meals meals, Boolean includeIntercity,
         @Size(max = 30) List<@NotNull @Valid Appointment> appointments) {
 
-    private static final java.util.regex.Pattern QUERY_LINK =
-            java.util.regex.Pattern.compile("(?i)(?:https?://|www\\.)\\S*\\?");
+    private static final java.util.regex.Pattern LINK =
+            java.util.regex.Pattern.compile("(?i)(?:https?://|www\\.)\\S*+");
 
     public record Meals(@Min(0) @JsonDeserialize(using = WholeNumber.class) Integer breakfast,
                         @Min(0) @JsonDeserialize(using = WholeNumber.class) Integer lunch,
@@ -77,16 +77,25 @@ public record PlanningInput(
         return startDate == null ? days : Math.toIntExact(ChronoUnit.DAYS.between(startDate, endDate) + 1);
     }
 
-    public void validateRequirements() {
-        if ((startDate == null) != (endDate == null) || startDate == null && days == null) {
+    public int partySize() {
+        return Math.addExact(adults, kids);
+    }
+
+    private void validateDates() {
+        if (startDate == null && endDate == null && days != null) return;
+        if (startDate == null || endDate == null) {
             throw new BusinessException(400, "请填写天数或完整起止日期");
         }
-        if (startDate != null && (startDate.getYear() < 1 || endDate.getYear() > 9999 || endDate.isBefore(startDate)
+        if (startDate.getYear() < 1 || endDate.getYear() > 9999 || endDate.isBefore(startDate)
                 || ChronoUnit.DAYS.between(startDate, endDate) >= 30
-                || days != null && days != duration())) {
+                || days != null && days != duration()) {
             throw new BusinessException(400, "请核对起止日期和天数，行程应为 1 至 30 天");
         }
-        if (adults + kids > 20) {
+    }
+
+    public void validateRequirements() {
+        validateDates();
+        if (partySize() > 20) {
             throw new BusinessException(400, "同行人数合计不能超过 20 人");
         }
         if (guideLengths != null && guideLengths.stream().mapToInt(Integer::intValue).sum() > 15000) {
@@ -114,8 +123,11 @@ public record PlanningInput(
     }
 
     private static void rejectQueryLink(CharSequence value) {
-        if (QUERY_LINK.matcher(value).find()) {
-            throw new BusinessException(400, "请移除需求中含查询参数的链接");
+        var links = LINK.matcher(value);
+        while (links.find()) {
+            if (links.group().contains("?")) {
+                throw new BusinessException(400, "请移除需求中含查询参数的链接");
+            }
         }
     }
 
@@ -132,7 +144,7 @@ public record PlanningInput(
         if (startDate != null) text.append("，").append(startDate).append(" 至 ").append(endDate);
         if (budgetCny != null) text.append("，总预算 ").append(budgetCny.toPlainString()).append(" 元");
         if (companion != null) text.append("，同行类型：").append(switch (companion) {
-            case "alone" -> adults + kids == 1 ? "独自出行" : "多人";
+            case "alone" -> partySize() == 1 ? "独自出行" : "多人";
             case "partner" -> "伴侣";
             case "friends" -> "朋友";
             case "parents" -> "带父母";

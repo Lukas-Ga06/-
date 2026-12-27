@@ -68,6 +68,13 @@ describe('结构化规划', () => {
     expect(buildPlanningInput(kept).companion).not.toBe('alone');
   });
 
+  it('逐条检查备注中的链接，普通问号不算查询参数', () => {
+    expect(stepIssue(2, { ...form, notes: '参考 www.example.org/guide 可以吗? 可以' })).toBeNull();
+    expect(
+      stepIssue(2, { ...form, notes: 'www.example.org HTTPS://example.org/x?private=1' }),
+    ).toContain('链接');
+  });
+
   it('只在同一日拦截重叠的预约，拒绝越界日期和带查询参数的链接', () => {
     const a = { title: '展览', day: 1, start: '10:00', end: '11:00' };
     const valid = {

@@ -90,6 +90,16 @@ class PlanStreamApiTest extends IntegrationTestSupport {
     }
 
     @Test
+    void countsOnlyValidatedTravelersAndAllowsPlainLinksWithoutQueryParameters() throws Exception {
+        var input = objectMapper.readValue("""
+                {"destination":"杭州","days":1,"adults":1,"kids":0,"companion":"alone",
+                 "notes":"参考 www.example.org/guide 可以吗? 可以"}
+                """, com.travel.agent.dto.PlanningInput.class);
+        input.validateRequirements();
+        assertThat(input.summary()).contains("独自出行", "www.example.org/guide");
+    }
+
+    @Test
     void rejectsInvalidPlanningFieldsBeforeStreaming() throws Exception {
         Account user = registerNew();
         String form = """
@@ -97,6 +107,10 @@ class PlanStreamApiTest extends IntegrationTestSupport {
                 """;
         for (String input : java.util.List.of(
                 form.replace("杭州", " "), form.replace("2", "20"), form.replace("2", "2.5"),
+                form.replace("2", "2147483647"),
+                form.replace("}", ",\"startDate\":\"2028-04-03\"}"),
+                form.replace("}", ",\"endDate\":\"2028-04-03\"}"),
+                form.replace("}", ",\"notes\":\"www.example.org https://example.org/x?private=1\"}"),
                 form.replace("3", "31"), form.replace("3", "0"),
                 form.replace("}", ",\"budgetCny\":\"-1\"}"),
                 form.replace("}", ",\"startDate\":\"2028-04-03\",\"endDate\":\"2028-04-01\"}"),

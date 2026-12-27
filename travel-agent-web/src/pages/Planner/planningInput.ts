@@ -7,7 +7,7 @@ export const GUIDES_MAX_TOTAL = 15000;
 const within = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
 
 export function hasQueryLink(text: string) {
-  return /(?:https?:\/\/|www\.)\S*\?/i.test(text);
+  return text.match(/(?:https?:\/\/|www\.)\S*/gi)?.some((link) => link.includes('?')) ?? false;
 }
 
 export function effectiveCompanion(form: PlanFormState) {
