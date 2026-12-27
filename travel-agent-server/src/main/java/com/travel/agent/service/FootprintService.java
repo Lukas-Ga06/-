@@ -93,6 +93,9 @@ public class FootprintService {
     /** 联想接口最多返回的候选数（DoD：≤10 条，按使用频次排序） */
     private static final int TAG_SUGGESTION_LIMIT = 10;
 
+    /** IN 查询的批大小：列表/导出一次取多个足迹的标签，避免超长参数列表 */
+    private static final int BATCH_QUERY_SIZE = 500;
+
     /** 照片读取支持的版本：orig = 原图（默认），thumb = 缩略图 */
     private static final String VARIANT_ORIGINAL = "orig";
     private static final String VARIANT_THUMB = "thumb";
@@ -195,17 +198,24 @@ public class FootprintService {
      */
     @Transactional
     public FootprintDtos.FootprintResponse create(Long userId, FootprintDtos.FootprintRequest request) {
+        Long tripId = requireOwnedTripId(request.getTripId(), userId);
+        Footprint saved = footprintRepository.save(importValues(userId, tripId, request, true));
+        replaceTags(userId, saved.getId(), request.getTags());
+        return toResponse(saved);
+    }
+
+    Footprint importValues(Long userId, Long tripId, FootprintDtos.FootprintRequest request, boolean created) {
         String cityName = trimToNull(request.getCityName());
-        Footprint footprint = Footprint.builder()
+        return Footprint.builder()
                 .userId(userId)
-                .tripId(requireOwnedTripId(request.getTripId(), userId))
+                .tripId(tripId)
                 .cityName(cityName)
                 .placeName(requirePlaceName(request.getPlaceName()))
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .visitedAt(parseVisitedAt(request.getVisitedAt(), LocalDateTime.now()))
                 .note(trimToNull(request.getNote()))
-                .province(resolveProvince(request.getProvince(), cityName))
+                .province(created ? resolveProvince(request.getProvince(), cityName) : requireProvince(request.getProvince()))
                 .district(trimToNull(request.getDistrict()))
                 .stayDays(request.getStayDays())
                 .companions(request.getCompanions())
@@ -213,9 +223,6 @@ public class FootprintService {
                 .perCapitaCost(request.getPerCapitaCost())
                 .source(Footprint.SOURCE_MANUAL)
                 .build();
-        Footprint saved = footprintRepository.save(footprint);
-        replaceTags(userId, saved.getId(), request.getTags());
-        return toResponse(saved);
     }
 
     /**
@@ -481,48 +488,27 @@ public class FootprintService {
         return tagNamesByFootprintIds(List.of(footprintId)).getOrDefault(footprintId, List.of());
     }
 
-    /** 一批足迹的标签名：一次取绑定、一次取词表；按名称升序，前端无需再排序 */
-    /** 导入前校验：不写库，只跑与手工写入同一套业务校验（地点/省份/交通/行程归属/时间） */
-    void validateForImport(Long userId, FootprintDtos.FootprintRequest request) {
-        requirePlaceName(request.getPlaceName());
-        requireOwnedTripId(request.getTripId(), userId);
-        requireProvince(request.getProvince());
-        requireTransportMode(request.getTransportMode());
-        parseVisitedAt(request.getVisitedAt(), null);
-    }
-
-    /** 导入覆盖：与手工 update 不同，这里把整行字段**全量替换**（含清空），供 M5 overwrite 复用 */
-    @Transactional
-    public FootprintDtos.FootprintResponse replaceForImport(Long id, Long userId,
-                                                            FootprintDtos.FootprintRequest request) {
-        Footprint footprint = requireOwned(id, userId);
-        footprint.setTripId(requireOwnedTripId(request.getTripId(), userId));
-        footprint.setCityName(trimToNull(request.getCityName()));
-        footprint.setPlaceName(requirePlaceName(request.getPlaceName()));
-        footprint.setLatitude(request.getLatitude());
-        footprint.setLongitude(request.getLongitude());
-        footprint.setVisitedAt(parseVisitedAt(request.getVisitedAt(), footprint.getVisitedAt()));
-        footprint.setNote(trimToNull(request.getNote()));
-        footprint.setProvince(requireProvince(request.getProvince()));
-        footprint.setDistrict(trimToNull(request.getDistrict()));
-        footprint.setStayDays(request.getStayDays());
-        footprint.setCompanions(request.getCompanions());
-        footprint.setTransportMode(requireTransportMode(request.getTransportMode()));
-        footprint.setPerCapitaCost(request.getPerCapitaCost());
-        Footprint saved = footprintRepository.save(footprint);
-        replaceTags(userId, saved.getId(), request.getTags());
-        return toResponse(saved);
-    }
-
-    /** 标签名按足迹批量取回（导出用）：一次查询取 tag_id，再取名字 */
+    /** 标签名按足迹批量取回（列表/导出用）：分摊取 tag_id，再分批取名字，结果仍按名称升序 */
     Map<Long, List<String>> tagNamesByFootprintIds(Collection<Long> footprintIds) {
-        List<FootprintTag> links = footprintTagRepository.findByFootprintIdIn(footprintIds);
+        if (footprintIds == null || footprintIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = new ArrayList<>(footprintIds);
+        List<FootprintTag> links = new ArrayList<>();
+        for (int start = 0; start < ids.size(); start += BATCH_QUERY_SIZE) {
+            links.addAll(footprintTagRepository.findByFootprintIdIn(
+                    ids.subList(start, Math.min(start + BATCH_QUERY_SIZE, ids.size()))));
+        }
         if (links.isEmpty()) {
             return Map.of();
         }
-        Map<Long, String> namesById = tagRepository.findAllById(
-                        links.stream().map(FootprintTag::getTagId).distinct().toList()).stream()
-                .collect(Collectors.toMap(Tag::getId, Tag::getName));
+        List<Long> tagIds = links.stream().map(FootprintTag::getTagId).distinct().toList();
+        Map<Long, String> namesById = new LinkedHashMap<>();
+        for (int start = 0; start < tagIds.size(); start += BATCH_QUERY_SIZE) {
+            tagRepository.findAllById(
+                            tagIds.subList(start, Math.min(start + BATCH_QUERY_SIZE, tagIds.size())))
+                    .forEach(tag -> namesById.put(tag.getId(), tag.getName()));
+        }
         Map<Long, List<String>> names = new LinkedHashMap<>();
         for (FootprintTag link : links) {
             String name = namesById.get(link.getTagId());
@@ -543,8 +529,7 @@ public class FootprintService {
         }
         List<Tag> resolved = new ArrayList<>(names.size());
         for (String name : names) {
-            resolved.add(tagRepository.findFirstByUserIdAndNameIgnoreCase(userId, name)
-                    .orElseGet(() -> tagRepository.save(Tag.builder().userId(userId).name(name).build())));
+            resolved.add(findOrCreateTag(userId, name));
         }
         footprintTagRepository.saveAll(resolved.stream()
                 .map(tag -> new FootprintTag(footprintId, tag.getId()))
@@ -554,7 +539,12 @@ public class FootprintService {
     }
 
     /** 标签名归一：trim、丢弃空串、忽略大小写去重，并校验条数 / 单名长度（DTO 已校验，服务层兜底） */
-    private static List<String> normalizeTagNames(List<String> rawTags) {
+    Tag findOrCreateTag(Long userId, String name) {
+        return tagRepository.findFirstByUserIdAndNameIgnoreCase(userId, name)
+                .orElseGet(() -> tagRepository.save(Tag.builder().userId(userId).name(name).build()));
+    }
+
+    static List<String> normalizeTagNames(List<String> rawTags) {
         if (rawTags == null) {
             return List.of();
         }

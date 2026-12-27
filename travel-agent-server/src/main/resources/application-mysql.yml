@@ -1,9 +1,16 @@
 spring:
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:travel_agent}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: "jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:travel_agent}?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&sslMode=${MYSQL_SSL_MODE:VERIFY_IDENTITY}&allowPublicKeyRetrieval=${MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}&rewriteBatchedStatements=${MYSQL_REWRITE_BATCHED_STATEMENTS:true}&connectTimeout=${MYSQL_CONNECT_TIMEOUT_MS:5000}&socketTimeout=${MYSQL_SOCKET_TIMEOUT_MS:60000}"
     driver-class-name: com.mysql.cj.jdbc.Driver
-    username: ${MYSQL_USERNAME:root}
-    password: ${MYSQL_PASSWORD:root}
+    username: ${MYSQL_USERNAME:}
+    password: ${MYSQL_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:25}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: ${DB_POOL_CONN_TIMEOUT_MS:10000}
+      validation-timeout: ${DB_POOL_VALIDATION_TIMEOUT_MS:3000}
+      max-lifetime: ${DB_POOL_MAX_LIFETIME_MS:1740000}
+      leak-detection-threshold: ${DB_POOL_LEAK_MS:0}
   jpa:
     hibernate:
       # 生产：schema 一律由 Flyway（V1 基线 + V2.. 增量 + V13 幂等补齐）负责，

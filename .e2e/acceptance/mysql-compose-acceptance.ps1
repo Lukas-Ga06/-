@@ -56,6 +56,9 @@ $env:JWT_SECRET = if ($env:JWT_SECRET) { $env:JWT_SECRET } else { [Convert]::ToB
 $env:DEMO_ACCOUNT = 'true'
 $env:MYSQL_ROOT_PASSWORD = 'travel_root_pw'
 $env:MYSQL_PASSWORD = 'travel_pw'
+# 纯 HTTP 本地验收：为 compose 必填项提供值，并覆盖生产安全默认值（覆盖文件里也会显式写死）
+$env:CORS_ALLOWED_ORIGINS = 'http://localhost:8081'
+$env:COOKIE_SECURE = 'false'
 if ($AmapKey) { $env:AMAP_KEY = $AmapKey }
 
 # ── 1. 全新环境：清空卷后 up --build ───────────────────────
