@@ -671,27 +671,41 @@ UNION ALL SELECT 'rag_document', COUNT(*) FROM rag_document WHERE user_id=<userI
 
 ## 附录 E：RTO/RPO 目标建议（待业务确认）
 
-> 2026-12-03 复核。下列数值是**建议值**，不是已承诺目标；业务确认后才能写入发布记录与对客材料。
+> 2026-12-19 复核。需求给出的灰度目标为 RTO ≤30 分钟、RPO ≤1 小时；正式业务签收记录仍待回填，未签收前不得写入对客承诺。
 
 ### E.1 实测基线（单机逻辑备份）
 
 - 2026-11-23 MySQL 8.4.10 / 48.8 MB / 28 表 / 关键表 142,200 行：dump 1.01–1.25s、restore 4.06–5.07s、行数校验 4.17s、应用启动并 `validate` 12.09s，技术 RTO≈16s（不含发现、决策与切换）。
-- 备份脚本：`scripts/backup-drill.ps1`；当前 compose 没有内置定时备份，需要宿主机 cron / systemd 调度，并做**异机或对象存储保留**——同盘备份不防磁盘故障。
+- `scripts/backup-drill.ps1` 支持逻辑备份和临时库演练。`scripts/backup-scheduled.ps1` 适用于已提供 PowerShell 与 MySQL 客户端的调度机，将数据库 dump 与媒体快照打包，复制到目标，再用 `scripts/backup-verify.ps1` 对照清单验证大小与 SHA-256，校验通过才发布目录。部署时把目标设为真正的异机共享或挂载点，并将退出失败和最近一次成功时间接到值班告警。
 - 照片对象不在 MySQL dump 内：照片的 RTO/RPO 还取决于 S3 / 对象存储的生命周期、版本与跨区复制策略。
+
+**2026-12-19 真实 OSS 恢复演练**：本机 MySQL 8.0.46 `travel_agent`（42 表）与 6 个媒体文件打包后上传至阿里云 OSS `travel-agent-photos` 的专有前缀；删除本机 staging / offsite 副本后从 OSS 下载并校验 manifest，恢复到隔离库 `travel_agent_drill_20261219_1848`，再在恢复库与解包媒体上冷启动后端。首次远程取回到应用验证完成 71.19 秒（1.19 分钟），取回时备份采集完成仅过去 21 秒；恢复库表数、Flyway 记录与关键表计数一致，`/actuator/health` UP，`demo` 登录、5 条行程列表、新建并删除验证行程与 `/api/system/status` 均成功。演练后已停止应用、DROP 临时库并清理 OSS 对象。证据：`.worktrees/p0-web-readiness/.evidence/p0-c-20261219-184347/drill-summary.json`（本机、gitignore）。该读数只证明本次恢复链路与耗时，不等同于已部署每小时自动备份与监控；RPO ≤1 小时依赖调度落地与连续运行验证。
 
 ### E.2 建议目标
 
 | 级别 | RTO | RPO | 前提与说明 | 状态 |
 | --- | --- | --- | --- | --- |
-| B 受控灰度 | ≤ 30 min | ≤ 1 h | 小时级全量 dump（当前数据量秒级）+ 异机保留 + 值班人能按本文恢复；30 min 含发现与决策缓冲 | 建议值，待业务确认 |
+| B 受控灰度 | ≤ 30 min | ≤ 1 h | 每 30 分钟生成数据库与媒体的可恢复备份，并监控最近成功时间。2026-12-19 真实 OSS 演练实测 RTO 71.19 s、备份年龄 21 s（单次） | 需求目标；待业务签收，自动调度与监控待落地 |
 | C 公网 v1 | ≤ 15 min | ≤ 15 min | 需要 MySQL binlog / PITR + 自动切换或多可用区；当前单机 compose 不具备 | 不具备，需架构升级 |
 
 ### E.3 确认与落地
 
-- [ ] 业务确认 E.2 的数值（或给出替代值），并写入发布记录。
+- [ ] 需求已给出 B 级目标 RTO ≤30 分钟、RPO ≤1 小时；回填演练结果并由业务签收后写入发布记录。
 - [ ] 落地定时备份与「最近成功时间」外部监控（当前无指标，见告警矩阵「备份失败」行）。
-- [ ] 每季度至少一次恢复演练，记录 dump / restore / RTO 与证据路径。
+- [ ] 灰度期每周安排一次恢复演练，记录从故障发现到应用校验完成的时间，以及恢复点与故障时刻的差值。
 - [ ] 隐私政策与对客承诺的目标值保持一致；未确认前不得对外承诺 RTO/RPO。
+
+### E.4 备份调度与恢复验证
+
+1. 调度机统一注入 `MYSQL_BACKUP_PASSWORD`，使用仅具备所需读取权限的 MySQL 备份账号。先停写或通过部署环境产生同一恢复点的稳定媒体快照，再把该目录作为 `MediaSnapshotDir`。对象存储应先取得该恢复点的版本清单并物化到目录。
+2. 以宿主机的计划任务运行 `scripts/backup-scheduled.ps1`，传入数据库连接、媒体快照、本地暂存、真实异机挂载路径。以成功发布的目录为准统计备份频率。保留策略、加密与访问权限须由部署环境配置，本地暂存和失败的 `.pending-*` 目录都应受同样保护。
+3. 从真实异机目标取回备份目录并运行 `scripts/backup-verify.ps1`。把 `database.sql` 导入空的隔离 `travel_agent_*` 库，把 `media.tar` 解到隔离媒体目录。用恢复点对应的应用镜像和受控密钥启动隔离应用，核对 Flyway、登录、行程、账单与照片读取。记录 RTO/RPO 后清理临时资源。
+
+### E.5 数据库连接池核对
+
+- `PlanExecutionService` 确认后同步在外层事务中写台账，日程去重写入通过 `PlanScheduleSyncWriter` 开启独立事务。同步请求高峰可能同时占两条连接。正常 Agent 对话编排与重连 SSE 按阶段查写，`agentTaskExecutor` 最多 16 个工作线程。HTTP 确认与其它业务仍会竞争同一池。
+- `DB_POOL_MAX=25` 是本轮压测起点。若需要让每个已持有连接的嵌套调用都立即取得第二条连接，实例预算至少覆盖两倍嵌套并发，再加普通 HTTP 请求、后台任务的余量。全部实例的连接上限与备份、迁移和管理连接一起纳入 MySQL 总连接预算。[Spring 独立事务传播](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html)
+- 用 Grafana 检查连接活跃、空闲、等待、获取耗时、占用时长与超时。测试环境证明 12 个同时占用外层连接的任务可完成独立追踪，另有故意耗尽后的恢复演练。生产容量以实际混合负载和连接预算确认。
 
 ---
 
@@ -702,3 +716,5 @@ UNION ALL SELECT 'rag_document', COUNT(*) FROM rag_document WHERE user_id=<userI
 - [ ] 发布后 15 分钟：规划可用率、确认成功率、SSE 异常中断率、LLM 失败率四条 P0 曲线无异常抬升。
 - [ ] 回滚：只回退应用镜像/jar（不碰数据库结构）；Flyway 迁移是单向的，涉及迁移的发布必须确认"回滚到旧版本仍能读新结构"（`ddl-auto=validate` 会直接拒绝启动）。
 - [ ] 事故后：把新发现的判据补进本手册对应小节，并同步 `alerts.yml` 的 `for`/阈值。
+- [ ] 从宿主机运行 `scripts/production-preflight.ps1 -EnvFile <生产变量文件>` 检查实际 Compose 配置。使用覆盖文件时通过 `-ComposeOverride` 一并传入。冷启动复验需检查 MySQL TLS、迁移、状态接口、重启后数据库和媒体、上一镜像回滚。随仓 Compose 不挂载 MySQL 服务端证书或 CA；生产需通过外部 override 提供覆盖 JDBC 主机名 `mysql` 的证书，并让后端 JVM 信任其签发 CA，否则 `VERIFY_IDENTITY` 下启动失败。
+- [ ] 经值班人同意后运行 `scripts/alert-routing-drill.ps1 -Mode synthetic`。critical、warning 和 info 各有 firing 与 resolved。info 的恢复按 30 分钟分组间隔发送。值班人在脱敏证据中分别确认接收端和时间。

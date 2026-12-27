@@ -126,9 +126,16 @@ cd travel-agent-server && mvn spring-boot:run -Dspring-boot.run.profiles=mysql
 ### Docker 全栈
 
 ```bash
-JWT_SECRET=$(openssl rand -base64 48) docker compose up -d --build
+cp .env.production.example .env.production
+# 编辑 .env.production：填写 JWT_SECRET、MYSQL_ROOT_PASSWORD、MYSQL_PASSWORD。
+# 仅本机纯 HTTP 体验时，用 shell 环境变量显式覆盖模板里的生产安全值（不要写进生产配置）：
+COOKIE_SECURE=false SECURITY_FAIL_ON_INSECURE=false \
+CORS_ALLOWED_ORIGINS=http://localhost:8081 MYSQL_SSL_MODE=REQUIRED \
+  docker compose --env-file .env.production up -d --build
 # http://localhost:8081 （nginx 反代 /api 到后端）
 ```
+
+生产部署必须走 HTTPS，保持 `COOKIE_SECURE=true`、`SECURITY_FAIL_ON_INSECURE=true` 与 HTTPS 的 `CORS_ALLOWED_ORIGINS`，不要关闭这些开关；MySQL TLS 服务端证书与 CA 要求见 [数据模型](docs/guide/data-model.md)。
 
 ## 测试与 CI
 

@@ -316,7 +316,7 @@ try {
         ("--host={0}" -f $DbHost),
         ("--port={0}" -f $Port),
         ("--user={0}" -f $DbUser),
-        ("--result-file={0}" -f $dumpPath),
+        ("--result-file=`"{0}`"" -f $dumpPath),
         $Database
     )
     $dumpErr = Join-Path $env:TEMP ("travel-agent-drill-dump-err-{0}.txt" -f ([guid]::NewGuid().ToString('N')))

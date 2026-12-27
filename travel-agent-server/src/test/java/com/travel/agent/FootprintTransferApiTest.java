@@ -17,7 +17,13 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -248,6 +254,96 @@ class FootprintTransferApiTest extends IntegrationTestSupport {
                         .header("Authorization", account.bearer()))
                 .andExpect(status().isBadRequest());
         assertThat(footprintCount(account)).isEqualTo(2);
+    }
+
+    @Test
+    void databaseFailureRollsBackOverwriteAndSkipPreservesOnlySuccessfulRows() throws Exception {
+        Account account = registerNew();
+        ObjectNode bundle = (ObjectNode) mapper.readTree(export(account, "json"));
+        ArrayNode rows = bundle.putArray("footprints");
+        rows.addObject().put("placeName", "有效地点").put("visitedAt", "2026-12-01").putArray("tags").add("保留");
+        ObjectNode invalid = rows.addObject().put("placeName", "写入失败").put("visitedAt", "2026-12-02");
+        invalid.put("perCapitaCost", new BigDecimal("1000000000000.00")).putArray("tags").add("失败标签");
+        byte[] file = mapper.writeValueAsBytes(bundle);
+
+        assertThat(importFile(account, file, "footprints.json", "dryrun").path("created").asInt()).isEqualTo(2);
+        assertThat(tagNames(account)).isEmpty();
+
+        mockMvc.perform(multipart("/api/footprints/import")
+                        .file(new MockMultipartFile("file", "bad.json", "application/json", file))
+                        .param("mode", "overwrite")
+                        .header("Authorization", account.bearer()))
+                .andExpect(status().isBadRequest());
+        assertThat(footprintCount(account)).isZero();
+        assertThat(tagNames(account)).isEmpty();
+
+        JsonNode skip = importFile(account, file, "footprints.json", "skip");
+        assertThat(skip.path("created").asInt()).isEqualTo(1);
+        assertThat(skip.at("/errors/0/row").asInt()).isEqualTo(2);
+        assertThat(footprintCount(account)).isEqualTo(1);
+        assertThat(tagNames(account).get(0).path("name").asText()).isEqualTo("保留");
+        assertThat(tagNames(account).size()).isEqualTo(1);
+    }
+
+    @Test
+    void overwriteHandlesRepeatedRowsInFileOrderAndReusesTagSpelling() throws Exception {
+        Account account = registerNew();
+        ObjectNode bundle = (ObjectNode) mapper.readTree(export(account, "json"));
+        ArrayNode rows = bundle.putArray("footprints");
+        ObjectNode first = rows.addObject().put("placeName", "同一地点").put("visitedAt", "2026-12-01");
+        first.put("note", "第一条").putArray("tags").add("Trip").add("旧标签");
+        ObjectNode second = first.deepCopy().put("note", "第二条");
+        second.putArray("tags").add("trip");
+        rows.add(second);
+
+        JsonNode result = importFile(account, mapper.writeValueAsBytes(bundle), "footprints.json", "overwrite");
+        assertThat(result.path("created").asInt()).isEqualTo(1);
+        assertThat(result.path("updated").asInt()).isEqualTo(1);
+        JsonNode saved = mapper.readTree(export(account, "json")).at("/footprints/0");
+        assertThat(saved.path("note").asText()).isEqualTo("第二条");
+        assertThat(saved.path("tags").size()).isEqualTo(1);
+        assertThat(saved.at("/tags/0").asText()).isEqualTo("Trip");
+    }
+
+    @Test
+    void concurrentSkipImportsBindTagsOnlyToTheWinningFootprint() throws Exception {
+        Account account = registerNew();
+        ObjectNode first = (ObjectNode) mapper.readTree(export(account, "json"));
+        first.putArray("footprints").addObject().put("placeName", "同一地点")
+                .put("visitedAt", "2026-12-01").putArray("tags").add("甲");
+        ObjectNode second = first.deepCopy();
+        ((ObjectNode) second.at("/footprints/0")).putArray("tags").add("乙");
+        byte[] fileA = mapper.writeValueAsBytes(first);
+        byte[] fileB = mapper.writeValueAsBytes(second);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try {
+            Future<JsonNode> a = callers.submit(() -> {
+                start.await();
+                return importFile(account, fileA, "a.json", "skip");
+            });
+            Future<JsonNode> b = callers.submit(() -> {
+                start.await();
+                return importFile(account, fileB, "b.json", "skip");
+            });
+            start.countDown();
+            JsonNode resultA = a.get(15, TimeUnit.SECONDS);
+            JsonNode resultB = b.get(15, TimeUnit.SECONDS);
+            assertThat(resultA.path("created").asInt() + resultB.path("created").asInt()).isEqualTo(1);
+            assertThat(resultA.path("skipped").asInt() + resultB.path("skipped").asInt()).isEqualTo(1);
+            String winningTag = resultA.path("created").asInt() == 1 ? "甲" : "乙";
+            JsonNode saved = mapper.readTree(export(account, "json")).path("footprints");
+            assertThat(saved.size()).isEqualTo(1);
+            assertThat(saved.at("/0/tags/0").asText()).isEqualTo(winningTag);
+            assertThat(tagNames(account).size()).isEqualTo(1);
+        } finally {
+            callers.shutdownNow();
+        }
+    }
+
+    private JsonNode tagNames(Account account) throws Exception {
+        return body(mockMvc.perform(get("/api/tags").header("Authorization", account.bearer()))
+                .andExpect(status().isOk()).andReturn()).path("data");
     }
 
     @Test
