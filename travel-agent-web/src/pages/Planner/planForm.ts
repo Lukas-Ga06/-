@@ -6,6 +6,7 @@ import {
   planningInterests,
 } from './planningInput';
 import type { GuidePreview, GuideSource } from '../../api/travelGuides';
+import { decisionSummary } from './guideReview';
 import { spanDays } from './parsePrompt';
 
 export type PlanMode = 'guides' | 'scratch';
@@ -14,6 +15,11 @@ export type Pace = 'relaxed' | 'balanced' | 'packed';
 
 export interface GuideInput {
   kind?: GuideSource['kind'];
+  postId?: string;
+  publishedOn?: string;
+  nature?: GuideSource['nature'];
+  place?: GuideSource['place'];
+  terms?: GuideSource['terms'];
   platform?: GuideSource['platform'];
   url?: string;
   name?: string;
@@ -45,6 +51,7 @@ export interface PlanFormState {
   guides: GuideInput[];
   privateGuides?: boolean;
   guidePreview?: GuidePreview;
+  guideBusy?: boolean;
   selectedGuideIds?: string[];
   focus: string[];
   /** 哪些内容不能被修改（已购门票、必须去的景点等） */
@@ -217,7 +224,10 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
     rows.push({
       key: 'selection',
       label: '参考候选',
-      value: selected.length ? selected.map((c) => c.name).join('、') + '（暂不排程、计价）' : '',
+      value: selected.length
+        ? selected.map((item) => decisionSummary(item, form.guidePreview)).join('；') +
+          '（暂不排程、计价）'
+        : '',
       required: true,
     });
   }

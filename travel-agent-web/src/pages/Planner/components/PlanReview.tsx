@@ -4,6 +4,7 @@ import { Button } from 'antd';
 import type { RequirementConflict } from '../planningInput';
 
 interface StepConfirmProps {
+  onReviewGuide?: () => void;
   /** 结构化需求：第 3 步与右侧摘要共用同一份口径 */
   requirementRows: RequirementRow[];
   conflicts: RequirementConflict[];
@@ -16,6 +17,7 @@ interface StepConfirmProps {
 
 /** 第 3 步明确选择冲突值后才能生成。 */
 export function PlanStepConfirm({
+  onReviewGuide,
   requirementRows,
   conflicts,
   onResolve,
@@ -67,6 +69,8 @@ export function PlanStepConfirm({
             ))}
           </dl>
         </div>
+
+        {onReviewGuide && <Button onClick={onReviewGuide}>返回核对候选</Button>}
 
         {pendingItems.length > 0 && (
           <div className="plan3-pending">

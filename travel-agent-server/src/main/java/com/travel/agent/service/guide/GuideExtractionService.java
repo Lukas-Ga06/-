@@ -2,7 +2,12 @@ package com.travel.agent.service.guide;
 
 import com.travel.agent.dto.GuideDtos.Candidate;
 import com.travel.agent.dto.GuideDtos.Kind;
+import com.travel.agent.dto.GuideDtos.GuideEvidence;
+import com.travel.agent.dto.GuideDtos.GuidePlace;
+import com.travel.agent.dto.GuideDtos.Nature;
 import com.travel.agent.dto.GuideDtos.Platform;
+import com.travel.agent.dto.GuideDtos.QuoteTerms;
+import com.travel.agent.dto.GuideDtos.Slot;
 import com.travel.agent.dto.GuideDtos.PreviewRequest;
 import com.travel.agent.dto.GuideDtos.Source;
 import com.travel.agent.dto.GuideDtos.SourceStatus;
@@ -16,6 +21,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -27,7 +34,13 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class GuideExtractionService {
     private final TravelCatalogService catalog;
-    private static final Pattern PLACE = Pattern.compile("^(?:地点|景点|酒店|餐厅)[:：]\\s*([^，,。；;、\\s]{1,60})(?=$|[，,。；;、\\s])");
+    private static final Pattern CITY = Pattern.compile("(?:^|[，,\\s])城市[:：]\\s*([\\p{L}]{1,40})");
+    private static final Pattern ADDRESS = Pattern.compile("(?:^|[，,\\s])地址[:：]\\s*([^，,\\s]{1,80})");
+    private static final Pattern BRANCH = Pattern.compile("[（(]([^()（）]{1,39}店)[）)]$");
+    private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
+    private static final Pattern HOURS = Pattern.compile("第([1-9]|[12]\\d|30)天\\s*([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)\\s*[-至]\\s*"
+            + "([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)");
+    private static final Pattern PLACE = Pattern.compile("(?:^|[，,\\s])(?:地点|景点|酒店|餐厅)[:：]\\s*([^，,。；;、\\s]{1,60})(?=$|[，,。；;、\\s])");
     private static final Pattern PRICE = Pattern.compile("(?:门票|报价|房价|价格)[:： ]?([0-9]{1,7}(?:\\.[0-9]{1,2})?)元(/人|/间夜|每间每晚|整单)?");
     private static final Pattern LINK = Pattern.compile("(?i)(?:https?://|www\\.)\\S*+");
     private static final Pattern LABEL = Pattern.compile("[\\p{L}\\p{N}·（）() -]{1,60}");
@@ -43,6 +56,25 @@ public class GuideExtractionService {
             if (!Boolean.TRUE.equals(source.authorized())) throw new BusinessException(403, "请确认有权使用这份资料");
             if (!ids.add(source.sourceId())) throw new BusinessException("资料编号不能重复");
             if (present(source.url())) origin(source.url());
+            if (source.kind() != Kind.QUOTE && source.terms() != null) throw new BusinessException("请在商家报价中填写适用范围");
+            if (source.postId() != null && (source.platform() == null || source.platform() == Platform.OTHER)) {
+                throw new BusinessException("请为原文编号指定来源平台");
+            }
+            if (source.place() != null) {
+                if (source.kind() == Kind.TEXT || source.kind() == Kind.LINK) throw new BusinessException("地点信息仅用于手填地点或报价");
+                GuidePlace place = source.place();
+                if ((place.lat() == null) != (place.lng() == null) || (place.provider() == null) != (place.poiId() == null)) {
+                    throw new BusinessException("请同时填写经纬度或供应商及地点编号");
+                }
+                if (place.city() != null) name(place.city());
+                if (place.branch() != null) name(place.branch());
+                safeField(place.address());
+            }
+            if (source.terms() != null) {
+                safeField(source.terms().audience());
+                safeField(source.terms().roomType());
+                safeField(source.terms().scope());
+            }
             if (source.kind() == Kind.TEXT) {
                 if (!present(source.content())) throw new BusinessException("请填写正文或改用链接");
                 total += source.content().length();
@@ -62,7 +94,7 @@ public class GuideExtractionService {
     }
 
     public Facts extract(PreviewRequest request) {
-        List<SourceView> sources = new ArrayList<>();
+        List<SourceStatus> states = new ArrayList<>();
         List<Candidate> candidates = new ArrayList<>();
         Set<String> known = new LinkedHashSet<>();
         catalog.cities().stream().filter(city -> city.name().equals(request.destination().trim())).findFirst().ifPresent(city -> {
@@ -74,54 +106,100 @@ public class GuideExtractionService {
             SourceStatus status = switch (source.kind()) {
                 case LINK -> SourceStatus.LINK_ONLY;
                 case PLACE, QUOTE -> {
-                    add(candidates, source, null, name(source.name()), source.amount(), source.unit());
+                    add(candidates, source, null, null, name(source.name()), source.amount(), source.unit(), source.terms(),
+                            null, source.place(), request.destination().trim());
                     yield SourceStatus.PARSED;
                 }
-                case TEXT -> text(source, candidates, known);
+                case TEXT -> text(source, candidates, known, request.destination().trim());
             };
-            sources.add(new SourceView(source.sourceId(), source.kind(),
-                    source.platform() == null ? Platform.OTHER : source.platform(), origin(source.url()), status));
+            states.add(status);
         }
-        return new Facts(List.copyOf(sources), List.copyOf(candidates));
+        var sources = GuideSources.classify(request.sources(), states);
+        return new Facts(sources, GuideResolution.group(candidates, sources, request.destination().trim()));
     }
 
-    private SourceStatus text(Source source, List<Candidate> result, Set<String> known) {
+    private SourceStatus text(Source source, List<Candidate> result, Set<String> known, String destination) {
         String content = source.content();
         if (LINK.matcher(content).replaceAll("").isBlank()) return SourceStatus.LINK_ONLY;
         int before = result.size();
         String[] lines = content.split("\\R");
         for (int i = 0; i < lines.length; i++) {
-            String line = LINK.matcher(lines[i]).replaceAll(" ").trim();
-            if (line.isEmpty()) continue;
-            Set<String> places = new LinkedHashSet<>();
-            var explicit = PLACE.matcher(line);
-            if (explicit.find() && safeName(explicit.group(1))) places.add(explicit.group(1));
-            known.stream().filter(line::contains).forEach(places::add);
-            // 多个地点或多个金额同处一行，不能猜一笔价格属于哪家店。
-            BigDecimal amount = null;
-            Unit unit = null;
-            var price = PRICE.matcher(line);
-            if (places.size() == 1 && price.find()) {
-                var value = new BigDecimal(price.group(1));
-                String basis = price.group(2);
-                if (!price.find() && value.compareTo(BigDecimal.valueOf(1000000)) <= 0) {
-                    amount = value;
-                    if (basis != null) unit = switch (basis) {
-                        case "/人" -> Unit.PERSON;
-                        case "整单" -> Unit.TOTAL;
-                        default -> Unit.ROOM_NIGHT;
-                    };
+            String[] parts = LINK.matcher(lines[i]).replaceAll(" ").split("[；;。•]");
+            for (int j = 0; j < parts.length; j++) {
+                String part = parts[j].strip().replaceFirst("^(?:[-*]|\\d{1,2}[、.)）])\\s*", "");
+                if (part.isEmpty()) continue;
+                Set<String> places = new LinkedHashSet<>();
+                var explicit = PLACE.matcher(part);
+                while (explicit.find()) {
+                    if (safeName(explicit.group(1))) places.add(explicit.group(1));
                 }
+                if (places.isEmpty()) known.stream().filter(part::contains).forEach(places::add);
+                if (places.isEmpty()) continue;
+                var city = CITY.matcher(part);
+                var address = ADDRESS.matcher(part);
+                GuidePlace location = new GuidePlace(city.find() ? city.group(1) : destination, null,
+                        address.find() && safeName(address.group(1)) ? address.group(1) : null, null, null, null, null, null);
+                BigDecimal amount = null;
+                Unit unit = null;
+                var price = PRICE.matcher(part);
+                if (places.size() == 1 && price.find()) {
+                    var value = new BigDecimal(price.group(1));
+                    String basis = price.group(2);
+                    if (!price.find() && value.compareTo(BigDecimal.valueOf(1000000)) <= 0) {
+                        amount = value;
+                        if (basis != null) unit = switch (basis) {
+                            case "/人" -> Unit.PERSON;
+                            case "整单" -> Unit.TOTAL;
+                            default -> Unit.ROOM_NIGHT;
+                        };
+                    }
+                }
+                var terms = terms(part);
+                Slot slot = places.size() == 1 ? hours(part) : null;
+                for (String place : places) add(result, source, i + 1, j + 1, place, amount, unit, terms, slot, location, destination);
             }
-            for (String place : places) add(result, source, i + 1, place, amount, unit);
         }
         return result.size() == before ? SourceStatus.NEEDS_INPUT : SourceStatus.PARSED;
     }
 
-    private static void add(List<Candidate> list, Source source, Integer line, String name, BigDecimal amount, Unit unit) {
+    private static QuoteTerms terms(String text) {
+        var match = DATE.matcher(text);
+        if (!match.find()) return null;
+        String value = match.group(1);
+        if (match.find()) return null;
+        LocalDate date;
+        try {
+            date = LocalDate.parse(value);
+        } catch (DateTimeException ignored) {
+            // 日期证据不足，保留原文片段供核对。
+            return null;
+        }
+        boolean expiry = text.contains("有效期") || text.contains("截至");
+        return new QuoteTerms(expiry ? null : date, expiry ? date : null, null, null, "CNY", null, null, null);
+    }
+
+    private static Slot hours(String text) {
+        var match = HOURS.matcher(text);
+        if (!match.find()) return null;
+        var slot = new Slot(Integer.valueOf(match.group(1)), match.group(2), match.group(3));
+        return match.find() || slot.start().compareTo(slot.end()) >= 0 ? null : slot;
+    }
+
+    private static void add(List<Candidate> list, Source source, Integer line, Integer segment, String name,
+                            BigDecimal amount, Unit unit, QuoteTerms terms, Slot slot, GuidePlace place, String destination) {
         if (list.size() >= 30) throw new BusinessException("候选超过 30 条，请精简资料");
-        list.add(new Candidate("c" + (list.size() + 1), source.sourceId(), line, name, amount, unit,
-                name, amount, unit, false, true, false, null, missing(amount, unit)));
+        var branch = BRANCH.matcher(name);
+        String label = branch.find() ? branch.group(1) : null;
+        GuidePlace location = place == null ? new GuidePlace(destination, label, null, null, null, null, null, null)
+                : new GuidePlace(place.city() == null ? destination : place.city(), place.branch() == null ? label : place.branch(),
+                        place.address(), place.provider(), place.poiId(), place.lat(), place.lng(), place.system());
+        String id = "c" + (list.size() + 1);
+        list.add(GuideResolution.single(new GuideEvidence(id, source.sourceId(), line, segment, name, location,
+                amount, unit, terms, slot, source.nature() == Nature.SEARCH)));
+    }
+
+    private static void safeField(String value) {
+        if (value != null && (!safeName(value) || value.contains("电话"))) throw new BusinessException("请核对来源字段，勿填写敏感信息");
     }
 
     static List<String> missing(BigDecimal amount, Unit unit) {
@@ -143,7 +221,7 @@ public class GuideExtractionService {
         return value != null && !value.isBlank();
     }
 
-    private static String origin(String url) {
+    static String origin(String url) {
         if (!present(url)) return null;
         URI uri;
         try {

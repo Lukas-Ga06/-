@@ -61,6 +61,24 @@ describe('结构化规划', () => {
         guidePreview: { ...guidePreview, expiresAt: '2001-01-01T00:00:00Z' },
       }),
     ).toBe(false);
+    const slot = { day: 1, start: '10:00', end: '11:00' };
+    const withSlot = {
+      ...f,
+      guidePreview: { ...guidePreview, candidates: [{ ...guidePreview.candidates[0], slot }] },
+    };
+    expect(stepIssue(2, { ...withSlot, appointments: [{ ...slot, title: '预约' }] })).toContain(
+      '重叠',
+    );
+    expect(
+      stepIssue(2, {
+        ...withSlot,
+        appointments: [{ ...slot, start: '11:00', end: '12:00', title: '预约' }],
+      }),
+    ).toBeNull();
+    expect(isFormSubmittable({ ...f, guideBusy: true })).toBe(false);
+    expect(
+      isFormSubmittable({ ...f, guidePreview: { ...guidePreview, conflicts: ['报价冲突'] } }),
+    ).toBe(false);
     const withNotes = { ...f, notes: '目的地：北京' };
     expect(
       resolveConflict(withNotes, conflictsFor(withNotes)[0], 'notes').guidePreview,

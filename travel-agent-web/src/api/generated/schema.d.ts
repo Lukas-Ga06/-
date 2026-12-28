@@ -2086,17 +2086,28 @@ export interface components {
         Candidate: {
             amount?: number;
             candidateId: string;
+            conflicts?: string[];
             edited?: boolean;
+            evidence?: components["schemas"]["GuideEvidence"][];
             included?: boolean;
             /** Format: int32 */
+            independentSources?: number;
+            /** Format: int32 */
             line?: number;
+            manualPrice?: boolean;
             missing: string[];
             name: string;
+            notices?: string[];
             originalAmount?: number;
             originalName: string;
             /** @enum {string} */
             originalUnit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+            placeConfirmed?: boolean;
+            pricePending?: boolean;
+            quoteId?: string;
             required?: boolean;
+            /** Format: date-time */
+            reviewedAt?: string;
             slot?: components["schemas"]["Slot"];
             sourceId: string;
             /** @enum {string} */
@@ -2282,10 +2293,15 @@ export interface components {
             amount?: number;
             candidateId: string;
             clearSlot?: boolean;
+            confirmPlace?: boolean;
             included?: boolean;
+            mergeWith?: string;
             name?: string;
+            pricePending?: boolean;
+            quoteId?: string;
             required?: boolean;
             slot?: components["schemas"]["Slot"];
+            split?: boolean;
             /** @enum {string} */
             unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
         };
@@ -2432,6 +2448,33 @@ export interface components {
             count?: number;
             /** Format: int32 */
             year?: number;
+        };
+        GuideEvidence: {
+            amount?: number;
+            id: string;
+            /** Format: int32 */
+            line?: number;
+            name: string;
+            place: components["schemas"]["GuidePlace"];
+            searchHint?: boolean;
+            /** Format: int32 */
+            segment?: number;
+            slot?: components["schemas"]["Slot"];
+            sourceId: string;
+            terms?: components["schemas"]["QuoteTerms"];
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+        };
+        GuidePlace: {
+            address?: string;
+            branch?: string;
+            city?: string;
+            lat?: number;
+            lng?: number;
+            poiId?: string;
+            provider?: string;
+            /** @enum {string} */
+            system?: "GCJ02" | "WGS84" | "BD09" | "UNKNOWN";
         };
         HistoryView: {
             at?: string;
@@ -2700,6 +2743,19 @@ export interface components {
             footprintCount?: number;
             province?: string;
         };
+        QuoteTerms: {
+            audience?: string;
+            currency?: string;
+            /** Format: date */
+            date?: string;
+            /** Format: int32 */
+            quantity?: number;
+            roomType?: string;
+            scope?: string;
+            taxIncluded?: boolean;
+            /** Format: date */
+            validUntil?: string;
+        };
         RegisterRequest: {
             nickname?: string;
             password: string;
@@ -2863,19 +2919,34 @@ export interface components {
             kind: "TEXT" | "PLACE" | "QUOTE" | "LINK";
             name?: string;
             /** @enum {string} */
+            nature?: "EXPERIENCE" | "PROMOTION" | "PREFERENCE" | "SEARCH" | "OFFICIAL" | "OFFER";
+            place?: components["schemas"]["GuidePlace"];
+            /** @enum {string} */
             platform?: "BLOG" | "MERCHANT" | "PERSONAL" | "OTHER";
+            postId?: string;
+            /** Format: date */
+            publishedOn?: string;
             sourceId: string;
+            terms?: components["schemas"]["QuoteTerms"];
             title?: string;
             /** @enum {string} */
             unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
             url?: string;
         };
         SourceView: {
+            /** Format: date-time */
+            capturedAt?: string;
+            groupId?: string;
             /** @enum {string} */
             kind: "TEXT" | "PLACE" | "QUOTE" | "LINK";
+            /** @enum {string} */
+            nature?: "EXPERIENCE" | "PROMOTION" | "PREFERENCE" | "SEARCH" | "OFFICIAL" | "OFFER";
             origin?: string;
             /** @enum {string} */
             platform: "BLOG" | "MERCHANT" | "PERSONAL" | "OTHER";
+            /** Format: date */
+            publishedOn?: string;
+            similarTo?: string;
             sourceId: string;
             /** @enum {string} */
             status: "PARSED" | "LINK_ONLY" | "NEEDS_INPUT";

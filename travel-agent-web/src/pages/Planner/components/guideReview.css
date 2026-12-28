@@ -1,0 +1,84 @@
+.guide-review,
+.guide-fact,
+.guide-fields,
+.guide-fields label,
+.guide-sources {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.guide-review {
+  gap: 14px;
+}
+.guide-fields {
+  grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.guide-fields label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.guide-fields .ant-input-number {
+  width: 100%;
+}
+.guide-fields input:not(.ant-input-number-input),
+.guide-fields select {
+  min-width: 0;
+  padding: 6px 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font: inherit;
+}
+.guide-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text);
+}
+.guide-heading > span,
+.guide-sources {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.guide-sources,
+.guide-fact {
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  padding: 10px 12px;
+}
+.guide-review .guide-candidate {
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.guide-candidate[data-guide-blocked='true'] {
+  border-color: var(--danger);
+}
+.guide-candidate:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.guide-candidate:focus:not(:focus-visible):not([data-guide-blocked='true']) {
+  outline: none;
+}
+.guide-candidate blockquote {
+  margin: 4px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+.guide-review select {
+  max-width: 100%;
+}
+.guide-candidate .plan3-chips {
+  margin-block: 4px;
+}
+.guide-candidate .ant-btn {
+  white-space: normal;
+  height: auto;
+}

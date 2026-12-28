@@ -1,5 +1,6 @@
 import type { ApiSchema } from '../../types/api-contract';
 import type { PlanFormState } from './planForm';
+import { candidateIssue } from './guideReview';
 import { guideInterests, KNOWN_CITIES, parsePlanPrompt, spanDays } from './parsePrompt';
 
 export const GUIDE_MAX_CHARS = 6000;
@@ -42,10 +43,15 @@ export function guideTextIssue(text: string) {
 
 export function preferenceIssue(form: PlanFormState) {
   if (form.mode === 'guides' && form.privateGuides) {
+    if (form.guideBusy) return '正在保存核对结果';
     const preview = form.guidePreview;
     if (!preview || !preview.revision || preview.destination !== form.destination.trim())
       return '请先生成私有预览并核对资料';
     if (Date.parse(preview.expiresAt) <= Date.now()) return '资料预览已过期，请重新生成预览';
+    for (const item of preview.candidates) {
+      const issue = candidateIssue(item, form, duration(form));
+      if (issue) return item.name + ' · ' + issue;
+    }
     if (preview.conflicts.length) return '请先处理资料冲突';
     if (
       !form.selectedGuideIds?.length ||
@@ -53,7 +59,7 @@ export function preferenceIssue(form: PlanFormState) {
         preview.candidates.some((c) => c.candidateId === id && c.included),
       )
     )
-      return '请至少选择一个可用候选';
+      return '请至少纳入一个有效候选，或改为从零规划';
   } else if (form.mode === 'guides') {
     if (form.guides.length > 3)
       return '最多添加 3 篇攻略，已超出 ' + (form.guides.length - 3) + ' 篇';

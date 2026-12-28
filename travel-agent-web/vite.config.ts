@@ -154,6 +154,9 @@ export default defineConfig(({ mode }) => ({
           '**/StatsPage-*.css',
           '**/WishlistPage-*.js',
           '**/WishlistPage-*.css',
+          // 私有资料需要登录并在线核对，打开授权入口时再加载。
+          '**/GuideSourceEditor-*.js',
+          '**/GuideSourceEditor-*.css',
           '**/KnowledgePage-*.js',
           '**/KnowledgePage-*.css',
           '**/LoginPage-*.js',
