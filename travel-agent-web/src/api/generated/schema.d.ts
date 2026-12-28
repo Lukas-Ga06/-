@@ -1060,6 +1060,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/travel-guides/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/travel-guides/{previewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/travel-guides/{previewId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trips": {
         parameters: {
             query?: never;
@@ -1888,6 +1936,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponsePreview: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["Preview"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseProfileResponse: {
             /** Format: int32 */
             code?: number;
@@ -2027,6 +2082,25 @@ export interface components {
         };
         BudgetTotalRequest: {
             budget?: number;
+        };
+        Candidate: {
+            amount?: number;
+            candidateId: string;
+            edited?: boolean;
+            included?: boolean;
+            /** Format: int32 */
+            line?: number;
+            missing: string[];
+            name: string;
+            originalAmount?: number;
+            originalName: string;
+            /** @enum {string} */
+            originalUnit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+            required?: boolean;
+            slot?: components["schemas"]["Slot"];
+            sourceId: string;
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
         };
         CategoryBudget: {
             actual?: number;
@@ -2203,6 +2277,17 @@ export interface components {
             startTime?: string;
             title?: string;
             type?: string;
+        };
+        Edit: {
+            amount?: number;
+            candidateId: string;
+            clearSlot?: boolean;
+            included?: boolean;
+            name?: string;
+            required?: boolean;
+            slot?: components["schemas"]["Slot"];
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
         };
         EventView: {
             /** Format: int64 */
@@ -2544,6 +2629,7 @@ export interface components {
             endDate?: string;
             focus?: string[];
             guideLengths?: number[];
+            guideSelection?: components["schemas"]["Selection"];
             includeIntercity?: boolean;
             interests?: string[];
             /** Format: int32 */
@@ -2557,6 +2643,22 @@ export interface components {
             rooms?: number;
             /** Format: date */
             startDate?: string;
+        };
+        Preview: {
+            candidates: components["schemas"]["Candidate"][];
+            conflicts: string[];
+            destination: string;
+            /** Format: date-time */
+            expiresAt: string;
+            previewId: string;
+            /** Format: int32 */
+            revision?: number;
+            sources: components["schemas"]["SourceView"][];
+        };
+        PreviewRequest: {
+            destination: string;
+            previewRequestId: string;
+            sources: components["schemas"]["Source"][];
         };
         PriceDTO: {
             amount?: number;
@@ -2626,6 +2728,11 @@ export interface components {
         };
         RenameConversationRequest: {
             title?: string;
+        };
+        Resolution: {
+            edits: components["schemas"]["Edit"][];
+            /** Format: int32 */
+            expectedRevision: number;
         };
         RetainedItem: {
             /** Format: int32 */
@@ -2735,6 +2842,43 @@ export interface components {
             id?: number;
             title?: string;
             type?: string;
+        };
+        Selection: {
+            candidateIds: string[];
+            previewId: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        Slot: {
+            /** Format: int32 */
+            day: number;
+            end: string;
+            start: string;
+        };
+        Source: {
+            amount?: number;
+            authorized: boolean;
+            content?: string;
+            /** @enum {string} */
+            kind: "TEXT" | "PLACE" | "QUOTE" | "LINK";
+            name?: string;
+            /** @enum {string} */
+            platform?: "BLOG" | "MERCHANT" | "PERSONAL" | "OTHER";
+            sourceId: string;
+            title?: string;
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+            url?: string;
+        };
+        SourceView: {
+            /** @enum {string} */
+            kind: "TEXT" | "PLACE" | "QUOTE" | "LINK";
+            origin?: string;
+            /** @enum {string} */
+            platform: "BLOG" | "MERCHANT" | "PERSONAL" | "OTHER";
+            sourceId: string;
+            /** @enum {string} */
+            status: "PARSED" | "LINK_ONLY" | "NEEDS_INPUT";
         };
         SpendView: {
             /** Format: int64 */
@@ -5092,6 +5236,78 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
+                };
+            };
+        };
+    };
+    read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                previewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
+                };
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                previewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolution"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
                 };
             };
         };

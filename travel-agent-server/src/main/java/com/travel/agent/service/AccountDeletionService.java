@@ -93,6 +93,8 @@ public class AccountDeletionService {
                 "DELETE FROM agent_run_spend WHERE run_id IN (SELECT run_id FROM agent_run WHERE user_id = ?)", userId);
         delete(rows, "agent_run", "DELETE FROM agent_run WHERE user_id = ?", userId);
         delete(rows, "agent_command_dedupe", "DELETE FROM agent_command_dedupe WHERE user_id = ?", userId);
+        delete(rows, "planning_request", "DELETE FROM planning_request WHERE user_id = ?", userId);
+        delete(rows, "guide_preview", "DELETE FROM guide_preview WHERE user_id = ?", userId);
         delete(rows, "plan_execution", "DELETE FROM plan_execution WHERE user_id = ?", userId);
         // V26：确认同步 Outbox 待办属于该用户的行程派生数据
         delete(rows, "plan_outbox", "DELETE FROM plan_outbox WHERE user_id = ?", userId);

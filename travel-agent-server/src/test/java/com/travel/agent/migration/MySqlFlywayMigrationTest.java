@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 真实 MySQL（8.4）上的 Flyway 全量迁移 + Hibernate {@code ddl-auto=validate} 集成验证。
  *
  * <p>这个测试回答一个 H2 单测回答不了的问题：<b>「db/migration + db/migration-mysql 的脚本，
- * 在真实 MySQL 上从空库一路跑到最新版本，并且与 25 个 JPA 实体完全对齐吗？」</b>
+ * 在真实 MySQL 上从空库一路跑到最新版本，并且与 37 个 JPA 实体完全对齐吗？」</b>
  * 测试 profile（H2 + {@code create-drop} + Flyway 关闭）永远覆盖不到方言相关的 DDL：
  * {@code information_schema} 探测、{@code PREPARE} 动态语句、生成列（V12）、
  * {@code ADD COLUMN ... DEFAULT} 回填（V17/V18/V19）等。
@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>MySQL 版本链</b>：{@code mysql} profile 的 locations 是
  * {@code classpath:db/migration,classpath:db/migration-mysql}，看到的是
- * V1–V13（V8/V12/V13 为 MySQL 方言版）+ V15–V37；
+ * V1–V13（V8/V12/V13 为 MySQL 方言版）+ V15–V43；
  * <b>没有 V14</b>（{@code V14__llm_quota_unique_h2.sql} 是 H2 专属）。
  * 实际版本集合从 classpath 动态枚举；{@link #DOCUMENTED_MYSQL_VERSIONS} 记录链尾，
  * 新增迁移时两处一起改，避免清单与脚本各说各话。
@@ -75,24 +75,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("mysql")
 class MySqlFlywayMigrationTest {
 
-    /** MySQL 迁移链的版本集合：V1–V13 + V15–V37（V14 是 H2 专属）。 */
+    /** MySQL 迁移链的版本集合：V1–V13 + V15–V43（V14 是 H2 专属）。 */
     private static final List<String> DOCUMENTED_MYSQL_VERSIONS = documentedMysqlVersions();
 
-    /** 35 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
+    /** 37 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
     private static final List<String> MAPPED_TABLES = List.of(
             "agent_command_dedupe", "agent_run", "agent_run_event", "agent_run_spend", "agent_run_stage", "agent_task",
+            "guide_preview", "planning_request",
             "conversation_message", "conversation_meta", "expense", "footprint", "footprint_photo", "footprint_tag",
             "itinerary_item", "llm_quota_usage", "memo", "operation_history", "pending_plan",
             "plan_execution", "plan_outbox", "rag_chunk", "rag_document", "rag_document_version",
             "schedule_item", "tag", "tool_call_trace", "travel_diary", "travel_diary_photo", "trip",
             "trip_budget", "trip_city", "trip_event", "trip_photo", "trip_place", "users", "wishlist");
 
-    /** 35 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
+    /** 37 个 JPA 实体的简单类名（新增实体时同步维护，防止「实体删了但迁移还在」静默通过）。 */
     private static final List<String> MAPPED_ENTITIES = List.of(
             "AgentCommandDedupe",
             "AgentRun", "AgentRunEvent", "AgentRunSpend", "AgentRunStage", "AgentTask",
             "ConversationMessage", "ConversationMeta", "Expense", "Footprint", "FootprintPhoto", "FootprintTag",
-            "ItineraryItem", "LlmQuotaUsage", "Memo", "OperationHistory", "PendingPlanRecord",
+            "GuidePreview", "PlanningRequest", "ItineraryItem", "LlmQuotaUsage", "Memo", "OperationHistory", "PendingPlanRecord",
             "PlanExecution", "PlanOutbox", "RagChunk", "RagDocument", "RagDocumentVersion",
             "ScheduleItem", "Tag", "ToolCallTrace", "TravelDiary", "TravelDiaryPhoto", "Trip",
             "TripBudget", "TripCity", "TripEvent", "TripPhoto", "TripPlace", "User", "Wishlist");
@@ -137,7 +138,7 @@ class MySqlFlywayMigrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("空库全量 Flyway 迁移（V1..V41 MySQL 链）+ Hibernate validate 35 个实体")
+    @DisplayName("空库全量 Flyway 迁移（V1..V43 MySQL 链）+ Hibernate validate 37 个实体")
     void freshDatabaseAppliesEveryMigrationAndMatchesEntities() throws Exception {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertThat(schema)
@@ -174,7 +175,7 @@ class MySqlFlywayMigrationTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(expectedVersions)
-                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V41，V14 仅 H2）")
+                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V43，V14 仅 H2）")
                 .containsAll(DOCUMENTED_MYSQL_VERSIONS);
         assertThat(expectedVersions)
                 .as("V14 是 H2 专属脚本，MySQL locations 不应包含它")
@@ -194,7 +195,7 @@ class MySqlFlywayMigrationTest {
                 .as("flyway_schema_history 中 success=0 的行数")
                 .isZero();
 
-        // 2) 关键表：35 个实体映射的表必须全部存在
+        // 2) 关键表：37 个实体映射的表必须全部存在
         Set<String> tables = jdbc.queryForList(
                         "SELECT table_name FROM information_schema.tables "
                                 + "WHERE table_schema = ? AND table_type = 'BASE TABLE'",
@@ -220,7 +221,7 @@ class MySqlFlywayMigrationTest {
             }
         });
 
-        // 5) Hibernate 元模型：35 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
+        // 5) Hibernate 元模型：37 个实体；上下文启动本身已由 ddl-auto=validate 证明结构一致
         Set<String> entityNames = entityManagerFactory.getMetamodel().getEntities().stream()
                 .map(EntityType::getName)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -338,7 +339,7 @@ class MySqlFlywayMigrationTest {
 
     private static List<String> documentedMysqlVersions() {
         List<String> versions = new ArrayList<>();
-        for (int version = 1; version <= 41; version++) {
+        for (int version = 1; version <= 43; version++) {
             if (version != 14) { // V14 是 H2 专属（llm_quota_usage 唯一键）
                 versions.add(String.valueOf(version));
             }
@@ -381,6 +382,9 @@ class MySqlFlywayMigrationTest {
         addRequired(required, "users", "token_version");
         // V25 确认租约（claim_token / claimed_at）
         addRequired(required, "pending_plan", "claim_token", "claimed_at");
+        addRequired(required, "guide_preview", "preview_id", "user_id", "revision", "payload", "edit_hash", "expires_at");
+        addRequired(required, "planning_request", "id", "user_id", "request_id", "kind", "input_hash", "status",
+                "preview_id", "run_id", "plan_id", "created_at", "expires_at");
         // V26 事务性 Outbox
         addRequired(required, "plan_outbox",
                 "event_id", "plan_id", "user_id", "trip_id", "module", "status",
@@ -469,6 +473,8 @@ class MySqlFlywayMigrationTest {
         addRequired(required, "conversation_message", "uk_conv_turn_role");
         // V25 确认租约清扫索引
         addRequired(required, "pending_plan", "idx_pending_plan_claim");
+        addRequired(required, "guide_preview", "idx_guide_preview_owner", "idx_guide_preview_expiry");
+        addRequired(required, "planning_request", "uk_planning_request", "idx_planning_request_expiry");
         // V26 Outbox 到期扫描与行程清理索引
         addRequired(required, "plan_outbox", "idx_plan_outbox_due", "idx_plan_outbox_trip");
         // V27 崩溃恢复（心跳超时）与断线重连（request_id）索引

@@ -170,6 +170,7 @@ export function createDraft(
     form: {
       ...emptyPlanForm(),
       mode,
+      privateGuides: mode === 'guides' && form.privateGuides ? true : undefined,
       destination: restorable(destination),
       origin: restorable(origin),
       days,
@@ -315,6 +316,7 @@ function isPace(value: unknown): value is Pace {
 /** 严格校验表单结构：任何字段缺失/类型不符都判为坏草稿 */
 export function isPlanFormState(value: unknown): value is PlanFormState {
   if (!isRecord(value)) return false;
+  if (value.privateGuides !== undefined && typeof value.privateGuides !== 'boolean') return false;
   if (value.mode !== 'guides' && value.mode !== 'scratch') return false;
   if (typeof value.destination !== 'string') return false;
   // origin 是后来加的字段：旧草稿没有它，直接按坏草稿拒绝（与逐字段校验的既有口径一致）

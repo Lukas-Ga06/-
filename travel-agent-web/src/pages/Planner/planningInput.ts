@@ -41,7 +41,20 @@ export function guideTextIssue(text: string) {
 }
 
 export function preferenceIssue(form: PlanFormState) {
-  if (form.mode === 'guides') {
+  if (form.mode === 'guides' && form.privateGuides) {
+    const preview = form.guidePreview;
+    if (!preview || !preview.revision || preview.destination !== form.destination.trim())
+      return '请先生成私有预览并核对资料';
+    if (Date.parse(preview.expiresAt) <= Date.now()) return '资料预览已过期，请重新生成预览';
+    if (preview.conflicts.length) return '请先处理资料冲突';
+    if (
+      !form.selectedGuideIds?.length ||
+      !form.selectedGuideIds.every((id) =>
+        preview.candidates.some((c) => c.candidateId === id && c.included),
+      )
+    )
+      return '请至少选择一个可用候选';
+  } else if (form.mode === 'guides') {
     if (form.guides.length > 3)
       return '最多添加 3 篇攻略，已超出 ' + (form.guides.length - 3) + ' 篇';
     if (!form.guides.some((g) => g.content.trim()))
@@ -176,7 +189,14 @@ export function resolveConflict(
   c: RequirementConflict,
   choice: 'form' | 'notes',
 ): PlanFormState {
-  if (choice === 'notes') return { ...form, ...c.patch };
+  if (choice === 'notes') {
+    const next = { ...form, ...c.patch };
+    if (next.destination !== form.destination) {
+      next.guidePreview = undefined;
+      next.selectedGuideIds = undefined;
+    }
+    return next;
+  }
   return { ...form, accepted: { ...form.accepted, [c.field]: signature(c) } };
 }
 
@@ -189,7 +209,10 @@ export function cleanNotes(form: PlanFormState) {
 }
 
 export function planningInterests(form: PlanFormState) {
-  const hints = form.mode === 'guides' ? form.guides.flatMap((g) => guideInterests(g.content)) : [];
+  const hints =
+    form.mode === 'guides' && !form.privateGuides
+      ? form.guides.flatMap((g) => guideInterests(g.content))
+      : [];
   return Array.from(new Set([...form.interests, ...hints]));
 }
 
@@ -204,8 +227,20 @@ export function submissionIssue(form: PlanFormState) {
 export function buildPlanningInput(form: PlanFormState): ApiSchema<'PlanningInput'> {
   const issue = submissionIssue(form);
   if (issue) throw new Error(issue);
-  const guides = form.mode === 'guides' ? form.guides.filter((g) => g.content.trim()) : [];
+  const guides =
+    form.mode === 'guides' && !form.privateGuides
+      ? form.guides.filter((g) => g.content.trim())
+      : [];
+  const preview = form.mode === 'guides' && form.privateGuides ? form.guidePreview : undefined;
   return {
+    guideSelection:
+      preview?.revision && form.selectedGuideIds
+        ? {
+            previewId: preview.previewId,
+            revision: preview.revision,
+            candidateIds: form.selectedGuideIds,
+          }
+        : undefined,
     destination: form.destination.trim(),
     origin: form.origin.trim() || undefined,
     days: duration(form),
@@ -217,7 +252,7 @@ export function buildPlanningInput(form: PlanFormState): ApiSchema<'PlanningInpu
     pace: form.pace,
     budgetCny: form.budgetEnabled ? (form.budget ?? undefined) : undefined,
     interests: planningInterests(form),
-    focus: guides.length ? form.focus : [],
+    focus: preview || guides.length ? form.focus : [],
     notes: cleanNotes(form),
     locked: form.locked.trim(),
     guideLengths: guides.map((g) => g.content.length),

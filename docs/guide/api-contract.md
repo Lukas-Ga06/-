@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-27 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -186,6 +186,18 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 表单缺目的地、日期不完整或与天数不符、超出 1～30 天、成人不足 1 人或总数超过 20 人、预算超出 0.01～1,000,000 元或超过两位小数时返回 400。
 餐次留空与 0 分开，预约按从 1 开始的行程日和当天起止时间校验，不允许重叠。上述附加信息目前仅在本次请求记录。
 `guideLengths` 仅传正文长度，最多 3 项、单项 1～6,000、合计不超过 15,000。攻略正文、标题和带查询参数的链接不进入规划请求。
+
+### 私有资料预览
+
+| 接口 | 约定 |
+| --- | --- |
+| `POST /api/travel-guides/preview` | 登录后提交 `previewRequestId`、目的地和 1～3 份资料。类型为 TEXT、PLACE、QUOTE 或 LINK，逐项要求 `authorized=true`。正文每份最多 6,000 字、合计最多 15,000 字。人民币报价需标明 PERSON、ROOM_NIGHT 或 TOTAL。 |
+| `GET /api/travel-guides/{previewId}` | 仅本人可读。返回版本、到期时间、来源状态、候选、缺失字段与冲突。来源链接仅保留协议和主机，不抓取网页。 |
+| `POST /api/travel-guides/{previewId}/resolve` | 提交 `expectedRevision` 与候选修订，支持名称、价格和单位、纳入、必去和固定时段。重复提交最近一次修订返回当前版本。不同修订使用旧版本返回 409。 |
+
+规划时 `planningInput.guideSelection` 仅传 `previewId`、`revision` 和 `candidateIds`，必须同时传外层 `requestId`。预览缺失、失效或候选核对失败时，流开启前的响应头携带 `X-Planning-Error: GUIDE_REVIEW_REQUIRED`。参数错误 400，未登录 401，拒绝授权 403，不存在或跨账号 404，版本或时段冲突 409，限流 429。
+
+带编号的结构化规划及预览分别按账号和请求编号去重，保留 24 小时。同编号改参、正在处理、已失败或结果已失效返回 409。处理成功后复用同一预览或回放同一运行。预览保留至最后一次成功修订后 2 小时，待确认方案仍按原有 30 分钟租约处理。
 
 ## 9. 已知限制
 

@@ -1322,6 +1322,24 @@
         },
         "type" : "object"
       },
+      "ApiResponsePreview" : {
+        "properties" : {
+          "code" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Preview"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseProfileResponse" : {
         "properties" : {
           "code" : {
@@ -1695,6 +1713,60 @@
             "type" : "number"
           }
         },
+        "type" : "object"
+      },
+      "Candidate" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "candidateId" : {
+            "type" : "string"
+          },
+          "edited" : {
+            "type" : "boolean"
+          },
+          "included" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missing" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "originalAmount" : {
+            "type" : "number"
+          },
+          "originalName" : {
+            "type" : "string"
+          },
+          "originalUnit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/Slot"
+          },
+          "sourceId" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "candidateId", "missing", "name", "originalName", "sourceId" ],
         "type" : "object"
       },
       "CategoryBudget" : {
@@ -2167,6 +2239,43 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "Edit" : {
+        "properties" : {
+          "amount" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "candidateId" : {
+            "maxLength" : 12,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "clearSlot" : {
+            "type" : "boolean"
+          },
+          "included" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/Slot"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "candidateId" ],
         "type" : "object"
       },
       "EventView" : {
@@ -3119,6 +3228,9 @@
             "minItems" : 0,
             "type" : "array"
           },
+          "guideSelection" : {
+            "$ref" : "#/components/schemas/Selection"
+          },
           "includeIntercity" : {
             "type" : "boolean"
           },
@@ -3172,6 +3284,68 @@
           }
         },
         "required" : [ "adults", "destination", "kids" ],
+        "type" : "object"
+      },
+      "Preview" : {
+        "properties" : {
+          "candidates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Candidate"
+            },
+            "type" : "array"
+          },
+          "conflicts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "previewId" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sources" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SourceView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "candidates", "conflicts", "destination", "expiresAt", "previewId", "sources" ],
+        "type" : "object"
+      },
+      "PreviewRequest" : {
+        "properties" : {
+          "destination" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "previewRequestId" : {
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9_-]{1,64}",
+            "type" : "string"
+          },
+          "sources" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Source"
+            },
+            "maxItems" : 3,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "destination", "previewRequestId", "sources" ],
         "type" : "object"
       },
       "PriceDTO" : {
@@ -3370,6 +3544,25 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "Resolution" : {
+        "properties" : {
+          "edits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Edit"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "expectedRevision" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "edits", "expectedRevision" ],
         "type" : "object"
       },
       "RetainedItem" : {
@@ -3636,6 +3829,127 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "Selection" : {
+        "properties" : {
+          "candidateIds" : {
+            "items" : {
+              "maxLength" : 12,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "previewId" : {
+            "maxLength" : 36,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "candidateIds", "previewId", "revision" ],
+        "type" : "object"
+      },
+      "Slot" : {
+        "properties" : {
+          "day" : {
+            "format" : "int32",
+            "maximum" : 30,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "end" : {
+            "pattern" : "(?:[01]\\d|2[0-3]):[0-5]\\d",
+            "type" : "string"
+          },
+          "start" : {
+            "pattern" : "(?:[01]\\d|2[0-3]):[0-5]\\d",
+            "type" : "string"
+          }
+        },
+        "required" : [ "day", "end", "start" ],
+        "type" : "object"
+      },
+      "Source" : {
+        "properties" : {
+          "amount" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "authorized" : {
+            "type" : "boolean"
+          },
+          "content" : {
+            "maxLength" : 6000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TEXT", "PLACE", "QUOTE", "LINK" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "platform" : {
+            "enum" : [ "BLOG", "MERCHANT", "PERSONAL", "OTHER" ],
+            "type" : "string"
+          },
+          "sourceId" : {
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9_-]{1,32}",
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          },
+          "url" : {
+            "maxLength" : 2048,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "authorized", "kind", "sourceId" ],
+        "type" : "object"
+      },
+      "SourceView" : {
+        "properties" : {
+          "kind" : {
+            "enum" : [ "TEXT", "PLACE", "QUOTE", "LINK" ],
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "platform" : {
+            "enum" : [ "BLOG", "MERCHANT", "PERSONAL", "OTHER" ],
+            "type" : "string"
+          },
+          "sourceId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PARSED", "LINK_ONLY", "NEEDS_INPUT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "platform", "sourceId", "status" ],
         "type" : "object"
       },
       "SpendView" : {
@@ -7273,6 +7587,96 @@
           }
         },
         "tags" : [ "footprint-controller" ]
+      }
+    },
+    "/api/travel-guides/preview" : {
+      "post" : {
+        "operationId" : "preview",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "travel-guide-controller" ]
+      }
+    },
+    "/api/travel-guides/{previewId}" : {
+      "get" : {
+        "operationId" : "read",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "previewId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "travel-guide-controller" ]
+      }
+    },
+    "/api/travel-guides/{previewId}/resolve" : {
+      "post" : {
+        "operationId" : "resolve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "previewId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Resolution"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "travel-guide-controller" ]
       }
     },
     "/api/trips" : {

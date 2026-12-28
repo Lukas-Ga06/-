@@ -6,6 +6,7 @@ import { compilePlanSummary, type PlanFormState } from '../planForm';
 interface Props {
   form: PlanFormState;
   streaming: boolean;
+  reviewGuide?: boolean;
   /** 返回修改需求：会清空当前会话，重新提交即生成新方案 */
   onBackToForm: () => void;
 }
@@ -14,7 +15,7 @@ interface Props {
  * 规划工作区：需求提交后表单让位给对话，顶部保留一行「当前需求」摘要，
  * 让用户随时知道自己提交了什么，也能退回去改需求。
  */
-export default function WorkspacePane({ form, streaming, onBackToForm }: Props) {
+export default function WorkspacePane({ form, streaming, onBackToForm, reviewGuide }: Props) {
   return (
     <div className="planner-card fade-up">
       <div className="chat-head">
@@ -23,7 +24,11 @@ export default function WorkspacePane({ form, streaming, onBackToForm }: Props) 
         </div>
         <div>
           <b>AI 旅行规划师</b>
-          <span>正在按你提交的需求生成方案，可继续对话局部调整</span>
+          <span>
+            {reviewGuide
+              ? '资料需要重新核对，已保留本页填写的内容'
+              : '正在按你提交的需求生成方案，可继续对话局部调整'}
+          </span>
         </div>
       </div>
       <div className="plan-summary-wrap">
@@ -32,7 +37,7 @@ export default function WorkspacePane({ form, streaming, onBackToForm }: Props) 
           <span className="chip">{compilePlanSummary(form).replace('结构化需求提交：', '')}</span>
           <span className="plan-summary-spacer" />
           <Button size="small" onClick={onBackToForm} disabled={streaming}>
-            返回修改需求
+            {reviewGuide ? '返回核对资料' : '返回修改需求'}
           </Button>
         </div>
       </div>

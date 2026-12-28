@@ -24,6 +24,7 @@ import { getErrorStatus } from '../api/client';
 import { registerSessionCleanup } from './sessionCleanup';
 
 export interface SendPayload {
+  requestId?: string;
   planningInput?: AgentStreamParams['planningInput'];
   message: string;
   tripId?: number | null;
@@ -198,7 +199,7 @@ function newConversationId(): string {
  * EventSource 断线自动重连会复用同一个 URL（也就复用同一个 requestId），
  * 服务端按 (userId, requestId) 去重，保证备忘/日程/账单不会因为重连被写两次。
  */
-function newRequestId(): string {
+export function newRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
@@ -276,7 +277,7 @@ export const useAgentStore = create<AgentState>()(
         /** 迟到的旧流回调一律丢弃：不让上一轮的结果串进当前会话（P0-02） */
         const stale = () => seq !== streamSeq;
         /** 本次命令的幂等键：整条连接（含自动重连）复用同一个值（P0-01） */
-        const requestId = newRequestId();
+        const requestId = payload.requestId ?? newRequestId();
         streamFn(
           { ...payload, tripId: restoredTripId, conversationId, scope, requestId },
           {
@@ -350,7 +351,7 @@ export const useAgentStore = create<AgentState>()(
                 activity: appendActivity(s.activity, 'complete', { status: result.status }),
               }));
             },
-            onError: (errorText) => {
+            onError: (errorText, reason) => {
               if (stale()) return;
               const errMsg: ChatMessage = {
                 id: nextId(),
@@ -358,10 +359,11 @@ export const useAgentStore = create<AgentState>()(
                 content: `⚠ ${errorText}`,
                 time: new Date().toISOString(),
                 // 合成结果：让失败在结果卡里有明确的「失败 + 重试」语义，而不是一段红字
-                result: { status: 'FAILED', message: errorText },
+                result: { status: 'FAILED', message: errorText, failureCode: reason },
               };
               set((s) => ({
                 messages: pushMessage(s.messages, errMsg),
+                pendingRequest: payload.planningInput && !reason ? { ...payload, requestId } : null,
                 streaming: false,
                 stage: null,
                 previewTransport: null,
@@ -389,6 +391,7 @@ export const useAgentStore = create<AgentState>()(
             };
             set((s) => ({
               messages: pushMessage(s.messages, errMsg),
+              pendingRequest: payload.planningInput ? { ...payload, requestId } : null,
               streaming: false,
               stage: null,
               activity: appendActivity(s.activity, 'error', {
@@ -540,7 +543,7 @@ export const useAgentStore = create<AgentState>()(
       regenerate: () => {
         const { pendingConfirm, pendingRequest, send } = get();
         if (pendingConfirm?.failureCode === 'PLAN_INVALIDATED' && pendingRequest) {
-          send(pendingRequest);
+          send({ ...pendingRequest, requestId: undefined });
         }
       },
 

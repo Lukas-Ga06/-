@@ -82,6 +82,8 @@ public abstract class AbstractAccountDeletionResidueTest {
             Map.entry("agent_run_stage", "内部阶段时序"),
             Map.entry("agent_run_spend", "内部成本与用量快照"),
             Map.entry("agent_command_dedupe", "请求幂等记录"),
+            Map.entry("guide_preview", "临时资料核对结果"),
+            Map.entry("planning_request", "规划与预览请求摘要"),
             Map.entry("pending_plan", "短时确认草稿和确认指纹"),
             Map.entry("plan_execution", "执行协调状态"),
             Map.entry("plan_outbox", "内部投递队列"),
@@ -648,6 +650,13 @@ public abstract class AbstractAccountDeletionResidueTest {
                 outboxEventId, planId, userId, tripId, "ITINERARY", "{}", "PENDING", 0, now, now);
         rows.add(new RowRef("plan_outbox", "id = ?", outboxId));
         String requestId = "req-" + suffix;
+        String previewId = java.util.UUID.randomUUID().toString();
+        jdbcTemplate.update("INSERT INTO guide_preview (preview_id,user_id,revision,payload,expires_at) VALUES (?,?,1,'{}',?)",
+                previewId, userId, now.plusHours(2));
+        rows.add(new RowRef("guide_preview", "preview_id = ?", previewId));
+        jdbcTemplate.update("INSERT INTO planning_request (user_id,kind,request_id,input_hash,status,created_at,expires_at) "
+                + "VALUES (?,'PREVIEW',?,'digest','DONE',?,?)", userId, requestId, now, now.plusHours(2));
+        rows.add(new RowRef("planning_request", "request_id = ?", requestId));
         jdbcTemplate.update("INSERT INTO agent_command_dedupe "
                         + "(user_id, request_id, intent, status, created_at) VALUES (?, ?, ?, ?, ?)",
                 userId, requestId, "ADD_MEMO", "COMPLETED", now);

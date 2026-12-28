@@ -495,6 +495,28 @@ describe('streamAgentChatPost', () => {
     vi.unstubAllGlobals();
   });
 
+  it('资料失效按响应头提示核对，普通 409 保留原错误处理', async () => {
+    for (const review of [true, false]) {
+      const headers = new Headers();
+      if (review) headers.set('X-Planning-Error', 'GUIDE_REVIEW_REQUIRED');
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response(JSON.stringify({ message: '请求未完成' }), { status: 409, headers }),
+          ),
+      );
+      const onError = vi.fn();
+      await streamAgentChatPost({ message: '生成行程' }, { onError });
+      await flushAsync();
+      expect(onError.mock.calls).toEqual([
+        review ? ['请求未完成', 'GUIDE_REVIEW_REQUIRED'] : ['请求未完成'],
+      ]);
+      expect(FakeEventSource.instances).toHaveLength(0);
+    }
+  });
+
   it('带 planningInput 的默认入口也只发送 POST，字段不进入 URL', async () => {
     const fetchMock = stubFetchStream([
       'id: run-12:1\nevent: complete\ndata: {"status":"COMPLETED"}\n\n',

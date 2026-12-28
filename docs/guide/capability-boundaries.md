@@ -1,6 +1,6 @@
 # 能力边界与默认口径
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：`travel-agent-server/src/main/resources/application.yml`、`src/main/java/com/travel/agent/{agent,rag,service}/`、`travel-agent-web/src/`、`docs/ACCEPTANCE.md`
 
 本文回答一个容易被 README 的「核心能力」列表盖住的问题：**不配置任何 Key 时，产品实际是什么？** 结论先说：
 
@@ -172,6 +172,12 @@
   不阻断方案生成与确认。
 - **宜忌是库的原始词条，不是我们的结论**：`suitable` / `unsuitable` 原样透传，不做语义合并；
   「宜出行」只表示词条中出现「出行」，不代表对具体行程的吉凶判断。
+
+### 1.9 私有资料预览（V43 起）
+
+规划页的私有预览需要主动授权。只解析用户提供的文字、地点和人民币报价，链接仅用于标明来源站点。文字按行匹配明确标签和本地目录中的地点，出现多个地点或多笔价格时不猜测价格归属。未识别的地点可改为手填。
+
+候选是待核对的参考信息，不代表实时库存、公开核价或预订结果。预览不写入个人知识库、行程、地点库或账单。结构化预览在最后一次成功修订后保留 2 小时，提交规划时仅核对引用，候选暂不参与排程或预算。此入口不识别截图。
 
 ## 2. 可选增强（显式配置后才生效）
 
