@@ -55,7 +55,10 @@ export default function GuideEvidenceReview(props: ReviewProps) {
       {expired ? (
         <p role="alert">资料已过期，请重新生成预览</p>
       ) : (
-        <p>有效至 {new Date(p.expiresAt).toLocaleString('zh-CN')}。候选暂不参与排程和计价。</p>
+        <p>
+          有效至 {new Date(p.expiresAt).toLocaleString('zh-CN')}
+          。必去与固定预约优先保留，其余候选按时间和预算安排。
+        </p>
       )}
       <div className="guide-sources">
         {p.sources.map((s, i) => (
@@ -362,11 +365,50 @@ function EditCandidate({
   submit: (edit: ApiSchema<'Edit'>) => Promise<void>;
 }) {
   const [name, setName] = useState(item.name);
+  const [category, setCategory] = useState(item.category);
+  const [minutes, setMinutes] = useState<number | null>(item.durationMinutes ?? null);
+  const sameDuration = minutes === (item.durationMinutes ?? null);
   const [amount, setAmount] = useState<number | null>(item.amount ?? null);
   const [unit, setUnit] = useState(item.unit);
   return (
     <details>
       <summary>修订地点与报价</summary>
+      <div className="guide-fields">
+        <label>
+          安排类型
+          <select
+            value={category ?? 'ATTRACTION'}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'HOTEL' || value === 'ATTRACTION' || value === 'RESTAURANT')
+                setCategory(value);
+            }}
+          >
+            <option value="ATTRACTION">景点</option>
+            <option value="RESTAURANT">餐饮</option>
+            <option value="HOTEL">住宿</option>
+          </select>
+        </label>
+        <label>
+          停留分钟数
+          <InputNumber
+            min={5}
+            max={720}
+            value={minutes}
+            onChange={setMinutes}
+            disabled={!!item.slot}
+            placeholder={
+              item.slot
+                ? '使用固定时段'
+                : category === 'HOTEL'
+                  ? '30'
+                  : category === 'RESTAURANT'
+                    ? '60'
+                    : '90'
+            }
+          />
+        </label>
+      </div>
       <div>
         原始记录 · {item.originalName}{' '}
         {item.originalAmount != null &&
@@ -403,7 +445,13 @@ function EditCandidate({
           loading={busy}
           disabled={
             busy ||
-            (name.trim() === item.name && amount === (item.amount ?? null) && unit === item.unit) ||
+            (name.trim() === item.name &&
+              amount === (item.amount ?? null) &&
+              unit === item.unit &&
+              category === item.category &&
+              sameDuration) ||
+            (!sameDuration &&
+              (minutes == null || minutes < 5 || minutes > 720 || !Number.isInteger(minutes))) ||
             !name.trim() ||
             (amount != null && !unit) ||
             (amount == null && !!unit)
@@ -411,6 +459,8 @@ function EditCandidate({
           onClick={() =>
             void submit({
               candidateId: item.candidateId,
+              category: category === item.category ? undefined : category,
+              durationMinutes: sameDuration ? undefined : (minutes ?? undefined),
               name: name.trim() === item.name ? undefined : name.trim(),
               ...(amount !== (item.amount ?? null) || unit !== item.unit
                 ? { amount: amount ?? undefined, unit }

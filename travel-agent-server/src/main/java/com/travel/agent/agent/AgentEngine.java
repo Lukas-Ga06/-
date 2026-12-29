@@ -663,7 +663,9 @@ public class AgentEngine {
             // 兜底：PLAN 阶段失败可能返回 null；不能直接 plan.getOperations()（CodeQL 告警）
             throw new IllegalStateException("PLAN 阶段未产出方案（null）");
         }
+        if (!CandidatePlan.preserves(plan, plan)) return scheduleConflict(ctx, "必去或预约安排有变化，请返回核对。");
         if (plan.getOperations().isEmpty()) {
+            if (Boolean.TRUE.equals(plan.getExtras().get("planningConflict"))) return scheduleConflict(ctx, plan.getReasoning());
             return complete(ctx, AgentDtos.AgentResult.builder()
                     .planId(plan.getPlanId())
                     .tripId(trip == null ? null : trip.getId())
@@ -744,12 +746,15 @@ public class AgentEngine {
         final AgentPlan planned = outcome != null && outcome.attempts() > 0 ? outcome.plan() : candidate;
         // 黄历只算一次：文案摘要、plan_update 与 confirmation 载荷共用同一份结果；
         // 没有出发日期或计算失败时为 null，方案照常生成与确认。
+        if (!CandidatePlan.preserves(candidate, planned)) return scheduleConflict(ctx, "必去或预约安排有变化，请返回核对。");
         AlmanacInfo almanac = resolveAlmanac(planned);
         attachAlmanac(preview, almanac);
         // 模板事实 + 模型润色（必须在审核/修复之后，数字才是最终值）。
         // P1：润色是锦上添花且要再调一次模型——预算不够就用模板原文，并留下降级痕迹。
         // 第二阶段：这里的门禁同时覆盖时间与花费（token/调用次数触顶时润色同样不该发）。
-        if (ctx.getBudget().allowsLlmCall(AgentBudget.MIN_NARRATION_MS)) {
+        if (planned.getCommitments() != null) {
+            preview.setMessage(appendAlmanac(planned.getReasoning(), almanac));
+        } else if (ctx.getBudget().allowsLlmCall(AgentBudget.MIN_NARRATION_MS)) {
             preview.setMessage(planNarrationService.polish(composePlanMessage(planned, almanac), ctx.getBudget()));
         } else {
             ctx.recordBudgetDegradation(AgentBudget.STAGE_NARRATION, "预算耗尽，跳过文案润色（使用模板文案）");
@@ -931,6 +936,12 @@ public class AgentEngine {
             preview.getConfirmation().setRiskLevel(com.travel.agent.tool.RiskLevel.HIGH.name());
             preview.appendMessage("\n❌ 仍有未解决的高风险问题，本次提交需要明确接受风险。");
         }
+    }
+
+    private AgentDtos.AgentResult scheduleConflict(AgentContext ctx, String message) {
+        return complete(ctx, AgentDtos.AgentResult.builder().intent(IntentResult.PLAN_TRIP)
+                .status(AgentDtos.STATUS_COMPLETED).failureCode("PLANNING_CONFLICT").message(message)
+                .warnings(new ArrayList<>()).build());
     }
 
     private String composePlanMessage(AgentPlan plan, AlmanacInfo almanac) {

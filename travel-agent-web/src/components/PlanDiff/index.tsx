@@ -83,6 +83,7 @@ export default function PlanDiff({
 }: Props) {
   const changes = result?.diff?.changes ?? [];
   const retained = result?.diff?.retainedItems;
+  const pendingCosts = result?.budget?.pendingCosts ?? [];
   const before = result?.diff?.budgetBefore ?? result?.budget?.previousTotal;
   const after = result?.diff?.budgetAfter ?? result?.budget?.total;
   const delta =
@@ -225,10 +226,10 @@ export default function PlanDiff({
             </div>
             <ArrowRightOutlined aria-hidden="true" />
             <div>
-              <div className="db-label">调整后预计费用</div>
+              <div className="db-label">{pendingCosts.length ? '已知小计' : '调整后预计费用'}</div>
               <div className="db-value">{costText(after)}</div>
             </div>
-            {delta != null && (
+            {!pendingCosts.length && delta != null && (
               <div className="diff-budget-delta">
                 {delta === 0
                   ? '费用不变'
@@ -236,6 +237,13 @@ export default function PlanDiff({
               </div>
             )}
           </div>
+        )}
+        {pendingCosts.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message={'以下费用待核实，未计入小计：' + pendingCosts.join('、')}
+          />
         )}
         {transport && (
           <div className="plan-transport" data-testid="plan-diff-transport">

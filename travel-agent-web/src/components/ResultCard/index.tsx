@@ -18,6 +18,7 @@ import './result-card.css';
 type Tone = 'ok' | 'warn' | 'bad' | 'muted';
 
 const STATUS_META: Record<string, { label: string; tone: Tone; hint: string }> = {
+  PLANNING_CONFLICT: { label: '需调整', tone: 'warn', hint: '尚未生成方案，请返回核对资料' },
   COMPLETED: { label: '已完成', tone: 'ok', hint: '本轮已正常收尾' },
   NEED_CONFIRMATION: {
     label: '待确认',
@@ -72,6 +73,7 @@ interface Props {
 }
 
 function effectiveStatus(result: AgentResult, warnings: string[]): string {
+  if (result.failureCode === 'PLANNING_CONFLICT') return 'PLANNING_CONFLICT';
   if (result.status === 'COMPLETED' && warnings.length > 0) return 'PARTIAL_SUCCESS';
   return result.status || 'COMPLETED';
 }
@@ -94,7 +96,9 @@ function scopeLines(result: AgentResult): string[] {
   // 预算变化优先用 Diff 上的前后值（方案预览阶段的权威口径），其次用预算汇总
   const before = result.diff?.budgetBefore ?? result.budget?.previousTotal;
   const after = result.diff?.budgetAfter ?? result.budget?.total;
-  if (typeof before === 'number' && typeof after === 'number' && before !== after) {
+  if (result.budget?.pendingCosts?.length && typeof after === 'number') {
+    lines.push('已知小计 ¥' + after.toFixed(2) + '，另有费用待核实');
+  } else if (typeof before === 'number' && typeof after === 'number' && before !== after) {
     lines.push(`预算 ¥${before.toFixed(0)} → ¥${after.toFixed(0)}`);
   } else if (typeof after === 'number' && !result.diff) {
     lines.push(`预算合计 ¥${after.toFixed(0)}`);

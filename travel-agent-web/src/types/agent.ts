@@ -37,6 +37,7 @@ export interface PlanDiffDTO {
 }
 
 export interface BudgetSummaryDTO {
+  pendingCosts?: string[] | null;
   total: number;
   previousTotal?: number | null;
   difference?: number | null;

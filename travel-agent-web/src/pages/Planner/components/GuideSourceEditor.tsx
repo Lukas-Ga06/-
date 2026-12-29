@@ -282,7 +282,8 @@ export default function GuideSourceEditor({ form, patch }: Props) {
           if (!e.target.checked) patch({ guidePreview: undefined, selectedGuideIds: undefined });
         }}
       >
-        我确认有权使用这些资料，同意发送至本服务解析。原文不保存，核对结果保留 2 小时。
+        我确认有权使用这些资料，同意发送至本服务解析。原文不保存，核对预览保留 2
+        小时。生成行程时可用匿名编号、类型和时段辅助模型排程，模型输入随运行记录保存，不含原文、地点名称与报价。
       </Checkbox>
       <Button
         aria-label={preview ? '重新生成预览' : '生成私有预览'}

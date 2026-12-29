@@ -137,7 +137,7 @@ test('日期冲突和人数冲突均需选择，首次提交失败可返回继�
   await page.getByRole('button', { name: '按日期，共 3 天' }).click();
   await page.getByTestId('planner-next').click();
   await page.getByTestId('planner-notes').fill('四人同行，喜欢美食');
-  await page.getByText('房间、餐次与预约（仅记录）').click();
+  await page.getByText('房间、餐次与预约').click();
   await page.getByLabel('房间数').fill('2');
   await page.getByLabel('早餐次数').fill('0');
   await page.getByTestId('planner-next').click();
@@ -312,4 +312,75 @@ test('核对失败恢复上一次选择，版本失效撤下旧预览，修改�
   await generate.click();
   await expect(review.getByLabel('纳入新地点')).toBeChecked();
   await expect(review).not.toContainText('西湖');
+});
+
+test('手填目录外的住宿和门票可以直接排程并显示待核费用', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto('/planner?prompt=' + encodeURIComponent('杭州三日游，3人'));
+  await page.getByTestId('planner-next').click();
+  await page.getByRole('button', { name: /我已经收藏了攻略/ }).click();
+  await page.getByLabel('使用私有资料预览').check();
+  await page
+    .getByLabel('资料 1 正文')
+    .fill('酒店：星湖客栈，房价300元/间夜\n景点：湖畔画舫，门票50元/人');
+  await page.getByLabel(/确认有权使用/).check();
+  await page.getByRole('button', { name: '生成私有预览', exact: true }).click();
+  const rows = page.getByTestId('guide-candidate');
+  await rows.first().getByLabel('必去').check();
+  await expect(rows.last().getByLabel('必去')).toBeEnabled();
+  await rows.last().getByLabel('必去').check();
+  await expect(page.getByTestId('planner-next')).toBeEnabled();
+  await page.getByText('房间、餐次与预约').click();
+  await page.getByLabel('房间数').fill('1');
+  await page.getByRole('radio', { name: '含大交通', exact: true }).check();
+  await page.getByTestId('planner-next').click();
+  await page.getByTestId('planner-submit').click();
+  const diff = page.getByTestId('plan-diff-dialog');
+  await expect(diff).toBeVisible({ timeout: 15000 });
+  await expect(diff).toContainText('星湖客栈');
+  await expect(diff).toContainText('湖畔画舫');
+  await expect(diff).toContainText('¥600');
+  await expect(diff).toContainText('¥150');
+  await expect(diff).toContainText('往返大交通');
+  await expect(diff).toContainText('已知小计');
+  if (process.env.GUIDE_PLANNING_EVIDENCE) {
+    await page
+      .getByRole('dialog')
+      .screenshot({ path: '../.e2e/acceptance/evidence/guide-planning.png' });
+  }
+  const risk = diff.getByLabel(/我已了解上述风险/);
+  if (await risk.isVisible()) await risk.check();
+  await page.getByTestId('plan-diff-confirm').click();
+  await page.waitForURL(/\/trip\/\d+/, { timeout: 25000 });
+  await expect(page.getByText(/星湖客栈/).first()).toBeVisible();
+});
+
+test('必去住宿无法排进单日游时可返回原预览继续修改', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto('/planner?prompt=' + encodeURIComponent('杭州一日游，2人'));
+  await page.getByTestId('planner-next').click();
+  await page.getByRole('button', { name: /我已经收藏了攻略/ }).click();
+  await page.getByLabel('使用私有资料预览').check();
+  await page.getByLabel('资料 1 正文').fill('酒店：星湖客栈，房价300元/间夜');
+  await page.getByLabel(/确认有权使用/).check();
+  await page.getByRole('button', { name: '生成私有预览', exact: true }).click();
+  const item = page.getByTestId('guide-candidate');
+  await item.getByLabel('必去').check();
+  await expect(item).toContainText('住宿');
+  await page.getByTestId('planner-next').click();
+  await page.getByTestId('planner-submit').click();
+  await expect(page.getByRole('button', { name: '返回核对资料' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('plan-diff-dialog')).toHaveCount(0);
+  await expect(page.getByText(/单日游没有住宿晚数/).first()).toBeVisible();
+  await expect(page.getByTestId('result-status').last()).toHaveText('需调整');
+  await expect(page.getByRole('button', { name: '返回核对资料' })).toBeEnabled();
+  if (process.env.GUIDE_PLANNING_EVIDENCE) {
+    await page.screenshot({
+      animations: 'disabled',
+      path: '../.e2e/acceptance/evidence/guide-planning-conflict.png',
+    });
+  }
+  await page.getByRole('button', { name: '返回核对资料' }).click();
+  await expect(item.getByLabel('必去')).toBeChecked();
+  await expect(item).toContainText('星湖客栈');
 });

@@ -33,6 +33,23 @@ describe('ResultCard · 结构化结果（阶段 C）', () => {
     expect(screen.queryByRole('button', { name: /重试/ })).toBeNull();
   });
 
+  it('无法满足必去与预约时引导返回核对，避免误报完成', () => {
+    renderCard({
+      result: result({ failureCode: 'PLANNING_CONFLICT', message: '单日游没有住宿晚数' }),
+    });
+    expect(screen.getByTestId('result-status').textContent).toBe('需调整');
+    expect(screen.getByText('单日游没有住宿晚数')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /重试/ })).toBeNull();
+  });
+
+  it('待核费用不作为完整预算差额展示', () => {
+    renderCard({
+      result: result({ budget: { total: 150, previousTotal: 0, pendingCosts: ['往返大交通'] } }),
+    });
+    expect(screen.getByText(/已知小计 ¥150.00，另有费用待核实/)).toBeTruthy();
+    expect(screen.queryByText(/预算 ¥0 →/)).toBeNull();
+  });
+
   it('完成状态展示「已完成」与结果正文', () => {
     renderCard({ result: result() });
 

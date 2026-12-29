@@ -47,6 +47,7 @@ public final class GuideDtos {
     }
 
     public enum Nature { EXPERIENCE, PROMOTION, PREFERENCE, SEARCH, OFFICIAL, OFFER }
+    public enum Category { ATTRACTION, RESTAURANT, HOTEL }
     public enum CoordinateSystem { GCJ02, WGS84, BD09, UNKNOWN }
 
     public record GuidePlace(@Size(max = 40) String city, @Size(max = 40) String branch,
@@ -64,7 +65,7 @@ public final class GuideDtos {
 
     public record GuideEvidence(@NotNull String id, @NotNull String sourceId, Integer line, Integer segment,
                                 @NotNull String name, @NotNull GuidePlace place, BigDecimal amount, Unit unit,
-                                QuoteTerms terms, Slot slot, boolean searchHint) {}
+                                QuoteTerms terms, Slot slot, boolean searchHint, Category category) {}
 
     public record Source(
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,32}") String sourceId,
@@ -87,7 +88,8 @@ public final class GuideDtos {
                             boolean edited, boolean included, boolean required, Slot slot,
                             @NotNull List<String> missing, List<GuideEvidence> evidence, int independentSources,
                             boolean placeConfirmed, String quoteId, boolean pricePending, boolean manualPrice,
-                            Instant reviewedAt, List<String> conflicts, List<String> notices) {}
+                            Instant reviewedAt, List<String> conflicts, List<String> notices,
+                            Category category, Integer durationMinutes) {}
 
     public record Slot(@NotNull @Min(1) @jakarta.validation.constraints.Max(30)
                        @JsonDeserialize(using = PlanningInput.WholeNumber.class) Integer day,
@@ -102,7 +104,9 @@ public final class GuideDtos {
                        @DecimalMin("0") @DecimalMax("1000000") @Digits(integer = 7, fraction = 2) BigDecimal amount,
                        Unit unit, Boolean included, Boolean required, @Valid Slot slot, Boolean clearSlot,
                        @Size(max = 12) String mergeWith, Boolean split, Boolean confirmPlace,
-                       @Size(max = 12) String quoteId, Boolean pricePending) {}
+                       @Size(max = 12) String quoteId, Boolean pricePending, Category category,
+                       @Min(5) @jakarta.validation.constraints.Max(720)
+                       @JsonDeserialize(using = PlanningInput.WholeNumber.class) Integer durationMinutes) {}
 
     public record Resolution(@NotNull @Min(1) @JsonDeserialize(using = PlanningInput.WholeNumber.class) Integer expectedRevision,
                              @NotEmpty @Size(max = 30) List<@NotNull @Valid Edit> edits) {}

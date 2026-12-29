@@ -23,6 +23,10 @@ public class AgentTaskRecorder {
 
     private final AgentTraceService traceService;
 
+    boolean recordCandidateInput(AgentContext ctx, String input) {
+        return ctx.getRunId() != null && traceService.recordCandidateInput(ctx.getRunId(), ctx.getUserId(), input);
+    }
+
     public <T> T around(AgentContext ctx, String receiver, String taskType,
                         Supplier<T> body, Function<T, String> summarizer) {
         if (ctx == null || ctx.getRunId() == null) {

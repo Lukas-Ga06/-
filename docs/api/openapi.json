@@ -1697,6 +1697,12 @@
           "difference" : {
             "type" : "number"
           },
+          "pendingCosts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "previousTotal" : {
             "type" : "number"
           },
@@ -1723,11 +1729,19 @@
           "candidateId" : {
             "type" : "string"
           },
+          "category" : {
+            "enum" : [ "ATTRACTION", "RESTAURANT", "HOTEL" ],
+            "type" : "string"
+          },
           "conflicts" : {
             "items" : {
               "type" : "string"
             },
             "type" : "array"
+          },
+          "durationMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "edited" : {
             "type" : "boolean"
@@ -2291,11 +2305,21 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "category" : {
+            "enum" : [ "ATTRACTION", "RESTAURANT", "HOTEL" ],
+            "type" : "string"
+          },
           "clearSlot" : {
             "type" : "boolean"
           },
           "confirmPlace" : {
             "type" : "boolean"
+          },
+          "durationMinutes" : {
+            "format" : "int32",
+            "maximum" : 720,
+            "minimum" : 5,
+            "type" : "integer"
           },
           "included" : {
             "type" : "boolean"
@@ -2735,6 +2759,10 @@
         "properties" : {
           "amount" : {
             "type" : "number"
+          },
+          "category" : {
+            "enum" : [ "ATTRACTION", "RESTAURANT", "HOTEL" ],
+            "type" : "string"
           },
           "id" : {
             "type" : "string"

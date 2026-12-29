@@ -2,7 +2,7 @@
 
 
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
 
 
 
@@ -1303,7 +1303,7 @@ V2.2 的三张追踪表 + 一张同步台账，加上 P0 的事件持久化、�
 
 | --- | --- | --- |
 
-| `agent_run` | `run_id`（唯一）、`user_id`、`trip_id`、`message`、`intent`、`status`、`stage`、`heartbeat_at`、`request_id`、`started_at`、`ended_at` | 一次对话 = 一次 run；`status`：RUNNING / SUCCEEDED / PARTIAL_SUCCESS / FAILED / CANCELLED / **ABANDONED**；`stage` 是当前阶段快照（RECEIVE…/DONE/FAILED/CANCELLED/ABANDONED） |
+| `agent_run` | `run_id`（唯一）、`user_id`、`trip_id`、`message`、`candidate_input`、`intent`、`status`、`stage`、`heartbeat_at`、`request_id`、`started_at`、`ended_at` | 一次对话 = 一次 run；`status`：RUNNING / SUCCEEDED / PARTIAL_SUCCESS / FAILED / CANCELLED / **ABANDONED**；`stage` 是当前阶段快照（RECEIVE…/DONE/FAILED/CANCELLED/ABANDONED） |
 
 | `agent_run_event` | `run_id`、`seq_no`、`event_type`、`data_json`（LONGTEXT）、`created_at`；唯一键 `uk_agent_run_event (run_id, seq_no)` | P0/V28：每个 SSE 事件按 run 内从 1 开始的 `seq` 落库，供 `Last-Event-ID` / 续传端点补发 |
 
@@ -1605,7 +1605,7 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 **schema 的唯一权威是 Flyway**，两个 profile 的 `ddl-auto` 都是 `validate`（见 6.2）：Hibernate 只校验、不改结构。
 
-共 **43 个版本 / 44 个脚本**（V13 两份、V8/V12 在 MySQL 目录、V14 在 H2 目录）：
+共 **44 个版本 / 45 个脚本**（V13 两份、V8/V12 在 MySQL 目录、V14 在 H2 目录）：
 
 
 
@@ -1696,6 +1696,7 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 | 42 | `V42__trip_origin.sql` | `db/migration` | `trip` 追加可空列 `origin VARCHAR(200)` | 出发地：自由文本（城市名/机场名都合法），NULL = 未设置，空白串在 `TripService` 写入前统一转 NULL；更新语义 null=不改、空串=清空。加法 DDL，旧代码不读不影响启动 |
 | 43 | `V43__guide_preview_and_planning_request.sql` | `db/migration` | 新建 `guide_preview`、`planning_request` | 账号隔离的临时预览和请求去重，H2 与 MySQL 共用 |
+| 44 | `V44__agent_candidate_input.sql` | `db/migration` | `agent_run` 新增可空 `candidate_input TEXT` | 模型调用前按运行与账号记录匿名排程输入，跟随运行保留及删除 |
 
 
 
@@ -1707,9 +1708,9 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 | --- | --- | --- |
 
-| 默认（H2） | `classpath:db/migration,classpath:db/migration-h2` | V1–V11 + V13（H2 版）+ V14 + V15–V43；**没有 V12**，且缺口 V8 是预期 |
+| 默认（H2） | `classpath:db/migration,classpath:db/migration-h2` | V1–V11 + V13（H2 版）+ V14 + V15–V44；**没有 V12**，且缺口 V8 是预期 |
 
-| `mysql` | `classpath:db/migration,classpath:db/migration-mysql` | V1–V13 全链（V8 / V12 / V13 是 MySQL 版）+ V15–V43；没有 V14（H2 专属） |
+| `mysql` | `classpath:db/migration,classpath:db/migration-mysql` | V1–V13 全链（V8 / V12 / V13 是 MySQL 版）+ V15–V44；没有 V14（H2 专属） |
 
 
 
@@ -2332,7 +2333,7 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
 
 | `@UniqueConstraint` | **12** 条 | 按实体注解计数，含 `uk_planning_request` |
 
-| Flyway 版本 / 脚本文件 | **43 个版本 / 44 个文件**（V1–V43；V13 双方言两份，V8/V12 仅 MySQL，V14 仅 H2） | `db/migration` 39 个 + `db/migration-mysql` 3 个 + `db/migration-h2` 2 个 |
+| Flyway 版本 / 脚本文件 | **44 个版本 / 45 个文件**（V1–V44；V13 双方言两份，V8/V12 仅 MySQL，V14 仅 H2） | `db/migration` 40 个 + `db/migration-mysql` 3 个 + `db/migration-h2` 2 个 |
 
 | V1 基线内容 | **15 张表 + 14 个索引** | `V1__baseline.sql` 的 `CREATE TABLE` / `CREATE INDEX` 计数 |
 

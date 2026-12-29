@@ -18,8 +18,10 @@ export default function RecordedRequirements({
   }
   return (
     <details className="plan3-sec plan3-recorded">
-      <summary>房间、餐次与预约（仅记录）</summary>
-      <p>这些信息暂不参与排程和计价。当前房间按每两人一间估算，生成后请自行核对预约。</p>
+      <summary>房间、餐次与预约</summary>
+      <p>
+        房间默认按每两人一间估算，指定房数前请确认入住条件。默认每天安排午餐和晚餐。固定预约会优先保留，未核价的大交通单独提示。
+      </p>
       <div className="plan3-chips">
         <label>
           房间{' '}

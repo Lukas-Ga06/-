@@ -391,6 +391,23 @@ describe('行程确认与失效', () => {
     expect(screen.getByText('减少 ¥219.99')).toBeTruthy();
   });
 
+  it('有待核实费用时单列已知小计，不把未知金额显示成零差额', () => {
+    render(
+      <PlanDiff
+        open
+        result={result({
+          budget: { total: 0, pendingCosts: ['往返大交通', '入场券价格'] },
+          diff: { changes: [], budgetBefore: 0, budgetAfter: 0 },
+        })}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByText('已知小计')).toBeTruthy();
+    expect(screen.getByText(/往返大交通、入场券价格/)).toBeTruthy();
+    expect(screen.queryByText('费用不变')).toBeNull();
+  });
+
   it('保留零费用语义，缺失金额时提示未提供', () => {
     render(
       <PlanDiff

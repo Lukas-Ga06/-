@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p><b>MySQL 版本链</b>：{@code mysql} profile 的 locations 是
  * {@code classpath:db/migration,classpath:db/migration-mysql}，看到的是
- * V1–V13（V8/V12/V13 为 MySQL 方言版）+ V15–V43；
+ * V1–V13（V8/V12/V13 为 MySQL 方言版）+ V15–V44；
  * <b>没有 V14</b>（{@code V14__llm_quota_unique_h2.sql} 是 H2 专属）。
  * 实际版本集合从 classpath 动态枚举；{@link #DOCUMENTED_MYSQL_VERSIONS} 记录链尾，
  * 新增迁移时两处一起改，避免清单与脚本各说各话。
@@ -75,7 +75,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("mysql")
 class MySqlFlywayMigrationTest {
 
-    /** MySQL 迁移链的版本集合：V1–V13 + V15–V43（V14 是 H2 专属）。 */
+    /** MySQL 迁移链的版本集合：V1–V13 + V15–V44（V14 是 H2 专属）。 */
     private static final List<String> DOCUMENTED_MYSQL_VERSIONS = documentedMysqlVersions();
 
     /** 37 个 JPA 实体映射的表（@Table(name=...) 逐字摘自 entity/，新增实体时同步维护）。 */
@@ -138,7 +138,7 @@ class MySqlFlywayMigrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("空库全量 Flyway 迁移（V1..V43 MySQL 链）+ Hibernate validate 37 个实体")
+    @DisplayName("空库全量 Flyway 迁移（V1..V44 MySQL 链）+ Hibernate validate 37 个实体")
     void freshDatabaseAppliesEveryMigrationAndMatchesEntities() throws Exception {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertThat(schema)
@@ -175,7 +175,7 @@ class MySqlFlywayMigrationTest {
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(expectedVersions)
-                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V43，V14 仅 H2）")
+                .as("classpath 上 MySQL 迁移链的版本集合（V1..V13 + V15..V44，V14 仅 H2）")
                 .containsAll(DOCUMENTED_MYSQL_VERSIONS);
         assertThat(expectedVersions)
                 .as("V14 是 H2 专属脚本，MySQL locations 不应包含它")
@@ -339,7 +339,7 @@ class MySqlFlywayMigrationTest {
 
     private static List<String> documentedMysqlVersions() {
         List<String> versions = new ArrayList<>();
-        for (int version = 1; version <= 43; version++) {
+        for (int version = 1; version <= 44; version++) {
             if (version != 14) { // V14 是 H2 专属（llm_quota_usage 唯一键）
                 versions.add(String.valueOf(version));
             }
@@ -390,7 +390,7 @@ class MySqlFlywayMigrationTest {
                 "event_id", "plan_id", "user_id", "trip_id", "module", "status",
                 "attempts", "next_attempt_at", "last_error", "created_at");
         // V27 运行状态机快照 / 心跳 / 幂等标识 + 迁移历史
-        addRequired(required, "agent_run", "stage", "heartbeat_at", "request_id");
+        addRequired(required, "agent_run", "stage", "heartbeat_at", "request_id", "candidate_input");
         addRequired(required, "agent_run_stage", "run_id", "seq_no", "stage", "entered_at");
         // V28 SSE 事件持久化
         addRequired(required, "agent_run_event", "run_id", "seq_no", "event_type", "data_json");

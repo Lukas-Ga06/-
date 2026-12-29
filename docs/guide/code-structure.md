@@ -1,6 +1,6 @@
 # 代码结构手册（Code Structure）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-web/src/
 
 > 目的：让「新功能该放哪个包、哪个类」有唯一答案，让新接手的同学 10 分钟建立代码地图。
 > 本手册随「代码框架整理」引入，与源码同步维护；与代码不一致时**以代码为准**，并在同一次改动里修文档。
@@ -103,6 +103,7 @@ agent（状态机 + 任务图 + Intent/Planner/Executor/Reflect + 确认编排�
 | `Coordinator` | 382 | 任务图执行：依赖校验、并行组、回收重派、CONFLICT |
 | `PlanReviewLoop` | 148 | 审核 → 有限重规划 → 再审闭环（派发 REPLAN / 复审） |
 | `PlannerAgent` | 851 | 规划规则与结构化规划入口（新行程 / 行程修改 / 行中锁定 / RAG 引用） |
+| `PlanningCandidateSet`、`CandidateSchedule`、`CandidateModel`、`CandidatePlan` | — | 新建行程共用候选、规则占位、匿名模型排程校验、服务端计价与保护约束 |
 | `PlannerDraftSupport` | 128 | 候选选择（景点/餐厅/替换） + 条目草稿 + 打车成本（两条路径共用口径） |
 
 > 拆分原则：**新增协作类、不改公开签名**。`AgentEngine.confirm/cancel/pendingPreview/undo` 保留为委托入口，

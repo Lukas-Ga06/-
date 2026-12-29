@@ -34,6 +34,9 @@ public class AgentPlan {
     private TripDraft tripDraft;
     @Builder.Default
     private List<PlanOperation> operations = new ArrayList<>();
+    private List<PlanningCandidate.Reference> commitments;
+    private Integer guideRevision;
+    private List<String> pendingCosts;
     private String reasoning;
     private AgentDtos.AgentFocus focus;
     @Builder.Default

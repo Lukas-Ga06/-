@@ -1,6 +1,6 @@
 # 开发与配置指南
 
-> 状态：当前事实 | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
+> 状态：当前事实 | 最后验证：2026-12-29 | 事实来源：`travel-agent-server/src/main/resources/application*.yml`、`travel-agent-server/.env.local`（仅结构）、`travel-agent-web/package.json`
 
 ## 环境变量
 
@@ -391,7 +391,7 @@ antd 侧同步切 `darkAlgorithm`（`Root.tsx` 的 `PALETTE`）。
 因此 **IDE 以仓库根为工作目录**（IntelliJ 直接 Run 的常见情形）与**命令行从模块目录启动**都会自动读到
 `travel-agent-server/.env.local`，不必依赖 `run-dev.ps1`。优先级：环境变量 > `.env.local` > application.yml 默认值。
 **没配 `LLM_API_KEY` 时不只是"回答差一点"**：目录外城市（如海口）需要模型联网生成城市数据，
-没模型时只能退回内置城市，提示文案会明确说明原因（见 `PlannerAgent.unsupportedCityMessage`）。
+没有已核对地点或预约时，没模型只能退回内置城市。私有攻略有可用地点时可离线排程，缺项明确标注。普通规划的提示文案会说明原因（见 `PlannerAgent.unsupportedCityMessage`）。
 
 ## 部署注意事项
 

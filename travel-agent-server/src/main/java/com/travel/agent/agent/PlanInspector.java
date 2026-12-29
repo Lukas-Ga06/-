@@ -157,12 +157,14 @@ public class PlanInspector {
         List<DayLeg> legs = new ArrayList<>();
         for (Map.Entry<Integer, List<ItineraryItem>> entry : new TreeMap<>(byDay).entrySet()) {
             List<ItineraryItem> items = entry.getValue().stream()
-                    .filter(i -> i.getStartTime() != null && i.getLatitude() != null && i.getLongitude() != null)
+                    .filter(i -> i.getStartTime() != null && !ItineraryItem.TYPE_TRANSPORT.equals(i.getItemType()))
                     .sorted(Comparator.comparing(ItineraryItem::getStartTime))
                     .toList();
             for (int i = 0; i + 1 < items.size(); i++) {
                 ItineraryItem from = items.get(i);
                 ItineraryItem to = items.get(i + 1);
+                if (from.getLatitude() == null || from.getLongitude() == null
+                        || to.getLatitude() == null || to.getLongitude() == null) continue;
                 RouteInfo route = routeService.route(from.getLatitude(), from.getLongitude(),
                         to.getLatitude(), to.getLongitude());
                 long gap = Duration.between(endOf(from), to.getStartTime()).toMinutes();

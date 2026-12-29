@@ -83,6 +83,8 @@ export function decisionSummary(item: GuideCandidate, sources?: PlanFormState['g
     item.amount != null && item.unit ? '¥' + item.amount + ' / ' + units[item.unit] : '价格待核实';
   return [
     candidateLabel(item),
+    item.category && { ATTRACTION: '景点', RESTAURANT: '餐饮', HOTEL: '住宿' }[item.category],
+    !slot && item.durationMinutes && item.durationMinutes + ' 分钟',
     item.required && '必去',
     slot && '第 ' + slot.day + ' 天 ' + slot.start + '–' + slot.end,
     item.manualPrice ? '手填估价 ' + price : price,

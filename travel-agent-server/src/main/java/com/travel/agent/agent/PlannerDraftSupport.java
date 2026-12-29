@@ -91,12 +91,14 @@ public class PlannerDraftSupport {
         if (fromLat == null || fromLng == null) {
             return BigDecimal.ZERO;
         }
+        return transferFare(ctx, fromLat, fromLng, toLat, toLng).orElse(BigDecimal.ZERO);
+    }
+
+    java.util.Optional<BigDecimal> transferFare(AgentContext ctx, double fromLat, double fromLng, double toLat, double toLng) {
         Object result = tools.invoke(ctx, "calculate_route", Map.of(
                 "fromLat", fromLat, "fromLng", fromLng, "toLat", toLat, "toLng", toLng));
-        if (result instanceof RouteInfo route && route.walkMinutes() > 25) {
-            return BigDecimal.valueOf(route.taxiCost());
-        }
-        return BigDecimal.ZERO;
+        if (!(result instanceof RouteInfo route)) return java.util.Optional.empty();
+        return java.util.Optional.of(route.walkMinutes() > 25 ? BigDecimal.valueOf(route.taxiCost()) : BigDecimal.ZERO);
     }
 
     /** 构造一条行程条目草稿：日期由 (baseDate, day, 时间) 推出，标签用逗号拼成内部存储格式 */

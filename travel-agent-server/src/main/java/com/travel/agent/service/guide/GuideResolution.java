@@ -1,6 +1,7 @@
 package com.travel.agent.service.guide;
 
 import com.travel.agent.dto.GuideDtos.Candidate;
+import com.travel.agent.dto.GuideDtos.Category;
 import com.travel.agent.dto.GuideDtos.CoordinateSystem;
 import com.travel.agent.dto.GuideDtos.Edit;
 import com.travel.agent.dto.GuideDtos.GuideEvidence;
@@ -20,8 +21,17 @@ import static com.travel.agent.service.guide.GuideSources.normalize;
 final class GuideResolution {
     private GuideResolution() {}
 
+    private static Category classify(GuideEvidence e) {
+        Category category = e.category();
+        if (category != null) return category;
+        if (e.unit() == com.travel.agent.dto.GuideDtos.Unit.ROOM_NIGHT || e.name().matches(".*(酒店|宾馆|客栈|民宿|旅馆).*")) {
+            return Category.HOTEL;
+        }
+        return e.name().matches(".*(餐厅|餐馆|饭馆|小吃|面馆|火锅|茶楼|咖啡).*") ? Category.RESTAURANT : Category.ATTRACTION;
+    }
+
     static Candidate single(GuideEvidence e) {
-        return Candidate.builder().candidateId(e.id()).sourceId(e.sourceId()).line(e.line()).name(e.name())
+        return Candidate.builder().category(classify(e)).candidateId(e.id()).sourceId(e.sourceId()).line(e.line()).name(e.name())
                 .originalName(e.name()).originalAmount(e.amount()).originalUnit(e.unit())
                 .included(true).evidence(List.of(e)).build();
     }
@@ -50,7 +60,8 @@ final class GuideResolution {
             Candidate item = find(result, edit.candidateId());
             int index = result.indexOf(item);
             if (edit.mergeWith() != null || Boolean.TRUE.equals(edit.split())) {
-                if (edits.size() != 1 || edit.name() != null || edit.amount() != null || edit.unit() != null
+                if (edits.size() != 1 || edit.category() != null || edit.durationMinutes() != null
+                        || edit.name() != null || edit.amount() != null || edit.unit() != null
                         || edit.quoteId() != null || edit.included() != null || edit.required() != null || edit.slot() != null
                         || edit.clearSlot() != null || edit.confirmPlace() != null || edit.pricePending() != null) {
                     throw new BusinessException("合并或拆分必须单独提交");
@@ -91,11 +102,15 @@ final class GuideResolution {
     private static Candidate combine(Candidate a, Candidate b) {
         var evidence = new ArrayList<>(a.evidence());
         evidence.addAll(b.evidence());
-        return a.toBuilder().evidence(List.copyOf(evidence)).quoteId(null).build();
+        Category category = a.category();
+        if (!a.edited() && first(a).category() == null && b.category() != Category.ATTRACTION) category = b.category();
+        return a.toBuilder().category(category).evidence(List.copyOf(evidence)).quoteId(null).build();
     }
 
     private static Candidate revise(Candidate item, Edit edit) {
         var next = item.toBuilder().reviewedAt(Instant.now());
+        if (edit.category() != null) next.category(edit.category()).edited(true);
+        if (edit.durationMinutes() != null) next.durationMinutes(edit.durationMinutes()).edited(true);
         if (edit.name() != null) next.name(GuideExtractionService.name(edit.name())).edited(true).placeConfirmed(false);
         if (edit.confirmPlace() != null) next.placeConfirmed(edit.confirmPlace());
         if (edit.included() != null) next.included(edit.included());
@@ -159,7 +174,7 @@ final class GuideResolution {
     private static boolean same(GuideEvidence a, GuideEvidence b) {
         GuidePlace x = a.place();
         GuidePlace y = b.place();
-        if (contradict(x, y)) return false;
+        if (contradict(x, y) || (a.category() != null && b.category() != null && a.category() != b.category())) return false;
         if (x.provider() != null && x.provider().equals(y.provider()) && x.poiId().equals(y.poiId())) return true;
         if (!baseName(a).equals(baseName(b)) || !normalize(x.branch()).equals(normalize(y.branch()))) return false;
         if (x.lat() != null || y.lat() != null) return comparable(x, y) && distance(x, y) <= 60;

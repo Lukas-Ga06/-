@@ -137,12 +137,13 @@ public class ExecutorAgent {
         AgentDtos.PlanDiff diff = AgentDtos.PlanDiff.builder()
                 .changes(changes).retainedItems(retainedItems).budgetBefore(before).budgetAfter(after).build();
         AgentDtos.BudgetSummary budget = AgentDtos.BudgetSummary.builder()
-                .total(after).previousTotal(before).difference(after.subtract(before)).build();
+                .total(after).previousTotal(before).difference(after.subtract(before)).pendingCosts(plan.getPendingCosts()).build();
 
         BigDecimal referenceBudget = PlanInspector.budgetLimit(plan, trip);
         RiskLevel risk = safetyInterceptor.evaluatePlanChange(plan.getOperations().isEmpty(), after, referenceBudget);
 
-        String summary = summarize(plan, removedCount, addedCount, scheduleRemoved, expenseAdded, before, after);
+        String summary = plan.getExtras().get("scheduleSummary") instanceof String notes ? notes
+                : summarize(plan, removedCount, addedCount, scheduleRemoved, expenseAdded, before, after);
 
         return AgentDtos.AgentResult.builder()
                 .planId(plan.getPlanId())
@@ -292,6 +293,7 @@ public class ExecutorAgent {
             historyService.recordTripCreate(trip, userId,
                     itineraryService.listEntities(trip.getId()), plan.getReasoning());
             AgentDtos.BudgetSummary budget = budgetService.summarize(items);
+            budget.setPendingCosts(plan.getPendingCosts());
             ItineraryDtos.ItineraryItemDTO first = itineraryService.listByTrip(trip.getId()).stream()
                     .findFirst().orElse(null);
             return AgentDtos.AgentResult.builder()
