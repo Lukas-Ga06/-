@@ -1,5 +1,5 @@
 import { Button, Checkbox, Input, InputNumber } from 'antd';
-import GuideSourceEditor from './GuideSourceEditor';
+import { lazy, Suspense } from 'react';
 import RecordedRequirements from './RecordedRequirements';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
@@ -12,6 +12,8 @@ import {
   type PlanFormState,
 } from '../planForm';
 import type { PatchPlanForm } from './types';
+
+const GuideSourceEditor = lazy(() => import('./GuideSourceEditor'));
 
 const PACE_CHIPS: { key: Pace; label: string; desc: string }[] = [
   { key: 'relaxed', label: '轻松悠闲', desc: '行程留白更多' },
@@ -69,7 +71,9 @@ export default function PlanStepPreferences({ form, patch }: Props) {
             使用私有资料预览
           </Checkbox>
           {form.privateGuides ? (
-            <GuideSourceEditor form={form} patch={patch} />
+            <Suspense fallback={<p role="status">正在加载资料核对工具…</p>}>
+              <GuideSourceEditor form={form} patch={patch} />
+            </Suspense>
           ) : (
             <>
               <div className="plan3-sec-head">

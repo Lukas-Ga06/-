@@ -149,7 +149,7 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
       p.destination !== undefined ||
       p.privateGuides !== undefined ||
       p.mode !== undefined
-        ? { guidePreview: undefined, selectedGuideIds: undefined }
+        ? { guidePreview: undefined, selectedGuideIds: undefined, guideBusy: false }
         : {}),
       accepted: p.notes !== undefined ? undefined : prev.accepted,
     }));
@@ -220,6 +220,7 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
     const issue = stepIssue(step, form);
     if (issue) {
       setStepError(issue);
+      if (step === 2) document.querySelector<HTMLElement>('[data-guide-blocked="true"]')?.focus();
       return;
     }
     setStepError(null);
@@ -334,6 +335,9 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
                 {step === 3 && (
                   <PlanStepConfirm
                     key="step-3"
+                    onReviewGuide={
+                      form.mode === 'guides' && form.privateGuides ? goBack : undefined
+                    }
                     requirementRows={requirementRows}
                     conflicts={conflicts}
                     onResolve={(conflict, choice) => {
@@ -365,7 +369,7 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
 
               <PlannerFooter
                 step={step}
-                streaming={streaming}
+                streaming={streaming || !!form.guideBusy}
                 blockingIssue={blockingIssue}
                 onBack={goBack}
                 onSaveDraft={handleSaveDraft}

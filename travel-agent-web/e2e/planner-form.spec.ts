@@ -234,3 +234,82 @@ test('授权后私有预览只提交选中引用，过期返回核对，网络�
   );
   await expect(page.getByTestId('plan-diff-dialog')).toBeVisible({ timeout: 15_000 });
 });
+
+test('同源转载去重，核对冲突报价，拆分后可重新合并并回看采用结果', async ({ page }) => {
+  await page.goto('/planner?prompt=' + encodeURIComponent('杭州三日游，2人'));
+  await page.getByTestId('planner-next').click();
+  await page.getByRole('button', { name: /我已经收藏了攻略/ }).click();
+  await page.getByLabel('使用私有资料预览').check();
+  for (const [i, text] of [
+    '酒店：湖畔酒店，房价300元/间夜',
+    '酒店: 湖畔酒店，房价300元/间夜',
+    '酒店：湖畔酒店，报价500元整单',
+  ].entries()) {
+    if (i) await page.getByRole('button', { name: '再添加一篇攻略' }).click();
+    await page.getByLabel('资料 ' + (i + 1) + ' 正文').fill(text);
+  }
+  await page.getByLabel(/确认有权使用/).check();
+  await page.getByRole('button', { name: '生成私有预览', exact: true }).click();
+  const review = page.getByTestId('guide-review');
+  const rows = review.getByTestId('guide-candidate');
+  await expect(rows).toHaveCount(1);
+  await expect(review).toContainText('3 条证据 · 2 个独立来源');
+  await page.getByTestId('planner-next').click();
+  await expect(rows.first()).toBeFocused();
+  await expect(review).toContainText('计价单位或适用范围不一致');
+  await review.getByRole('button', { name: '拆分为原始候选' }).click();
+  await expect(rows).toHaveCount(3);
+  await rows.first().getByLabel('合并目标').selectOption('c3');
+  await rows.first().getByRole('button', { name: '合并候选' }).click();
+  await expect(rows).toHaveCount(2);
+  await rows.first().getByRole('button', { name: '采用资料 3 的报价' }).click();
+  await expect(rows.first()).toContainText('已采用资料 3');
+  await rows.last().getByLabel('纳入湖畔酒店').uncheck();
+  await rows.first().getByLabel('必去').check();
+  await page.getByTestId('planner-next').click();
+  const summary = page.getByTestId('planner-summary');
+  await expect(summary).toContainText('¥500');
+  await expect(summary).toContainText('报价来自资料 3');
+  await expect(summary).toContainText('整单');
+  await expect(summary).toContainText('必去');
+  await expect(summary).not.toContainText('¥300');
+  await page.getByRole('button', { name: '返回核对候选' }).click();
+  await expect(rows).toHaveCount(2);
+  await rows.first().getByRole('button', { name: '价格待核实', exact: true }).click();
+  await expect(rows.first()).toContainText('已标记待核实');
+});
+
+test('核对失败恢复上一次选择，版本失效撤下旧预览，修改正文后可重新核对', async ({ page }) => {
+  await page.goto('/planner?prompt=' + encodeURIComponent('杭州三日游，2人'));
+  await page.getByTestId('planner-next').click();
+  await page.getByRole('button', { name: /我已经收藏了攻略/ }).click();
+  await page.getByLabel('使用私有资料预览').check();
+  const text = page.getByLabel('资料 1 正文');
+  await text.fill('地点：西湖');
+  await page.getByLabel(/确认有权使用/).check();
+  const generate = page.getByRole('button', { name: '生成私有预览', exact: true });
+  await generate.click();
+  const review = page.getByTestId('guide-review');
+  const include = review.getByLabel('纳入西湖');
+  await expect(include).toBeChecked();
+  let failures = 0;
+  await page.route('**/api/travel-guides/*/resolve', async (route) => {
+    const status = ++failures === 1 ? 400 : 409;
+    await route.fulfill({
+      status,
+      json: { code: status, message: status === 400 ? '核对未保存' : '资料版本已经更改' },
+    });
+  });
+  await include.click();
+  await expect(page.getByText('核对未保存', { exact: true }).first()).toBeVisible();
+  await expect(include).toBeChecked();
+  await include.click();
+  await expect(review).toHaveCount(0);
+  await expect(text).toHaveValue('地点：西湖');
+  await page.getByTestId('planner-next').click();
+  await expect(page.getByTestId('planner-step-indicator')).toContainText('步骤 2/3');
+  await text.fill('地点：新地点');
+  await generate.click();
+  await expect(review.getByLabel('纳入新地点')).toBeChecked();
+  await expect(review).not.toContainText('西湖');
+});

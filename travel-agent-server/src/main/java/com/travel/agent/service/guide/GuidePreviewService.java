@@ -3,7 +3,6 @@ package com.travel.agent.service.guide;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.dto.GuideDtos.Candidate;
-import com.travel.agent.dto.GuideDtos.Edit;
 import com.travel.agent.dto.GuideDtos.Preview;
 import com.travel.agent.dto.GuideDtos.PreviewRequest;
 import com.travel.agent.dto.GuideDtos.Resolution;
@@ -20,7 +19,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -69,7 +67,11 @@ public class GuidePreviewService {
     private Preview decode(GuidePreview row) {
         if (!row.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) throw new BusinessException(409, "资料预览已过期，请重新核对");
         try {
-            return mapper.readValue(row.getPayload(), Preview.class);
+            var preview = mapper.readValue(row.getPayload(), Preview.class);
+            if (preview.candidates().stream().anyMatch(c -> c.evidence() == null || c.evidence().isEmpty())) {
+                throw new BusinessException(409, "旧版资料缺少来源，请重新生成预览");
+            }
+            return preview;
         } catch (JsonProcessingException invalid) {
             throw new IllegalStateException("无法读取资料预览", invalid);
         }
@@ -79,17 +81,15 @@ public class GuidePreviewService {
                            List<Candidate> candidates) {
         row.setRevision(Math.incrementExact(row.getRevision()));
         row.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).withNano(0).plusHours(2));
-        var conflicts = new ArrayList<String>();
-        List<Slot> slots = new ArrayList<>();
-        for (Candidate item : candidates) {
-            if (!item.included() || item.slot() == null) continue;
-            if (overlaps(slots, item.slot())) conflicts.add("第 " + item.slot().day() + " 天的固定时段重叠");
-            slots.add(item.slot());
-        }
+        var conflicts = candidates.stream().flatMap(c -> c.conflicts().stream().map(issue -> c.name() + " · " + issue)).toList();
         Preview preview = new Preview(row.getPreviewId(), row.getRevision(),
                 row.getExpiresAt().toInstant(ZoneOffset.UTC), destination, sources, candidates, conflicts);
         try {
-            row.setPayload(mapper.writeValueAsString(preview));
+            String payload = mapper.writeValueAsString(preview);
+            if (payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
+                throw new BusinessException("核对资料过多，请精简后重新预览");
+            }
+            row.setPayload(payload);
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException("无法保存资料预览", failure);
         }
@@ -103,40 +103,10 @@ public class GuidePreviewService {
         String hash = requests.digest(resolution);
         if (hash.equals(row.getEditHash())) return current;
         if (resolution.expectedRevision() != row.getRevision()) throw new BusinessException(409, "资料版本已变更，请重新核对");
-        var edits = new HashMap<String, Edit>();
-        for (Edit edit : resolution.edits()) {
-            if (edits.put(edit.candidateId(), edit) != null) throw new BusinessException("同一候选不能重复修改");
-        }
-        var candidates = new ArrayList<Candidate>();
-        for (Candidate item : current.candidates()) {
-            Edit edit = edits.remove(item.candidateId());
-            candidates.add(edit == null ? item : revise(item, edit));
-        }
-        if (!edits.isEmpty()) throw new BusinessException("候选不属于本次预览");
+        var changed = GuideResolution.edit(current.candidates(), resolution.edits());
+        var candidates = GuideResolution.review(changed, current.sources(), current.destination());
         row.setEditHash(hash);
         return update(row, current.destination(), current.sources(), candidates);
-    }
-
-    private static Candidate revise(Candidate item, Edit edit) {
-        var name = edit.name() == null ? item.name() : GuideExtractionService.name(edit.name());
-        var amount = edit.amount() == null ? item.amount() : edit.amount();
-        var unit = edit.unit() == null ? item.unit() : edit.unit();
-        if (amount == null && unit != null) throw new BusinessException("请填写对应报价");
-        boolean included = edit.included() == null ? item.included() : edit.included();
-        boolean required = edit.required() == null ? item.required() : edit.required();
-        Slot slot = edit.slot() == null ? item.slot() : edit.slot();
-        if (Boolean.TRUE.equals(edit.clearSlot())) slot = null;
-        if (slot != null && slot.start().compareTo(slot.end()) >= 0) throw new BusinessException("请核对固定时段");
-        if (!included && (required || slot != null)) throw new BusinessException("请先取消必去和固定时段");
-        boolean manual = item.edited() || edit.name() != null || edit.amount() != null || edit.unit() != null;
-        return new Candidate(item.candidateId(), item.sourceId(), item.line(), name, amount, unit, item.originalName(),
-                item.originalAmount(), item.originalUnit(), manual, included, required, slot,
-                GuideExtractionService.missing(amount, unit));
-    }
-
-    private static boolean overlaps(List<Slot> slots, Slot slot) {
-        return slots.stream().anyMatch(other -> other.day().equals(slot.day())
-                && other.start().compareTo(slot.end()) < 0 && slot.start().compareTo(other.end()) < 0);
     }
 
     public List<Candidate> selected(Long user, PlanningInput input) {
@@ -160,9 +130,10 @@ public class GuidePreviewService {
                 continue;
             }
             if (!item.included()) throw new BusinessException("请核对已排除的候选");
+            GuidePrices.checkSelection(item, input);
             Slot slot = item.slot();
             if (slot != null) {
-                if (slot.day() > input.duration() || overlaps(slots, slot)) {
+                if (slot.day() > input.duration() || slots.stream().anyMatch(other -> GuideResolution.overlaps(other, slot))) {
                     throw new BusinessException(409, "固定时段与行程条件冲突，请返回核对");
                 }
                 slots.add(slot);
