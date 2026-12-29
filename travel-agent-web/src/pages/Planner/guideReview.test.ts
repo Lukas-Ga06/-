@@ -27,6 +27,18 @@ const item: GuideCandidate = {
 };
 
 describe('私有资料的核对结果', () => {
+  it('合并后保留后续来源补全的分店和地址', () => {
+    const merged = {
+      ...item,
+      evidence: [
+        { ...evidence, place: { city: '杭州' } },
+        { ...evidence, id: 'c2', place: { ...evidence.place, address: '湖东路' } },
+      ],
+      quoteId: 'c2',
+    };
+    expect(decisionSummary(merged)).toContain('湖畔酒店 · 东店 · 湖东路');
+  });
+
   it('保留零价、分店、房型和税费，改填价格不继承原报价的适用条件', () => {
     const label = decisionSummary(item);
     for (const text of ['东店', '¥0', '每间每晚', '双床房', '未税', '成人'])

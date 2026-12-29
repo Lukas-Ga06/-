@@ -12,12 +12,9 @@ export const natureLabels = {
 } satisfies Record<NonNullable<GuideSource['nature']>, string>;
 
 export function candidateLabel(item: GuideCandidate) {
-  const place = item.evidence?.[0]?.place;
-  return [
-    item.name,
-    place?.branch && !item.name.includes(place.branch) && place.branch,
-    place?.address,
-  ]
+  const branch = item.evidence?.find((e) => e.place?.branch)?.place.branch;
+  const address = item.evidence?.find((e) => e.place?.address)?.place.address;
+  return [item.name, branch && !item.name.includes(branch) && branch, address]
     .filter(Boolean)
     .join(' · ');
 }

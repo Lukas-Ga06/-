@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.llm.LlmMessage;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -50,8 +51,8 @@ final class CandidateModel {
         } catch (JsonProcessingException invalid) {
             return null;
         }
-        if (!rows.isArray() || rows.size() > pool.items().size()) return null;
-        var schedule = new CandidateSchedule(pool);
+        if (rows == null || !rows.isArray() || rows.size() > pool.items().size()) return null;
+        var visits = new ArrayList<CandidateSchedule.Visit>();
         for (JsonNode row : rows) {
             if (!row.isObject() || !row.path("id").isTextual() || !row.path("day").isInt()
                     || row.has("reason") && !row.get("reason").isTextual()) return null;
@@ -62,8 +63,15 @@ final class CandidateModel {
             var candidate = pool.items().stream().filter(c -> c.id().equals(id)).findFirst();
             String start = row.path("start").asText();
             String end = row.path("end").asText();
-            if (candidate.isEmpty() || !time(start) || !time(end) || !schedule.add(candidate.get(), row.get("day").asInt(),
-                    CandidateSchedule.minute(start), CandidateSchedule.minute(end))) return null;
+            if (candidate.isEmpty() || !time(start) || !time(end)) return null;
+            visits.add(new CandidateSchedule.Visit(candidate.get(), row.get("day").asInt(),
+                    CandidateSchedule.minute(start), CandidateSchedule.minute(end)));
+        }
+        // 和规则排程一样先占用预约与必去名额，不能由模型的行顺序决定餐次和游览上限。
+        visits.sort(Comparator.comparing(v -> v.item().priority()));
+        var schedule = new CandidateSchedule(pool);
+        for (var v : visits) {
+            if (!schedule.add(v.item(), v.day(), v.start(), v.end())) return null;
         }
         return schedule.covers(baseline) ? schedule : null;
     }

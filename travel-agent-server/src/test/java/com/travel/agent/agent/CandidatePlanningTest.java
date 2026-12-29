@@ -162,6 +162,56 @@ class CandidatePlanningTest {
     }
 
     @Test
+    void mergedHotelKeepsBranchAndLocationFromTheSecondSourceInRulesAndModel() throws Exception {
+        var first = visit("c1", "旅舍", null, null);
+        var place = new GuideDtos.GuidePlace("测试城", "湖东店", "东路", null, null, BigDecimal.valueOf(30),
+                BigDecimal.valueOf(120), GuideDtos.CoordinateSystem.GCJ02);
+        var quote = new GuideDtos.GuideEvidence("c2", "s2", null, null, "旅舍", place, BigDecimal.valueOf(1100),
+                GuideDtos.Unit.TOTAL, null, null, false, GuideDtos.Category.HOTEL);
+        var booked = first.toBuilder().category(GuideDtos.Category.HOTEL).evidence(List.of(first.evidence().get(0), quote))
+                .amount(quote.amount()).unit(quote.unit()).quoteId(quote.id()).slot(new GuideDtos.Slot(1, "15:00", "15:30")).build();
+        var rules = plan(List.of(booked), "", List.of());
+        when(traces.recordCandidateInput(eq("run42"), eq(42L), anyString())).thenReturn(true);
+        replies.add("""
+                [{"id":"c1","day":1,"start":"15:00","end":"15:30"}]
+                """);
+        var model = plan(List.of(booked), "", List.of());
+        assertThat(model.getExtras()).containsEntry("planner", "model");
+        for (var plan : List.of(rules, model)) {
+            var hotel = plan.getOperations().get(0).getDraft();
+            assertThat(hotel.getTitle()).isEqualTo("入住 · 旅舍（湖东店）");
+            assertThat(hotel.getLatitude()).isEqualTo(30.0);
+            assertThat(hotel.getLongitude()).isEqualTo(120.0);
+            assertThat(hotel.getCost()).isEqualByComparingTo("1100");
+            assertThat(plan.getPendingCosts()).doesNotContain("转场待核实");
+        }
+        assertThat(prompts).allSatisfy(p -> assertThat(p).doesNotContain("湖东店", "东路", "1100"));
+    }
+
+    @Test
+    void modelCannotBypassLunchLimitByListingCatalogMealBeforeReservation() throws Exception {
+        var booked = visit("c1", "约好的午餐", "60", "TOTAL").toBuilder().category(GuideDtos.Category.RESTAURANT)
+                .slot(new GuideDtos.Slot(1, "13:00", "14:00")).build();
+        when(catalog.matchCity("测试城")).thenReturn(new CityCatalog("测试城", List.of(), List.of(),
+                List.of(new Restaurant("3", "备选餐厅", "小吃", 10, 4, 30, 120, ""))));
+        when(traces.recordCandidateInput(eq("run42"), eq(42L), anyString())).thenReturn(true);
+        String extra = """
+                {"id":"r1","day":1,"start":"11:30","end":"12:30"}
+                """;
+        String fixed = """
+                {"id":"c1","day":1,"start":"13:00","end":"14:00"}
+                """;
+        replies.add("[" + extra + "," + fixed + "]");
+        replies.add("[" + fixed + "," + extra + "]");
+        var result = plan(List.of(booked), """
+                ,"days":1,"meals":{"breakfast":0,"lunch":1,"dinner":0}
+                """, List.of());
+        assertThat(result.getExtras()).containsEntry("planner", "rules");
+        assertThat(result.getOperations()).extracting(o -> o.getDraft().getTitle()).containsExactly("午餐 · 约好的午餐");
+        assertThat(prompts).hasSize(2);
+    }
+
+    @Test
     void inputRecordFailurePreventsAnyModelCall() throws Exception {
         replies.add(VALID);
         var result = plan(pair(), "", List.of());

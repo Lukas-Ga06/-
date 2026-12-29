@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 import static com.travel.agent.agent.PlanningCandidate.Priority;
@@ -95,7 +96,12 @@ record PlanningCandidateSet(List<PlanningCandidate> items, int days, int rooms, 
     }
 
     private static PlanningCandidate fromGuide(Candidate c, PlanningConstraints input, TripDraft draft, int rooms) {
-        var place = c.evidence().get(0).place();
+        var places = c.evidence().stream().map(GuideDtos.GuideEvidence::place).toList();
+        String branch = places.stream().map(GuideDtos.GuidePlace::branch).filter(Objects::nonNull).findFirst().orElse(null);
+        String address = places.stream().map(GuideDtos.GuidePlace::address).filter(Objects::nonNull).findFirst().orElse(null);
+        // 只从同一份证据取完整坐标，避免跨来源混用经纬度或坐标系。
+        var place = places.stream().filter(p -> p.system() == CoordinateSystem.GCJ02 && p.lat() != null && p.lng() != null)
+                .findFirst().orElse(places.get(0));
         var chosen = c.evidence().stream().filter(e -> e.id().equals(c.quoteId())).findFirst();
         var terms = chosen.map(GuideDtos.GuideEvidence::terms).orElse(null);
         String type = switch (c.category()) {
@@ -114,7 +120,7 @@ record PlanningCandidateSet(List<PlanningCandidate> items, int days, int rooms, 
         var cost = cost(c, terms, draft, input.kids(), rooms, type);
         if (cost != null && cost.compareTo(new BigDecimal("99999999.99")) > 0) cost = null;
         var evidence = c.evidence().stream().map(e -> e.sourceId() + "/" + e.id()).toList();
-        return new PlanningCandidate(c.candidateId(), c.name(), type, place.city(), place.branch(), place.address(),
+        return new PlanningCandidate(c.candidateId(), c.name(), type, place.city(), branch, address,
                 place.lat() == null ? null : place.lat().doubleValue(), place.lng() == null ? null : place.lng().doubleValue(),
                 place.system(), duration, day, c.slot(), priority, c.amount(), c.unit(), cost, c.manualPrice(),
                 evidence, List.of(c.manualPrice() ? "手填估价" : "攻略候选"));
