@@ -3,11 +3,13 @@ package com.travel.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.dto.GuideDtos;
+import com.travel.agent.exception.BusinessException;
 import com.travel.agent.service.TravelCatalogService;
 import com.travel.agent.service.guide.GuideExtractionService;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GuideExtractionServiceTest {
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
@@ -18,6 +20,36 @@ class GuideExtractionServiceTest {
         var service = new GuideExtractionService(new TravelCatalogService(mapper, null));
         service.validate(input);
         return mapper.valueToTree(service.extract(input));
+    }
+
+    @Test
+    void neverAdoptTextPricesWithAmbiguousOrInvalidDates() throws Exception {
+        for (String dates : new String[]{"有效期至2099-02-30", "2000-01-01至2000-01-02", "截至2000年1月1日"}) {
+            var result = extract("""
+                    {"kind":"TEXT","sourceId":"a","authorized":true,"content":"景点：小桥，门票30元/人，%s"}
+                    """.formatted(dates));
+            var first = result.at("/candidates/0");
+            assertThat(first.path("name").asText()).isEqualTo("小桥");
+            assertThat(first.path("amount").isNumber()).as(dates).isFalse();
+            assertThat(first.at("/evidence/0/line").asInt()).isOne();
+        }
+    }
+
+    @Test
+    void explicitBranchCannotOverwriteContradictoryBranchInName() {
+        assertThatThrownBy(() -> extract("""
+                {"kind":"PLACE","sourceId":"a","authorized":true,"name":"云舍（东湖店）","place":{"branch":"西湖店"}}
+                """)).isInstanceOf(BusinessException.class).hasMessageContaining("分店");
+    }
+
+    @Test
+    void sourceHostCaseDoesNotInflateTheIndependentCount() throws Exception {
+        var result = extract("""
+                {"kind":"PLACE","sourceId":"a","authorized":true,"name":"小桥","platform":"BLOG","postId":"x","url":"https://EXAMPLE.org/1"},
+                {"kind":"PLACE","sourceId":"b","authorized":true,"name":"小桥","platform":"BLOG","postId":"x","url":"https://example.org/2"},
+                {"kind":"PLACE","sourceId":"c","authorized":true,"name":"小桥","platform":"BLOG","postId":"x","url":"https://other.example.org/1"}
+                """);
+        assertThat(result.at("/candidates/0/independentSources").asInt()).isEqualTo(2);
     }
 
     @Test

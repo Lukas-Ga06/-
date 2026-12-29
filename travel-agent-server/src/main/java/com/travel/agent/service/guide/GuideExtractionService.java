@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -37,7 +38,7 @@ public class GuideExtractionService {
     private static final Pattern CITY = Pattern.compile("(?:^|[，,\\s])城市[:：]\\s*([\\p{L}]{1,40})");
     private static final Pattern ADDRESS = Pattern.compile("(?:^|[，,\\s])地址[:：]\\s*([^，,\\s]{1,80})");
     private static final Pattern BRANCH = Pattern.compile("[（(]([^()（）]{1,39}店)[）)]$");
-    private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
+    private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})(?!\\d)");
     private static final Pattern HOURS = Pattern.compile("第([1-9]|[12]\\d|30)天\\s*([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)\\s*[-至]\\s*"
             + "([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)");
     private static final Pattern PLACE = Pattern.compile("(?:^|[，,\\s])(?:地点|景点|酒店|餐厅)[:：]\\s*([^，,。；;、\\s]{1,60})(?=$|[，,。；;、\\s])");
@@ -139,10 +140,13 @@ public class GuideExtractionService {
                 var address = ADDRESS.matcher(part);
                 GuidePlace location = new GuidePlace(city.find() ? city.group(1) : destination, null,
                         address.find() && safeName(address.group(1)) ? address.group(1) : null, null, null, null, null, null);
+                var terms = terms(part);
+                // 无法确定适用日期时，不能把有期限的价格变成无期限报价。
+                boolean unclearDate = terms == null && (DATE.matcher(part).find() || expiry(part));
                 BigDecimal amount = null;
                 Unit unit = null;
                 var price = PRICE.matcher(part);
-                if (places.size() == 1 && price.find()) {
+                if (!unclearDate && places.size() == 1 && price.find()) {
                     var value = new BigDecimal(price.group(1));
                     String basis = price.group(2);
                     if (!price.find() && value.compareTo(BigDecimal.valueOf(1000000)) <= 0) {
@@ -154,7 +158,6 @@ public class GuideExtractionService {
                         };
                     }
                 }
-                var terms = terms(part);
                 Slot slot = places.size() == 1 ? hours(part) : null;
                 for (String place : places) add(result, source, i + 1, j + 1, place, amount, unit, terms, slot, location, destination);
             }
@@ -162,19 +165,22 @@ public class GuideExtractionService {
         return result.size() == before ? SourceStatus.NEEDS_INPUT : SourceStatus.PARSED;
     }
 
+    private static boolean expiry(String text) {
+        return text.contains("有效期") || text.contains("截至") || text.contains("截止") || text.contains("有效至");
+    }
+
     private static QuoteTerms terms(String text) {
         var match = DATE.matcher(text);
         if (!match.find()) return null;
-        String value = match.group(1);
-        if (match.find()) return null;
         LocalDate date;
         try {
-            date = LocalDate.parse(value);
+            date = LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(2)), Integer.parseInt(match.group(3)));
         } catch (DateTimeException ignored) {
             // 日期证据不足，保留原文片段供核对。
             return null;
         }
-        boolean expiry = text.contains("有效期") || text.contains("截至");
+        if (match.find()) return null;
+        boolean expiry = expiry(text);
         return new QuoteTerms(expiry ? null : date, expiry ? date : null, null, null, "CNY", null, null, null);
     }
 
@@ -190,6 +196,10 @@ public class GuideExtractionService {
         if (list.size() >= 30) throw new BusinessException("候选超过 30 条，请精简资料");
         var branch = BRANCH.matcher(name);
         String label = branch.find() ? branch.group(1) : null;
+        if (label != null && place != null && place.branch() != null
+                && !GuideSources.normalize(label).equals(GuideSources.normalize(place.branch()))) {
+            throw new BusinessException("地点名称与所填分店不一致，请核对");
+        }
         GuidePlace location = place == null ? new GuidePlace(destination, label, null, null, null, null, null, null)
                 : new GuidePlace(place.city() == null ? destination : place.city(), place.branch() == null ? label : place.branch(),
                         place.address(), place.provider(), place.poiId(), place.lat(), place.lng(), place.system());
@@ -233,6 +243,6 @@ public class GuideExtractionService {
                 || uri.getHost() == null || uri.getUserInfo() != null || uri.getHost().length() > 253) {
             throw new BusinessException("仅支持不含登录信息的 HTTP 或 HTTPS 链接");
         }
-        return uri.getScheme() + "://" + uri.getHost();
+        return uri.getScheme().toLowerCase(Locale.ROOT) + "://" + uri.getHost().toLowerCase(Locale.ROOT);
     }
 }
