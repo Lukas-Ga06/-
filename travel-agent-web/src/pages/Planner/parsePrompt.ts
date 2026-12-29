@@ -262,10 +262,13 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
         confidence.people = 'high';
         consume(people[0], 'people');
       }
-    } else if (/独自|一个人|我自己|单人/.test(rest)) {
-      result.adults = 1;
-      confidence.people = 'high';
-      consume(rest.match(/独自|一个人|我自己|单人/)?.[0], 'people');
+    } else {
+      const alone = rest.match(/独自|我自己|单人(?!间|房|床|票|套餐)/);
+      if (alone) {
+        result.adults = 1;
+        confidence.people = 'high';
+        consume(alone[0], 'people');
+      }
     }
     if (confidence.people === 'missing' && /亲子/.test(rest)) {
       // 只说了「亲子」没说几个人：记 1 个孩子待确认，不编造大人数量
@@ -353,28 +356,25 @@ export function parsePlanPrompt(text: string): ParsedPlanPrompt {
   }
 
   // ---------- 4) 预算：预算3000元 / 人均 800 / 预算1.5万 ----------
-  // 人均价单独走一支：总额要乘人数，而人数可能只是猜的 → 低置信
-  const perPersonMatch = rest.match(/人均\s*(\d+(?:\.\d+)?)\s*(元|块钱|块|w|万)?/i);
-  if (perPersonMatch) {
-    let value = Number(perPersonMatch[1]);
-    const unit = (perPersonMatch[2] || '').toLowerCase();
-    if (unit === '万' || unit === 'w') value *= 10000;
-    if (value > 0) {
-      result.budget = Math.round(value * (result.adults || 1));
-      confidence.budget = 'low';
-      consume(perPersonMatch[0]);
-    }
-  }
-  const budgetMatch = rest.match(
-    /(?:总?预算|大概|大约|不超过|控制在|花)\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(元|块钱|块|w|万)?/i,
+  // 整段识别「人均预算」，防止其中的「预算」被单独提取为总额。
+  const amounts = Array.from(
+    rest.matchAll(
+      /(人均(?:\s*预算)?|总?预算|大概|大约|不超过|控制在|花)[\s:：¥￥]*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(元|块钱|块|w|万)?/gi,
+    ),
   );
-  if (!perPersonMatch && budgetMatch) {
-    let value = Number(budgetMatch[1].replace(/,/g, '') + (budgetMatch[2] ?? ''));
-    const unit = (budgetMatch[3] || '').toLowerCase();
-    if (unit === '万' || unit === 'w') value *= 10000;
-    if (value > 0) {
-      result.budget = unit === '万' || unit === 'w' ? Number(value.toFixed(2)) : value;
-      confidence.budget = 'high';
+  const budgetMatch =
+    amounts.find((m) => m[1] === '总预算') ??
+    amounts.find((m) => m[1] === '预算') ??
+    amounts.find((m) => m[1].startsWith('人均')) ??
+    amounts[0];
+  if (budgetMatch) {
+    const perPerson = budgetMatch[1].startsWith('人均');
+    const unit = /^(万|w)$/i.test(budgetMatch[3]) ? 10000 : 1;
+    const value = Number(budgetMatch[2].replace(/,/g, '')) * unit;
+    const total = perPerson ? value * (result.adults + result.kids) : value;
+    if (Number.isFinite(total) && total > 0) {
+      result.budget = perPerson || unit === 10000 ? Number(total.toFixed(2)) : value;
+      confidence.budget = perPerson ? 'low' : 'high';
       consume(budgetMatch[0], 'budget');
     }
   }

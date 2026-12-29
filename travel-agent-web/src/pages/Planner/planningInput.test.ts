@@ -68,6 +68,26 @@ describe('结构化规划', () => {
     expect(buildPlanningInput(kept).companion).not.toBe('alone');
   });
 
+  it.each(['人均800元，总预算2400元', '总预算2400元，人均800元'])(
+    '人均估算不遮盖总预算冲突，保留表单时仅删去被否决的总额：%s',
+    (notes) => {
+      const edited = { ...form, notes };
+      const conflicts = conflictsFor(edited);
+      expect(conflicts.map((c) => c.fragment)).toEqual(['总预算2400元']);
+      expect(buildPlanningInput(resolveConflict(edited, conflicts[0], 'notes')).budgetCny).toBe(
+        2400,
+      );
+      expect(buildPlanningInput(resolveConflict(edited, conflicts[0], 'form'))).toMatchObject({
+        budgetCny: 2000,
+        notes: '人均800元',
+      });
+    },
+  );
+
+  it('人均预算和单人间不单独触发总预算或同行人数冲突', () => {
+    expect(conflictsFor({ ...form, notes: '人均预算800元，想订单人间' })).toEqual([]);
+  });
+
   it('逐条检查备注中的链接，普通问号不算查询参数', () => {
     expect(stepIssue(2, { ...form, notes: '参考 www.example.org/guide 可以吗? 可以' })).toBeNull();
     expect(

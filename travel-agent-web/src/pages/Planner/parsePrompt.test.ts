@@ -106,6 +106,12 @@ describe('parsePlanPrompt · 一句话需求解析（P1-02）', () => {
     expect(parsed.confidence.budget).toBe('low');
   });
 
+  it('按全部同行者折算人均预算，保留分并提示待确认', () => {
+    const parsed = parsePlanPrompt('2大1小去杭州，人均预算：￥1,200.25元');
+    expect(parsed.budget).toBe(3600.75);
+    expect(parsed.confidence.budget).toBe('low');
+  });
+
   it('「独自去西安，预算1.5万」识别单人出行与万元单位', () => {
     const parsed = parsePlanPrompt('独自去西安，预算1.5万');
 
