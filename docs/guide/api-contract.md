@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-27 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -178,6 +178,14 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 - 快照 diff 只应包含本次契约变化；如果混入别人的字段，说明基线不对，先同步分支再重建。
 - 后端与前端分属不同提交时，先后端快照、再前端类型，避免 `api:check` 在中间态失败。
 - 公开访问：`SecurityConfig` 放行 `/v3/api-docs/**`、`/swagger-ui/**`、`/swagger-ui.html` 是刻意的——文档内容只有 Controller 签名与 DTO 推导出的 schema，不含 JWT secret、LLM Key、数据库口令等任何凭证（见 `SecurityConfig` 注释）。生产环境如需收紧，应在网关/反向代理层按来源限制，而不是改成登录态，否则契约测试与工具链无法直接取文档。
+
+### 结构化规划请求
+
+`POST /api/agent/stream` 的 `PlanStreamRequest` 可带 `planningInput`。需登录、`scope=planner`、不带 `tripId`，且 `message` 非空。
+带表单时，意图和规划字段仅取自已校验表单。普通文字 POST、GET 对话和 `Last-Event-ID` 续传沿用原协议。
+表单缺目的地、日期不完整或与天数不符、超出 1～30 天、成人不足 1 人或总数超过 20 人、预算超出 0.01～1,000,000 元或超过两位小数时返回 400。
+餐次留空与 0 分开，预约按从 1 开始的行程日和当天起止时间校验，不允许重叠。上述附加信息目前仅在本次请求记录。
+`guideLengths` 仅传正文长度，最多 3 项、单项 1～6,000、合计不超过 15,000。攻略正文、标题和带查询参数的链接不进入规划请求。
 
 ## 9. 已知限制
 

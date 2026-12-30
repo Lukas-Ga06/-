@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-03 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-27 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -180,9 +180,10 @@ API：`getTripsMap`、`getExpenseOverview`、`getMemos`/`toggleMemo`、`listSche
 ### 4.3 Planner（`/planner`）
 
 **三步流程**（§8.3）：① 基本信息（目的地、日期或天数、同行人数，必填）→ ② 偏好与约束（预算、节奏、兴趣、
-攻略正文、不可修改项、特别要求，可空）→ ③ 确认需求（只读结构化摘要 + 冲突 + 待核实字段）。
-两种模式：`guides`（粘贴参考攻略正文整合）与 `scratch`（从零规划）；攻略模式在第 2→3 步之间要求至少一篇正文。
-API：不直接调 REST，全部经 `useAgentStore.send({ transport: 'post' })`。
+攻略正文、不可修改项、特别要求）→ ③ 确认需求。日期按首尾计入，共 1～30 天。合计 1～20 人，至少 1 名成人。
+`guides` 仅在当前页从正文提取兴趣标签，最多 3 篇，每篇 6,000 字、合计 15,000 字。仅有链接或超限时提示修改。
+`scratch` 从零规划，忽略隐藏的攻略和优化目标。房数、分餐次数、预算是否含大交通和固定预约只记录并校验，暂不参与排程和计价。
+表单经 `useAgentStore.send` 提交，带 `planningInput` 时强制 POST。服务端收已核对的字段、标签和攻略字数，不收攻略标题或正文。
 布局：右侧吸顶需求摘要 + 卡片页脚（上一步 / 继续·生成计划）；
 `?prompt=` 进入时仍先跑 `parsePrompt` 回填，第 3 步会列出低置信字段与「方案会替用户做的假设」。
 
@@ -191,13 +192,14 @@ API：不直接调 REST，全部经 `useAgentStore.send({ transport: 'post' })`�
 请求失败静默降级，仍可手输任意城市名。
 
 **草稿**：`planDraft.ts`（纯逻辑，可单测）负责 localStorage 读写与校验，
-key `travel:planner-draft:v1` 带版本号；空白表单不产生草稿；进入页面**只提示不自动恢复**
-（`恢复上次未完成规划 / 忽略`），`?prompt=` 场景以解析结果为准；提交成功后清草稿。
-保存失败（隐私模式/配额满）会明确提示，不静默丢弃。
+key `travel:planner-draft:v2` 记录账号与可恢复字段。仅同账号提示恢复，旧版草稿清除并提示。
+攻略标题、原文、带参数的链接和冲突选择不持久化。攻略模式恢复时需要重新填写正文。收到待确认方案后清草稿，提交失败可返回修改。
 
-组件：`ChatPanel`、`PlanDiff`；纯逻辑在同目录 `planForm.ts` —— `compilePlanPrompt`（表单 → 中文需求文本）、
-`compilePlanSummary`（聊天气泡短摘要）、`describeRequirementRows`（第 3 步摘要与右侧摘要同一口径）、
-`clampPlanMessage`（兜底截断）。页面主体为 `index.tsx`（状态、副作用、提交门禁），
+`planningInput.ts` 负责统一校验、核对特别要求和构造请求。高置信的目的地、出发地、日期、天数、人数或总预算有出入时，
+用户逐项选择表单或备注。采用表单时移除备注中的冲突值，相关字段变更后重新核对。
+同一段同时含总预算和人均金额时，优先核对明确的总预算。仅有人均金额时，一句话规划按成人与儿童合计人数估算并提示确认，备注不据此覆盖表单总额。单人间等房型描述不作为独自出行的依据。
+`planForm.ts` 的 `compilePlanSummary` 生成聊天短摘要，`describeRequirementRows` 供确认页和侧栏复用。
+页面主体为 `index.tsx`（状态、副作用、提交门禁），
 步骤视图与页脚拆在 `Planner/components/`：`PlanStepShell`、`PlanStepBasics`、`PlanStepPreferences`、
 `PlanReview`、`PlannerFooter`、`WorkspacePane`、`types.ts`。
 样式在 `Planner/planner.css`（`plan3-` 前缀，**不进 global.css**）。
@@ -492,11 +494,11 @@ fetch 读流异常/提前 EOF）→ 先尝试一次续传，失败才 `onError`�
 
 **两条传输通道**，同一套 handlers：
 
-| | `streamAgentChat`（GET，`ChatPanel` 常规聊天） | `streamAgentChatPost`（POST，`Planner` 带攻略正文） |
+| | `streamAgentChat`（GET，`ChatPanel` 常规聊天） | `streamAgentChatPost`（POST，`Planner` 提交 `planningInput`） |
 | --- | --- | --- |
 | 实现 | `new EventSource('/api/agent/stream?' + qs)` | `fetch(..., {credentials:'same-origin'})` + `ReadableStream` 手工解析帧 |
 | 认证 | 查询串 `ticket=…`（票据） | 同源 Cookie，无需票据 |
-| 承载量 | 消息在 URL 里，约 ≤500 字 | 请求体，约 ≤2 万字 |
+| 承载量 | 消息在 URL 里，约 ≤500 字 | JSON 请求体，`message` 最长 2 万字 |
 | 关闭 | `es.close()` | `AbortController.abort()` |
 
 POST 版按 `\n\n` 切帧、识别 `event:` / `data:` 行、`data:` 多行用 `\n` 拼接，语义与 GET 版逐条对齐；

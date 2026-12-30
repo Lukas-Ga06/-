@@ -1,6 +1,6 @@
 # 架构与核心设计（Agent 引擎 / RAG / 工具层 / SSE）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-02 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-27 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
 
 一句话导读：本文从源码出发，讲清一条用户消息如何穿过 Controller → AgentEngine 状态机 → 四 Agent → ToolInvoker / RagService / LlmClient，并以「preview → Diff → 确认 → commit」的方式落到数据库。
 
@@ -144,7 +144,12 @@ stateDiagram-v2
 | `INVOKE_TOOL` | `answerInvokeTool`（走 ToolInvoker） | 否 |
 | `PLAN_TRIP` / `MODIFY_ITINERARY` | `planAndPresent` | **是** |
 
-**需求槽位短路（FR-01）**：`PLAN_TRIP` 进入 `PLAN` 之前，`AgentEngine.planAndPresent` 先合并
+**结构化新建行程**。仅接受登录用户在 `planner` 作用域提交的无 `tripId` 表单。
+`AgentController` 校验 `planningInput`，用表单重建会话摘要。`PlanningConstraints` 在本次运行中保留原始槽位、同行特征、房间、餐次、大交通预算口径和固定预约。
+`IntentAgent` 直接返回 `PLAN_TRIP`，`RequirementSlots.fromPlanningInput` 提供六项槽位，显式留空的预算和日期不继承上次追问。
+按天规划仍使用排程默认日期，跳过依赖出发日期的跨城交通查询。
+
+**普通文字需求槽位短路（FR-01）**：`PLAN_TRIP` 进入 `PLAN` 之前，`AgentEngine.planAndPresent` 先合并
 「当前消息槽位 + 会话里同一追问片段的槽位 + 已有行程的槽位」（`RequirementSlots`）。缺
 `destination / days / partySize` 时**只发一次合并追问**（`status=COMPLETED` + `missingSlots`，
 不产生 planId、不写 pending_plan）；用户明确拒绝或追问后没有新信息才按默认值兜底，并把兜底项写进回复。
@@ -567,7 +572,7 @@ RAG 不再只是独立的「知识问答」：Planner 在规划/修改时**直�
 | 端点 | 方法 | 用途 | 凭证 |
 | --- | --- | --- | --- |
 | `GET /api/agent/stream` | `AgentController.stream:68-89` | 普通对话，EventSource | 查询参数 `ticket` |
-| `POST /api/agent/stream` | `AgentController.streamPost:97-108` | 结构化规划表单（需求可达 2 万字符） | httpOnly Cookie |
+| `POST /api/agent/stream` | `AgentController.streamPost` | 结构化新建规划或普通长文本（`message` 最长 2 万字） | httpOnly Cookie |
 
 两者共用 `doStream`（`:111-155`）：`new SseEmitter(180_000L)` + `ctx.addListener(...)` 推事件 + `CompletableFuture.runAsync(..., agentTaskExecutor)` 跑引擎。三个细节：**超时 180 秒**；线程池满时 `AbortPolicy` 抛 `RejectedExecutionException`，捕获后推一条 `error` 再 `complete()`，不让连接挂着；`SecurityConfig.java:69` 对 `DispatcherType.ASYNC` 放行，否则 SSE 结束时的 ASYNC dispatch 会被安全链拒绝。
 

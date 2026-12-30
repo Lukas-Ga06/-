@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyPlanForm, type PlanFormState } from './planForm';
 import {
   clearDraft,
+  removeLegacyDraft,
   createDraft,
   DRAFT_STORAGE_KEY,
   DRAFT_VERSION,
@@ -60,7 +61,7 @@ function filledForm(): PlanFormState {
 }
 
 describe('planDraft · 草稿读写', () => {
-  it('保存后读回同一份表单、步骤与更新时间', () => {
+  it('保存可恢复的表单字段、步骤和时间，排除攻略标题和正文', () => {
     const storage = new MemoryStorage();
     const form = filledForm();
     const draft = createDraft(form, 2, 1_700_000_000_000);
@@ -69,7 +70,9 @@ describe('planDraft · 草稿读写', () => {
 
     const restored = readDraft(storage);
     expect(restored).not.toBeNull();
-    expect(restored!.form).toEqual(form);
+    expect(restored!.form).toEqual({ ...form, guides: [{ title: '', content: '' }] });
+    expect(storage.getItem(DRAFT_STORAGE_KEY)).not.toContain('外滩');
+    expect(storage.getItem(DRAFT_STORAGE_KEY)).not.toContain('小红书');
     expect(restored!.step).toBe(2);
     expect(restored!.updatedAt).toBe(1_700_000_000_000);
     expect(restored!.version).toBe(DRAFT_VERSION);
@@ -83,6 +86,38 @@ describe('planDraft · 草稿读写', () => {
     clearDraft();
     expect(readDraft()).toBeNull();
     localStorage.clear();
+  });
+
+  it('仅当前账号能恢复草稿，旧版本不回填', () => {
+    const storage = new MemoryStorage();
+    saveDraft(createDraft(filledForm(), 3, 1000, 21), storage);
+    expect(readDraft(storage, 21)?.step).toBe(2);
+    expect(readDraft(storage, 22)).toBeNull();
+    expect(readDraft(storage)).toBeNull();
+    storage.setItem('travel:planner-draft:v1', JSON.stringify(filledForm()));
+    clearDraft(storage);
+    expect(storage.getItem('travel:planner-draft:v1')).toBeNull();
+  });
+
+  it('旧草稿清除提示只触发一次，带参数的链接和额外资料不写入新草稿', () => {
+    const storage = new MemoryStorage();
+    const link = 'https://example.org/share?token=PRIVATE_LINK';
+    const appointment = {
+      title: link,
+      day: 1,
+      start: '10:00',
+      end: '11:00',
+      source: 'PRIVATE_SOURCE',
+    };
+    storage.setItem('travel:planner-draft:v1', JSON.stringify(filledForm()));
+    saveDraft(
+      createDraft({ ...filledForm(), notes: link, locked: link, appointments: [appointment] }, 2),
+      storage,
+    );
+    expect(removeLegacyDraft(storage)).toBe(true);
+    expect(removeLegacyDraft(storage)).toBe(false);
+    expect(storage.getItem(DRAFT_STORAGE_KEY)).not.toMatch(/PRIVATE_LINK|PRIVATE_SOURCE/);
+    expect(readDraft(storage)?.form.destination).toBe('上海');
   });
 
   it('清除后读不到草稿', () => {
@@ -212,7 +247,9 @@ describe('planDraft · 步骤推进与门禁', () => {
     expect(stepIssue(2, scratchForm)).toBeNull();
   });
 
-  it('第 3 步没有门禁（提交前由 isFormSubmittable 兜底）', () => {
-    expect(stepIssue(3, emptyPlanForm())).toBeNull();
+  it('第 3 步重新校验恢复的草稿和未解决的冲突', () => {
+    expect(stepIssue(3, emptyPlanForm())).toBe('先填写目的地');
+    expect(stepIssue(3, { ...filledForm(), notes: '四人同行' })).toContain('核对');
+    expect(stepIssue(3, filledForm())).toBeNull();
   });
 });

@@ -64,6 +64,10 @@ public class IntentAgent {
     private final ToolRegistry toolRegistry;
 
     public IntentResult detect(AgentContext ctx, Trip trip) {
+        if (ctx.getPlanningConstraints() != null) {
+            return IntentResult.builder().intent(IntentResult.PLAN_TRIP).target(IntentResult.TARGET_NONE)
+                    .slots(ctx.getPlanningConstraints().slots()).build();
+        }
         String message = ctx.getMessage() == null ? "" : ctx.getMessage();
         AgentBudget budget = ctx.getBudget();
         if (llmClient.available() && budget.allowsLlmCall(AgentBudget.MIN_LLM_CALL_MS)) {

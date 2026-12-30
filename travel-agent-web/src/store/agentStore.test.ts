@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentResult } from '../types/agent';
 import type { AgentStreamHandlers, AgentStreamParams } from '../api/agent';
-import { confirmPlan, cancelPlan } from '../api/agent';
+import { confirmPlan, cancelPlan, streamAgentChatPost } from '../api/agent';
 
 const { handlersRef, paramsRef, closeSpy, clearConversationSpy } = vi.hoisted(() => ({
   handlersRef: { current: null as AgentStreamHandlers | null },
@@ -16,6 +16,11 @@ vi.mock('../api/agent', () => ({
     handlersRef.current = handlers;
     return Promise.resolve(closeSpy);
   },
+  streamAgentChatPost: vi.fn((params: AgentStreamParams, handlers: AgentStreamHandlers) => {
+    paramsRef.current = params;
+    handlersRef.current = handlers;
+    return Promise.resolve(closeSpy);
+  }),
   confirmPlan: vi.fn(),
   cancelPlan: vi.fn(),
   clearConversation: clearConversationSpy,
@@ -44,6 +49,22 @@ describe('agentStore', () => {
     expect(state.messages[0]).toMatchObject({ role: 'user', content: '帮我安排一个上海三日游' });
     expect(state.streaming).toBe(true);
     expect(state.pendingConfirm).toBeNull();
+  });
+
+  it('结构化新建与重新生成都走 POST，忽略续聊绑定并保留原来的表单', () => {
+    useAgentStore.getState().setScope('planner');
+    useAgentStore.setState({ resumedTripId: 12 });
+    const planningInput = { destination: '杭州', days: 3, adults: 2, kids: 1, rooms: 2 };
+    useAgentStore.getState().send({ message: '行程', planningInput });
+    expect(paramsRef.current?.tripId).toBeUndefined();
+    expect(paramsRef.current?.scope).toBe('planner');
+    handlersRef.current?.onComplete?.(
+      completedResult({ status: 'NEED_CONFIRMATION', failureCode: 'PLAN_INVALIDATED' }),
+    );
+    useAgentStore.getState().regenerate();
+    expect(streamAgentChatPost).toHaveBeenCalledTimes(2);
+    expect(paramsRef.current?.planningInput).toEqual(planningInput);
+    expect(paramsRef.current?.tripId).toBeUndefined();
   });
 
   it('发送时携带会话标识：首次生成，后续复用', () => {

@@ -495,6 +495,26 @@ describe('streamAgentChatPost', () => {
     vi.unstubAllGlobals();
   });
 
+  it('带 planningInput 的默认入口也只发送 POST，字段不进入 URL', async () => {
+    const fetchMock = stubFetchStream([
+      'id: run-12:1\nevent: complete\ndata: {"status":"COMPLETED"}\n\n',
+    ]);
+    const planningInput = { destination: '杭州', adults: 2, kids: 1, days: 3, budgetCny: 2000 };
+    await streamAgentChat(
+      { message: '规划', scope: 'planner', requestId: 'test-form', planningInput },
+      {},
+    );
+    await flushAsync();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/agent/stream',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining(JSON.stringify(planningInput)),
+      }),
+    );
+    expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
   it('解析 id 行并正常收尾：complete 只回调一次、不发起续传', async () => {
     stubFetchStream([
       'id: run-11:1\nevent: run\ndata: {"runId":"run-11"}\n\n',

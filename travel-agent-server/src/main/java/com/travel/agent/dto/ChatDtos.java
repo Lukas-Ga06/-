@@ -1,5 +1,6 @@
 package com.travel.agent.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -94,14 +95,12 @@ public class ChatDtos {
         private String scope;
     }
 
-    /**
-     * 结构化规划表单的 POST 流式请求：与 {@link ChatRequest} 字段一致，
-     * 但 message 放宽到 2 万字符 —— 表单会把参考攻略正文（最多 3 篇共 1.5 万字）
-     * 编译进需求文本，URL 查询参数（GET /stream 的 EventSource 限制）放不下这个量级。
-     */
+    /** POST 流式请求。保留旧版长消息，新表单另传已核对字段。 */
     @Data
     @NoArgsConstructor
     public static class PlanStreamRequest {
+        @Valid
+        private PlanningInput planningInput;
         @NotBlank(message = "不能为空")
         @Size(max = 20000, message = "长度不能超过 20000 个字符")
         private String message;

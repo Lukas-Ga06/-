@@ -1572,6 +1572,30 @@
         },
         "type" : "object"
       },
+      "Appointment" : {
+        "properties" : {
+          "day" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "end" : {
+            "pattern" : "(?:[01]\\d|2[0-3]):[0-5]\\d",
+            "type" : "string"
+          },
+          "start" : {
+            "pattern" : "(?:[01]\\d|2[0-3]):[0-5]\\d",
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "day", "end", "start", "title" ],
+        "type" : "object"
+      },
       "AuthResponse" : {
         "properties" : {
           "avatarUrl" : {
@@ -2726,6 +2750,26 @@
         },
         "type" : "object"
       },
+      "Meals" : {
+        "properties" : {
+          "breakfast" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dinner" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "lunch" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "Memo" : {
         "properties" : {
           "content" : {
@@ -2989,6 +3033,9 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "planningInput" : {
+            "$ref" : "#/components/schemas/PlanningInput"
+          },
           "requestId" : {
             "maxLength" : 64,
             "minLength" : 0,
@@ -3009,6 +3056,122 @@
           }
         },
         "required" : [ "message" ],
+        "type" : "object"
+      },
+      "PlanningInput" : {
+        "properties" : {
+          "adults" : {
+            "format" : "int32",
+            "maximum" : 20,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "appointments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Appointment"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "budgetCny" : {
+            "maximum" : 1000000,
+            "minimum" : 0.01,
+            "type" : "number"
+          },
+          "companion" : {
+            "pattern" : "alone|partner|friends|parents|kids|other",
+            "type" : "string"
+          },
+          "days" : {
+            "format" : "int32",
+            "maximum" : 30,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "destination" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "focus" : {
+            "items" : {
+              "maxLength" : 30,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 8,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "guideLengths" : {
+            "items" : {
+              "format" : "int32",
+              "maximum" : 6000,
+              "minimum" : 1,
+              "type" : "integer"
+            },
+            "maxItems" : 3,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "includeIntercity" : {
+            "type" : "boolean"
+          },
+          "interests" : {
+            "items" : {
+              "maxLength" : 30,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 8,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "kids" : {
+            "format" : "int32",
+            "maximum" : 19,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "locked" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "meals" : {
+            "$ref" : "#/components/schemas/Meals"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "origin" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "pace" : {
+            "pattern" : "relaxed|balanced|packed",
+            "type" : "string"
+          },
+          "rooms" : {
+            "format" : "int32",
+            "maximum" : 20,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "adults", "destination", "kids" ],
         "type" : "object"
       },
       "PriceDTO" : {

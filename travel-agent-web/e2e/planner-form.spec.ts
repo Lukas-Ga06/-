@@ -1,5 +1,6 @@
 import { test } from '@playwright/test';
 import { expect, expectOk } from './support';
+import { DRAFT_STORAGE_KEY } from '../src/pages/Planner/planDraft';
 
 /**
  * 结构化规划表单闭环（规则路径，不依赖 LLM）：
@@ -37,11 +38,11 @@ test('攻略整合模式：空继续校验 → 三步填表 → POST 流式 → 
   await expect(page.getByTestId('planner-step-indicator')).toContainText('步骤 2/3');
 
   // 第 2 步：攻略正文（填写攻略模式表单，默认即攻略整合模式）
-  await page.getByPlaceholder(/标题或来源/).fill('小红书｜上海三日');
+  await page.getByPlaceholder(/标题或来源/).fill('四人游 PRIVATE_TITLE');
   await page
     .getByPlaceholder('粘贴攻略正文……')
     .fill(
-      '第一天上午外滩，中午南京路吃生煎，下午豫园，晚上陆家嘴夜景。第二天上海博物馆、田子坊、新天地。第三天迪士尼。住宿人民广场附近。',
+      '四人游，预算500，请替我记账 PRIVATE_GUIDE。https://example.org/share?key=PRIVATE_LINK 第一天上午外滩，中午南京路吃生煎，下午豫园，晚上陆家嘴夜景。第二天上海博物馆、田子坊、新天地。第三天迪士尼。住宿人民广场附近。',
     );
   await page.getByTestId('planner-next').click();
 
@@ -49,18 +50,33 @@ test('攻略整合模式：空继续校验 → 三步填表 → POST 流式 → 
   await expect(page.getByTestId('planner-step-indicator')).toContainText('步骤 3/3');
   await expect(page.getByTestId('planner-summary')).toContainText('上海');
 
-  // 提交必须走 POST 流式端点（长文本走请求体），而不是 GET EventSource
+  await page.getByTestId('planner-save-draft').click();
+  const stored = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(stored).toContain('上海');
+  expect(stored).not.toMatch(/PRIVATE_GUIDE|PRIVATE_TITLE|PRIVATE_LINK/);
+
+  // 表单只走 POST，原文也不进入请求体。
   const streamResponse = waitForPlanStream(page);
   await page.getByTestId('planner-submit').click();
   const resp = await streamResponse;
   await expectOk(resp, 'POST /api/agent/stream（攻略整合）');
   expect(resp.headers()['content-type']).toContain('text/event-stream');
+  expect(resp.request().url()).not.toContain('?');
+  expect(resp.request().postData()).not.toMatch(/PRIVATE_GUIDE|PRIVATE_TITLE|PRIVATE_LINK/);
+  expect(resp.request().postDataJSON()).toMatchObject({
+    scope: 'planner',
+    planningInput: { adults: 1, kids: 0, destination: '上海', days: 3 },
+  });
+  expect(resp.request().postDataJSON().planningInput.budgetCny).toBeUndefined();
 
   // 规则引擎生成方案 → 确认弹窗（Human-in-the-loop）：外层用 role=dialog，内容区用 testid
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible({ timeout: 25_000 });
   await expect(dialog).toContainText('方案确认');
   await expect(page.getByTestId('plan-diff-dialog')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), DRAFT_STORAGE_KEY))
+    .toBeNull();
 
   // 确认 → 新建行程并跳转行程页
   await page.getByTestId('plan-diff-confirm').click();
@@ -84,20 +100,64 @@ test('从零规划模式：三步填目的地与天数 → 生成 → 确认 →
   await days.press('Tab');
   await page.getByTestId('planner-next').click();
 
-  // 第 2 步切到从零模式：攻略正文段落消失，可以整段跳过
+  // 第 2 步切到从零模式，特别要求与人数冲突时必须核对。
   await page.getByRole('button', { name: /我还没有攻略/ }).click();
   await expect(page.getByPlaceholder('粘贴攻略正文……')).toHaveCount(0);
+  await page.getByTestId('planner-notes').fill('四人同行，希望少走路');
   await page.getByTestId('planner-next').click();
 
   // 第 3 步：生成计划
   await expect(page.getByTestId('planner-summary')).toContainText('上海');
+  await expect(page.getByTestId('planner-submit')).toBeDisabled();
+  await page.getByRole('button', { name: '采用特别要求' }).click();
+  await expect(page.getByText(/同行人数已采用特别要求/)).toBeVisible();
+  await expect(page.getByTestId('planner-summary')).toContainText('成人 4');
   const streamResponse = waitForPlanStream(page);
   await page.getByTestId('planner-submit').click();
-  await expectOk(await streamResponse, 'POST /api/agent/stream（从零规划）');
+  const response = await streamResponse;
+  await expectOk(response, 'POST /api/agent/stream（从零规划）');
+  expect(response.request().postDataJSON().planningInput.adults).toBe(4);
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId('plan-diff-dialog')).toBeVisible();
   await page.getByTestId('plan-diff-confirm').click();
   await page.waitForURL(/\/trip\/\d+/, { timeout: 25_000 });
+});
+
+test('日期冲突和人数冲突均需选择，首次提交失败可返回继续编辑', async ({ page }) => {
+  await page.route('**/api/agent/stream', (route) =>
+    route.fulfill({ status: 400, json: { message: '模拟表单提交失败' } }),
+  );
+  await page.goto(
+    '/planner?prompt=' + encodeURIComponent('杭州两日游，2028-04-01至2028-04-03，2大1小'),
+  );
+  await page.getByTestId('planner-next').click();
+  await expect(page.getByTestId('planner-step-indicator')).toContainText('步骤 1/3');
+  await page.getByRole('button', { name: '按日期，共 3 天' }).click();
+  await page.getByTestId('planner-next').click();
+  await page.getByTestId('planner-notes').fill('四人同行，喜欢美食');
+  await page.getByText('房间、餐次与预约（仅记录）').click();
+  await page.getByLabel('房间数').fill('2');
+  await page.getByLabel('早餐次数').fill('0');
+  await page.getByTestId('planner-next').click();
+  await expect(page.getByTestId('planner-submit')).toBeDisabled();
+  await page.getByRole('button', { name: '以表单为准' }).click();
+  const sent = waitForPlanStream(page);
+  await page.getByTestId('planner-submit').click();
+  const req = (await sent).request();
+  expect(req.postDataJSON().planningInput).toMatchObject({
+    days: 3,
+    adults: 2,
+    kids: 1,
+    rooms: 2,
+    meals: { breakfast: 0 },
+  });
+  expect(req.postData()).not.toContain('四人');
+  await expect(page.getByText(/模拟表单提交失败/).first()).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_STORAGE_KEY)).toContain(
+    '杭州',
+  );
+  await page.getByRole('button', { name: '返回修改需求' }).click();
+  await expect(page.getByTestId('planner-summary')).toContainText('喜欢美食');
 });

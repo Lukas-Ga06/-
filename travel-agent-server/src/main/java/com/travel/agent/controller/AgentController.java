@@ -4,10 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.travel.agent.agent.AgentBudget;
 import com.travel.agent.agent.AgentContext;
 import com.travel.agent.agent.AgentEngine;
+import com.travel.agent.agent.PlanningConstraints;
 import com.travel.agent.config.AgentBudgetProperties;
 import com.travel.agent.dto.ApiResponse;
 import com.travel.agent.dto.AgentDtos;
 import com.travel.agent.dto.ChatDtos;
+import com.travel.agent.dto.PlanningInput;
 import com.travel.agent.entity.AgentRun;
 import com.travel.agent.entity.AgentRunEvent;
 import com.travel.agent.entity.User;
@@ -138,11 +140,11 @@ public class AgentController {
                 sanitizeConversationId(conversationId),
                 sanitizeRequestId(requestId),
                 sanitizeScope(scope));
-        return doStream(user, request, ticketOnly(httpRequest));
+        return doStream(user, request, ticketOnly(httpRequest), null);
     }
 
     /**
-     * POST 版 SSE 流：结构化规划表单（含参考攻略正文）的入口。
+     * POST 版 SSE 流：结构化新建规划和旧版长文本的入口。
      * 需求文本可长达 2 万字符，走请求体而不是查询参数；浏览器 fetch 自带 Cookie 认证。
      * POST 不接受查询参数票据（{@link com.travel.agent.security.JwtAuthenticationFilter} 只认 GET），
      * 因此这里读到的 {@code ticketOnly} 恒为 false；保留读取是为了两个入口共用同一套语义。
@@ -159,16 +161,24 @@ public class AgentController {
         if (resume != null) {
             return resumeStream(user, resume.runId(), resume.lastEventId(), httpResponse);
         }
+        PlanningInput input = body.getPlanningInput();
+        if (input != null) {
+            if (!"planner".equals(body.getScope()) || body.getTripId() != null || ticketOnly(httpRequest)) {
+                throw new BusinessException(400, "结构化表单只用于规划页新建行程");
+            }
+            input.validateRequirements();
+        }
         ChatDtos.ChatRequest request = new ChatDtos.ChatRequest(
-                body.getMessage(), body.getTripId(), body.getCurrentDay(),
+                input == null ? body.getMessage() : input.summary(), body.getTripId(), body.getCurrentDay(),
                 body.getSelectedElement(), body.getMapCenter(), body.getConversationId(),
                 sanitizeRequestId(body.getRequestId()), sanitizeScope(body.getScope()));
-        return doStream(user, request, ticketOnly(httpRequest));
+        return doStream(user, request, ticketOnly(httpRequest), input);
     }
 
     /** GET/POST 两个 stream 端点共用的执行与事件推送逻辑 */
-    private SseEmitter doStream(User user, ChatDtos.ChatRequest request, boolean ticketOnly) {
+    private SseEmitter doStream(User user, ChatDtos.ChatRequest request, boolean ticketOnly, PlanningInput input) {
         AgentContext ctx = buildContext(user, request, ticketOnly);
+        if (input != null) ctx.setPlanningConstraints(PlanningConstraints.from(input));
 
         // P1：SSE 的收尾超时跟着预算走。引擎会在预算内正常收尾并发出 complete 事件；
         // 这里的超时只兜底「引擎卡死」的极端情况，取 预算+30s 且不低于 60s（不能比预算短，

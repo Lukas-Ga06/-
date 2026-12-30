@@ -7,6 +7,8 @@ import Planner from './index';
 import { createDraft, DRAFT_STORAGE_KEY, saveDraft, type PlannerStep } from './planDraft';
 import { emptyPlanForm, type PlanFormState } from './planForm';
 
+vi.mock('../../api/city', () => ({ searchCities: async () => [] }));
+
 const agent = vi.hoisted(() => ({
   send: vi.fn(),
   reset: vi.fn(),
@@ -224,13 +226,19 @@ describe('Planner · 三步流程与门禁', () => {
     expect(agent.send).toHaveBeenCalledWith(
       expect.objectContaining({
         transport: 'post',
+        planningInput: expect.objectContaining({
+          destination: '上海',
+          days: 3,
+          adults: 1,
+          kids: 0,
+        }),
         message: expect.stringContaining('目的地：上海'),
         displayText: expect.stringContaining('结构化需求提交'),
       }),
     );
     expect(screen.getByTestId('chat-panel')).toBeTruthy();
-    // 需求已经提交，草稿不该再留着让下次进入时提示恢复
-    expect(localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
+    // 尚未收到服务器的确认方案，不能提前丢弃草稿。
+    expect(localStorage.getItem(DRAFT_STORAGE_KEY)).toContain('上海');
   });
 
   it('「保存草稿」按钮立即写入本地草稿', () => {

@@ -597,7 +597,8 @@ public class AgentEngine {
         // 缺了就合并追问一次（不规划），用户拒绝回答或追问已达上限后按默认值兜底并在回复里明示。
         List<String> defaulted = new ArrayList<>();
         if (IntentResult.PLAN_TRIP.equals(intent.getIntent())) {
-            PendingRequirements pending = pendingRequirements(ctx.getHistory());
+            // 新建表单显式留空的预算、日期和出发地不能从上轮追问回填。
+            PendingRequirements pending = ctx.getPlanningConstraints() == null ? pendingRequirements(ctx.getHistory()) : null;
             RequirementSlots current = intent.getSlots() == null
                     ? RequirementSlots.fromMessage(ctx.getMessage()) : intent.getSlots();
             RequirementSlots slots = current
