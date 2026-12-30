@@ -38,7 +38,8 @@ public class GuideExtractionService {
     private static final Pattern CITY = Pattern.compile("(?:^|[，,\\s])城市[:：]\\s*([\\p{L}]{1,40})");
     private static final Pattern ADDRESS = Pattern.compile("(?:^|[，,\\s])地址[:：]\\s*([^，,\\s]{1,80})");
     private static final Pattern BRANCH = Pattern.compile("[（(]([^()（）]{1,39}店)[）)]$");
-    private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})(?!\\d)");
+    // 连同超长字段一起识别，避免错误日期被当成没有日期的报价。
+    private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{4,}+)[-/.年](\\d++)[-/.月](\\d++)");
     private static final Pattern HOURS = Pattern.compile("第([1-9]|[12]\\d|30)天\\s*([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)\\s*[-至]\\s*"
             + "([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)");
     private static final Pattern PLACE = Pattern.compile("(?:^|[，,\\s])(?:地点|景点|酒店|餐厅)[:：]\\s*([^，,。；;、\\s]{1,60})(?=$|[，,。；;、\\s])");
@@ -172,10 +173,14 @@ public class GuideExtractionService {
     private static QuoteTerms terms(String text) {
         var match = DATE.matcher(text);
         if (!match.find()) return null;
+        String year = match.group(1);
+        String month = match.group(2);
+        String day = match.group(3);
+        if (year.length() != 4 || month.length() > 2 || day.length() > 2) return null;
         LocalDate date;
         try {
-            date = LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(2)), Integer.parseInt(match.group(3)));
-        } catch (DateTimeException ignored) {
+            date = LocalDate.of(Integer.parseInt(year), Integer.parseInt(month), Integer.parseInt(day));
+        } catch (NumberFormatException | DateTimeException ignored) {
             // 日期证据不足，保留原文片段供核对。
             return null;
         }
@@ -187,7 +192,13 @@ public class GuideExtractionService {
     private static Slot hours(String text) {
         var match = HOURS.matcher(text);
         if (!match.find()) return null;
-        var slot = new Slot(Integer.valueOf(match.group(1)), match.group(2), match.group(3));
+        int day;
+        try {
+            day = Integer.parseInt(match.group(1));
+        } catch (NumberFormatException invalidDay) {
+            return null;
+        }
+        var slot = new Slot(day, match.group(2), match.group(3));
         return match.find() || slot.start().compareTo(slot.end()) >= 0 ? null : slot;
     }
 
