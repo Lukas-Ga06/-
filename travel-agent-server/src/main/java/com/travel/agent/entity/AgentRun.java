@@ -77,6 +77,10 @@ public class AgentRun {
     @Column(length = 500)
     private String message;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "candidate_input", columnDefinition = "TEXT")
+    private String candidateInput;
+
     /** 识别出的意图（PLAN_TRIP / MODIFY_ITINERARY / CHITCHAT…） */
     @Column(length = 50)
     private String intent;

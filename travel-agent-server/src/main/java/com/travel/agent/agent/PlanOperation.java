@@ -27,6 +27,7 @@ public class PlanOperation {
     public static final String ADD_EXPENSE = "ADD_EXPENSE";
 
     private String type;
+    private PlanningCandidate.Reference candidate;
     private Long targetItemId;
     private ItineraryItem draft;      // ADD/MODIFY 的新值（尚未入库）
     private ItineraryItem original;   // REMOVE/MODIFY 的原值（用于 Diff）

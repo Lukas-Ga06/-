@@ -219,6 +219,7 @@ public class AgentDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class BudgetSummary {
+        private List<String> pendingCosts;
         private BigDecimal total;
         private BigDecimal previousTotal;
         private BigDecimal difference;

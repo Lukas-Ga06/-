@@ -162,6 +162,7 @@ class MigrationBaselineTest {
         // V42：行程出发地（trip.origin），单列 ADD COLUMN，双方言中性 SQL
         core.add(42);
         core.add(43);
+        core.add(44);
         Set<Integer> mysqlExpected = new LinkedHashSet<>(core);
         mysqlExpected.addAll(List.of(8, 12, 13));
         Set<Integer> h2Expected = new LinkedHashSet<>(core);

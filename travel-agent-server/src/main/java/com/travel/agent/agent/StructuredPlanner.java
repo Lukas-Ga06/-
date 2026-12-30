@@ -159,6 +159,42 @@ public class StructuredPlanner {
         return second != null ? second : first;
     }
 
+    CandidateSchedule planNewTrip(AgentContext ctx, PlanningCandidateSet pool, CandidateSchedule baseline,
+                                  AgentTaskRecorder recorder) {
+        AgentBudget budget = ctx.getBudget();
+        if (!budget.allowsLlmCall(AgentBudget.MIN_LLM_CALL_MS) || ctx.getRunId() == null) return null;
+        var prompt = CandidateModel.prompt(pool, baseline);
+        String snapshot;
+        try {
+            snapshot = objectMapper.writeValueAsString(prompt);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.warn("无法序列化候选排程输入，回退规则规划 runId={}", ctx.getRunId());
+            return null;
+        }
+        if (snapshot.length() > 48000 || !recorder.recordCandidateInput(ctx, snapshot)) return null;
+        for (int attempt = 0; attempt < 2 && !ctx.isCancelled(); attempt++) {
+            if (!budget.allowsLlmCall(AgentBudget.MIN_LLM_CALL_MS)) break;
+            if (attempt > 0) {
+                if (!budget.spend().allowsRetry()) break;
+                budget.spend().recordRetry();
+            }
+            String raw;
+            try {
+                raw = budget.chat(llmClient, prompt.messages(), prompt.temperature());
+            } catch (RuntimeException failed) {
+                log.warn("候选规划调用失败 runId={} cause={}", ctx.getRunId(), failed.getClass().getSimpleName());
+                continue;
+            }
+            CandidateSchedule result = CandidateModel.parse(objectMapper, raw, pool, baseline);
+            if (result != null) {
+                count("candidates", attempt == 0 ? "first_try" : "after_retry");
+                return result;
+            }
+        }
+        count("candidates", "fallback");
+        return null;
+    }
+
     private NewTripParse attemptNewTrip(CityCatalog city, TripDraftView draft, String message,
                                         List<ConversationMessage> history, List<String> researchNotes,
                                         AgentBudget budget, String feedback) {

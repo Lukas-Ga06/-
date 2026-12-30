@@ -69,6 +69,11 @@ public class PlanRepairService {
      */
     public Result repair(AgentPlan plan, Trip trip) {
         List<String> actions = new ArrayList<>();
+        if (plan.getCommitments() != null) {
+            // 候选预算在转场重算后精简。通用雨天替换会引入未经核对的目录项。
+            retimeCandidates(plan, actions);
+            return new Result(plan, actions);
+        }
         Set<String> weatherProtected = replaceRainyOutdoor(plan, trip, actions);
         retimeTransfers(plan, actions);
         List<ItineraryItem> original = inspector.originalItems(plan, trip);
@@ -284,6 +289,30 @@ public class PlanRepairService {
                 }
                 i++;
             }
+        }
+    }
+
+    private void retimeCandidates(AgentPlan plan, List<String> actions) {
+        var visits = plan.getOperations().stream().filter(op -> op.getCandidate() != null)
+                .sorted(Comparator.comparing(op -> op.getDraft().getStartTime())).toList();
+        for (int i = 1; i < visits.size(); i++) {
+            var from = visits.get(i - 1).getDraft();
+            var current = visits.get(i);
+            var to = current.getDraft();
+            if (!from.getDayIndex().equals(to.getDayIndex()) || current.getCandidate().fixed() != null
+                    || ItineraryItem.TYPE_RESTAURANT.equals(to.getItemType())
+                    || from.getLatitude() == null || to.getLatitude() == null) continue;
+            RouteInfo route = routeService.route(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
+            long gap = Duration.between(from.getEndTime(), to.getStartTime()).toMinutes();
+            long delta = route.driveMinutes() + TRANSFER_BUFFER_MINUTES - gap;
+            if (delta <= 0) continue;
+            var latest = to.getStartTime().toLocalDate().atTime(LATEST_END);
+            if (i + 1 < visits.size() && visits.get(i + 1).getDraft().getStartTime().isBefore(latest)) {
+                latest = visits.get(i + 1).getDraft().getStartTime();
+            }
+            if (to.getEndTime().plusMinutes(delta).isAfter(latest)) continue;
+            shift(to, delta);
+            actions.add("第 " + to.getDayIndex() + " 天「" + to.getTitle() + "」为转场后移 " + delta + " 分钟");
         }
     }
 

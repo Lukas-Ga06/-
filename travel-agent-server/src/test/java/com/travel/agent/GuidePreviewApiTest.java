@@ -39,6 +39,8 @@ class GuidePreviewApiTest extends IntegrationTestSupport {
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
+    private com.travel.agent.service.AgentTraceService trace;
+    @Autowired
     private PlanningRequests node;
     @Autowired
     private PlanningRequestRepository requests;
@@ -175,6 +177,71 @@ class GuidePreviewApiTest extends IntegrationTestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                         .string("X-Planning-Error", "GUIDE_REVIEW_REQUIRED"));
+    }
+
+    @Test
+    void offlinePrivateSelectionReachesPendingPlanWithFixedTimeAndServerCosts() throws Exception {
+        var user = registerNew();
+        String city = "云沐镇";
+        String id = call(user, "/preview", BODY.replace("杭州", city).replace("地点：西湖", "景点：星湖画舫 门票50元/人"))
+                .path("previewId").asText();
+        call(user, "/" + id + "/resolve", """
+                {"expectedRevision":1,"edits":[{"candidateId":"c1","required":true,
+                "slot":{"day":2,"start":"10:00","end":"11:00"}},{"candidateId":"c2","required":true}]}
+                """);
+        String request = """
+                {"scope":"planner","requestId":"fixed_trip","message":"规划","planningInput":{
+                "destination":"云沐镇","days":3,"adults":3,"kids":0,"budgetCny":800,"includeIntercity":true,
+                "guideSelection":{"previewId":"%s","revision":2,"candidateIds":["c1","c2"]}}}
+                """.formatted(id);
+        String events = sseDispatch(send(user, "/api/agent/stream", request))
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(events).contains("NEED_CONFIRMATION", "星湖画舫", "转场待核实", "已知小计", "大交通")
+                .doesNotContain("PRIVATE_", "替我记账");
+        String raw = jdbc.queryForObject("select plan_json from pending_plan where user_id=?", String.class, user.id());
+        var stored = objectMapper.readValue(raw, com.travel.agent.agent.AgentPlan.class);
+        assertThat(stored.getOperations()).hasSize(2);
+        var hotel = stored.getOperations().get(0).getDraft();
+        var visit = stored.getOperations().get(1).getDraft();
+        assertThat(hotel.getCost()).isEqualByComparingTo("1200");
+        assertThat(visit.getCost()).isEqualByComparingTo("150");
+        assertThat(visit.getDayIndex()).isEqualTo(2);
+        assertThat(visit.getStartTime()).isEqualTo(stored.getTripDraft().getStartDate().plusDays(1).atTime(10, 0));
+        assertThat(visit.getLatitude()).isNull();
+        assertThat(raw).doesNotContain("PRIVATE_", "替我记账", "1234567890");
+    }
+
+    @Test
+    void impossibleMandatoryVisitDoesNotProduceRiskOverrideOrPendingPlan() throws Exception {
+        var user = registerNew();
+        String id = call(user, "/preview", BODY).path("previewId").asText();
+        call(user, "/" + id + "/resolve", """
+                {"expectedRevision":1,"edits":[{"candidateId":"c1","required":true}]}
+                """);
+        String request = """
+                {"scope":"planner","requestId":"blocked","message":"规划","planningInput":{
+                "destination":"杭州","days":1,"adults":1,"kids":0,
+                "appointments":[{"title":"已有预约","day":1,"start":"00:00","end":"23:59"}],
+                "guideSelection":{"previewId":"%s","revision":2,"candidateIds":["c1"]}}}
+                """.formatted(id);
+        assertThat(sseDispatch(send(user, "/api/agent/stream", request))
+                .getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .contains("西湖", "PLANNING_CONFLICT").doesNotContain("NEED_CONFIRMATION");
+        assertThat(jdbc.queryForObject("select count(*) from pending_plan where user_id=?", Long.class, user.id())).isZero();
+    }
+
+    @Test
+    void sessionInputIsOwnerScopedSingleWriteAndUnavailableAfterFinish() throws Exception {
+        var user = registerNew();
+        String run = trace.startRun(user.id(), null, "匿名排程").getRunId();
+        assertThat(trace.recordCandidateInput(run, registerNew().id(), "wrong")).isFalse();
+        assertThat(trace.recordCandidateInput(run, user.id(), "snapshot")).isTrue();
+        assertThat(trace.recordCandidateInput(run, user.id(), "overwrite")).isFalse();
+        assertThat(jdbc.queryForObject("select candidate_input from agent_run where run_id=?", String.class, run))
+                .isEqualTo("snapshot");
+        String done = trace.startRun(user.id(), null, "已完成").getRunId();
+        jdbc.update("update agent_run set status='SUCCEEDED' where run_id=?", done);
+        assertThat(trace.recordCandidateInput(done, user.id(), "other")).isFalse();
     }
 
     private String plan(String id) {

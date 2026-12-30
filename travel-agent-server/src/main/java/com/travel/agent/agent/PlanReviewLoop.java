@@ -105,7 +105,8 @@ public class PlanReviewLoop {
                             summarizer(attemptNumber));
             PlanRepairService.Result repaired = receipt.value();
             lastReplan = receipt.handle();
-            if (!repaired.changed() || !preservesScope(ctx, trip, repaired.plan())) {
+            if (!repaired.changed() || !preservesScope(ctx, trip, repaired.plan())
+                    || !CandidatePlan.preserves(plan, repaired.plan())) {
                 break;
             }
             repairs.addAll(repaired.actions());

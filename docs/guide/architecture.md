@@ -1,6 +1,6 @@
 # 架构与核心设计（Agent 引擎 / RAG / 工具层 / SSE）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
 
 一句话导读：本文从源码出发，讲清一条用户消息如何穿过 Controller → AgentEngine 状态机 → 四 Agent → ToolInvoker / RagService / LlmClient，并以「preview → Diff → 确认 → commit」的方式落到数据库。
 
@@ -152,7 +152,11 @@ stateDiagram-v2
 **私有资料与重试**。登录用户主动授权后，`GuideExtractionService` 按行、清单和片段识别明确标签及本地目录中的地点。仅在单地点、单笔明确报价时关联金额，不访问来源页面或大模型。预览与修订均不写行程、账单、地点或待确认方案。
 `GuideSources` 按规范化正文或同平台原文编号归组，相似片段只作提示。`GuideResolution` 逐条比对地点证据，要求新记录与组内所有成员相容，防止通过第三条记录合错分店。修订在原始证据上重新计算，手动拆分不触发再次自动合并。`GuidePrices` 保留所有报价，分别处理待核实、指定证据和手填估价。
 
-`GuidePreviewService` 按当前用户读取预览，修订时锁行，按版本校验。规划前复核归属、时效、目的地、候选与固定时段，候选只随 `PlanningConstraints` 在本次运行传递，暂不影响排程或金额。
+`GuidePreviewService` 按当前用户读取预览，修订时锁行，按版本校验。规划前复核归属、时效、目的地、候选与固定时段，已选候选与明确排除的名称分别进入 `PlanningConstraints`。未勾选的可选项与明确排除项语义不同，后者不可从目录补回。
+
+**候选排程**。含私有候选、固定预约、指定房数、餐次或大交通口径的表单，使用请求内的 `PlanningCandidateSet`。目录外城市有手填地点或预约即可离线规划。用户资料不注册到共享目录。合并后按证据顺序补全分店和地址，转场使用同一条证据中的完整 GCJ02 坐标。规则排程和模型输出校验都先安排预约和必去，再安排已选偏好及目录补位，防止模型返回顺序改变餐次和每日游览上限。按最终相邻地点计算市内交通。没有可行安排时返回具体冲突，不能通过风险勾选绕过。
+`StructuredPlanner` 只向模型提供编号、类型、约束和参考排程，模型输入、模板版本、候选顺序与证据修订号先写入当前运行。记录失败、超时、模型未启用或两次输出均无效时使用规则排程。模型只可按编号排时间，名称、价格、路线均由本地组装。此路径不调用研究、知识召回或文案润色。
+`CandidatePlan` 在预算精简后重新核算相邻转场，`AgentPlan.commitments` 保留必去和预约，操作项持有候选引用。候选修复仅允许在有余量时调整可变转场，不从外部目录替换地点。初次排程、每次修复和进入待确认前均校验，跳过审核也要保持约束。
 `PlanningRequests` 先提交唯一键占位，再执行提取或规划。预览写入和完成标记同事务。规划完成后记录运行和方案引用，重放先检查待确认方案仍有效，再按原运行回放。中断、未知或失败状态均不自动重跑。已收到事件后的续传仍优先使用原运行与序号。
 
 **普通文字需求槽位短路（FR-01）**：`PLAN_TRIP` 进入 `PLAN` 之前，`AgentEngine.planAndPresent` 先合并

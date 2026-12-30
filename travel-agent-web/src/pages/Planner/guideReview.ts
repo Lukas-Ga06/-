@@ -12,12 +12,9 @@ export const natureLabels = {
 } satisfies Record<NonNullable<GuideSource['nature']>, string>;
 
 export function candidateLabel(item: GuideCandidate) {
-  const place = item.evidence?.[0]?.place;
-  return [
-    item.name,
-    place?.branch && !item.name.includes(place.branch) && place.branch,
-    place?.address,
-  ]
+  const branch = item.evidence?.find((e) => e.place?.branch)?.place.branch;
+  const address = item.evidence?.find((e) => e.place?.address)?.place.address;
+  return [item.name, branch && !item.name.includes(branch) && branch, address]
     .filter(Boolean)
     .join(' · ');
 }
@@ -83,6 +80,8 @@ export function decisionSummary(item: GuideCandidate, sources?: PlanFormState['g
     item.amount != null && item.unit ? '¥' + item.amount + ' / ' + units[item.unit] : '价格待核实';
   return [
     candidateLabel(item),
+    item.category && { ATTRACTION: '景点', RESTAURANT: '餐饮', HOTEL: '住宿' }[item.category],
+    !slot && item.durationMinutes && item.durationMinutes + ' 分钟',
     item.required && '必去',
     slot && '第 ' + slot.day + ' 天 ' + slot.start + '–' + slot.end,
     item.manualPrice ? '手填估价 ' + price : price,

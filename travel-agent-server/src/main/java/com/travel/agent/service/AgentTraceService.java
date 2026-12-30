@@ -125,6 +125,21 @@ public class AgentTraceService {
         }
     }
 
+    public boolean recordCandidateInput(String runId, Long userId, String input) {
+        try {
+            return Boolean.TRUE.equals(inNewTx(() -> runRepository.findByRunIdAndUserId(runId, userId)
+                    .filter(run -> AgentRun.STATUS_RUNNING.equals(run.getStatus()) && run.getCandidateInput() == null)
+                    .map(run -> {
+                        run.setCandidateInput(input);
+                        runRepository.save(run);
+                        return true;
+                    }).orElse(false)));
+        } catch (RuntimeException e) {
+            log.warn("候选规划输入留存失败，改用规则排程 runId={} cause={}", runId, e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     /**
      * 推进运行阶段（P0）：更新 agent_run.stage / heartbeat_at 快照，并追加一条迁移历史。
      *

@@ -2077,6 +2077,7 @@ export interface components {
                 [key: string]: number;
             };
             difference?: number;
+            pendingCosts?: string[];
             previousTotal?: number;
             total?: number;
         };
@@ -2086,7 +2087,11 @@ export interface components {
         Candidate: {
             amount?: number;
             candidateId: string;
+            /** @enum {string} */
+            category?: "ATTRACTION" | "RESTAURANT" | "HOTEL";
             conflicts?: string[];
+            /** Format: int32 */
+            durationMinutes?: number;
             edited?: boolean;
             evidence?: components["schemas"]["GuideEvidence"][];
             included?: boolean;
@@ -2292,8 +2297,12 @@ export interface components {
         Edit: {
             amount?: number;
             candidateId: string;
+            /** @enum {string} */
+            category?: "ATTRACTION" | "RESTAURANT" | "HOTEL";
             clearSlot?: boolean;
             confirmPlace?: boolean;
+            /** Format: int32 */
+            durationMinutes?: number;
             included?: boolean;
             mergeWith?: string;
             name?: string;
@@ -2451,6 +2460,8 @@ export interface components {
         };
         GuideEvidence: {
             amount?: number;
+            /** @enum {string} */
+            category?: "ATTRACTION" | "RESTAURANT" | "HOTEL";
             id: string;
             /** Format: int32 */
             line?: number;

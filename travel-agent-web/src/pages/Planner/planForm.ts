@@ -223,10 +223,9 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
     );
     rows.push({
       key: 'selection',
-      label: '参考候选',
+      label: '已核对候选',
       value: selected.length
-        ? selected.map((item) => decisionSummary(item, form.guidePreview)).join('；') +
-          '（暂不排程、计价）'
+        ? selected.map((item) => decisionSummary(item, form.guidePreview)).join('；')
         : '',
       required: true,
     });
@@ -242,7 +241,7 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
   if (recorded.length)
     rows.push({
       key: 'recorded',
-      label: '仅记录，未参与排程与计价',
+      label: '排程与预算条件',
       value: recorded.join('、'),
       required: false,
     });

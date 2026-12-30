@@ -275,11 +275,12 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
     setStepError(null);
   };
 
-  const reviewGuide =
-    messages[messages.length - 1]?.result?.failureCode === 'GUIDE_REVIEW_REQUIRED';
+  const failure = messages[messages.length - 1]?.result?.failureCode;
+  const reviewGuide = failure === 'GUIDE_REVIEW_REQUIRED' || failure === 'PLANNING_CONFLICT';
   const backToForm = () => {
     if (reviewGuide) {
-      patch({ guidePreview: undefined, selectedGuideIds: undefined });
+      if (failure === 'GUIDE_REVIEW_REQUIRED')
+        patch({ guidePreview: undefined, selectedGuideIds: undefined });
       setStep(2);
     }
     submittedRef.current = false;

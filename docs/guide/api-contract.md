@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-29 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -184,7 +184,8 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 `POST /api/agent/stream` 的 `PlanStreamRequest` 可带 `planningInput`。需登录、`scope=planner`、不带 `tripId`，且 `message` 非空。
 带表单时，意图和规划字段仅取自已校验表单。普通文字 POST、GET 对话和 `Last-Event-ID` 续传沿用原协议。
 表单缺目的地、日期不完整或与天数不符、超出 1～30 天、成人不足 1 人或总数超过 20 人、预算超出 0.01～1,000,000 元或超过两位小数时返回 400。
-餐次留空与 0 分开，预约按从 1 开始的行程日和当天起止时间校验，不允许重叠。上述附加信息目前仅在本次请求记录。
+餐次留空与 0 分开，预约按从 1 开始的行程日和当天起止时间校验，不允许重叠。房数、餐次、固定预约和预算范围用于本次排程。未能排下必去或固定项时，流内返回 `failureCode=PLANNING_CONFLICT` 和具体原因，不写待确认方案。修改后另发请求编号。
+`budget.pendingCosts` 非空时，`total` 与 `budgetAfter` 为已知小计，待核费用不计入。未知金额保留 null，明确免费为 0。
 `guideLengths` 仅传正文长度，最多 3 项、单项 1～6,000、合计不超过 15,000。攻略正文、标题和带查询参数的链接不进入规划请求。
 
 ### 私有资料预览
@@ -193,7 +194,7 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 | --- | --- |
 | `POST /api/travel-guides/preview` | 登录后提交 `previewRequestId`、目的地和 1～3 份资料。类型为 TEXT、PLACE、QUOTE 或 LINK，逐项要求 `authorized=true`。正文每份最多 6,000 字、合计最多 15,000 字。报价的金额需标明 PERSON、ROOM_NIGHT 或 TOTAL。 |
 | `GET /api/travel-guides/{previewId}` | 仅本人可读。返回版本、到期时间、来源状态、候选、缺失字段与冲突。来源链接仅保留协议和主机，不抓取网页。 |
-| `POST /api/travel-guides/{previewId}/resolve` | 提交 `expectedRevision` 与候选修订，支持名称、价格和单位、纳入、必去和固定时段。重复提交最近一次修订返回当前版本。不同修订使用旧版本返回 409。 |
+| `POST /api/travel-guides/{previewId}/resolve` | 提交 `expectedRevision` 与候选修订，支持名称、价格和单位、纳入、必去、固定时段、安排类型 `category`（ATTRACTION、HOTEL、RESTAURANT）和停留分钟 `durationMinutes`（5～720 的整数）。固定时段优先。重复提交最近一次修订返回当前版本。不同修订使用旧版本返回 409。 |
 
 **证据与核对。** 预览请求的可选字段如下。响应只保留结构化证据和引用，`postId` 不回传、不保存。
 
@@ -206,7 +207,7 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 | 单独提交的结构调整 | 在一条 `edits` 中指定主候选 `candidateId` 与 `mergeWith`，或提交 `split=true` 恢复全部原始候选。不能同时改价、改时段或批量重组。 |
 | 普通修订 | `quoteId` 只能引用该候选下的可用证据编号，和 `pricePending=true`、手填人民币估价三选一。`confirmPlace` 确认分店，`required` 标记必去，`slot` 固定时段，`clearSlot` 清除时段。`reviewedAt` 记录用户修订时间。 |
 
-服务端重新计算每个候选的 `conflicts` 与 `notices`。排除项不参与冲突判定。必去或预约地点未定店、时段重叠、纳入项的报价口径冲突都阻止生成。过期报价可改用用户估价。缺价可保留为待核实。缺少证据的旧预览须重新生成。
+服务端重新计算每个候选的 `conflicts` 与 `notices`。排除项不参与冲突判定。必去或预约地点未定店、时段重叠、纳入项的报价口径冲突都阻止生成。过期报价可改用用户估价。缺价可保留为待核实。缺少证据或安排类型的旧预览须重新生成。
 
 规划时 `planningInput.guideSelection` 仅传 `previewId`、`revision` 和 `candidateIds`，必须同时传外层 `requestId`。预览缺失、失效或候选核对失败时，流开启前的响应头携带 `X-Planning-Error: GUIDE_REVIEW_REQUIRED`。参数错误 400，未登录 401，拒绝授权 403，不存在或跨账号 404，版本或时段冲突 409，限流 429。
 

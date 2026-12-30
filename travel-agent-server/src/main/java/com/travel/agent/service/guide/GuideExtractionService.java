@@ -1,6 +1,7 @@
 package com.travel.agent.service.guide;
 
 import com.travel.agent.dto.GuideDtos.Candidate;
+import com.travel.agent.dto.GuideDtos.Category;
 import com.travel.agent.dto.GuideDtos.Kind;
 import com.travel.agent.dto.GuideDtos.GuideEvidence;
 import com.travel.agent.dto.GuideDtos.GuidePlace;
@@ -42,7 +43,7 @@ public class GuideExtractionService {
     private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{4,}+)[-/.年](\\d++)[-/.月](\\d++)");
     private static final Pattern HOURS = Pattern.compile("第([1-9]|[12]\\d|30)天\\s*([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)\\s*[-至]\\s*"
             + "([01]\\d:[0-5]\\d|2[0-3]:[0-5]\\d)");
-    private static final Pattern PLACE = Pattern.compile("(?:^|[，,\\s])(?:地点|景点|酒店|餐厅)[:：]\\s*([^，,。；;、\\s]{1,60})(?=$|[，,。；;、\\s])");
+    private static final Pattern PLACE = Pattern.compile("(?:^|[，,\\s])(地点|景点|酒店|餐厅)[:：]\\s*([^，,。；;、\\s]{1,60})(?=$|[，,。；;、\\s])");
     private static final Pattern PRICE = Pattern.compile("(?:门票|报价|房价|价格)[:： ]?([0-9]{1,7}(?:\\.[0-9]{1,2})?)元(/人|/间夜|每间每晚|整单)?");
     private static final Pattern LINK = Pattern.compile("(?i)(?:https?://|www\\.)\\S*+");
     private static final Pattern LABEL = Pattern.compile("[\\p{L}\\p{N}·（）() -]{1,60}");
@@ -109,7 +110,7 @@ public class GuideExtractionService {
                 case LINK -> SourceStatus.LINK_ONLY;
                 case PLACE, QUOTE -> {
                     add(candidates, source, null, null, name(source.name()), source.amount(), source.unit(), source.terms(),
-                            null, source.place(), request.destination().trim());
+                            null, source.place(), request.destination().trim(), null);
                     yield SourceStatus.PARSED;
                 }
                 case TEXT -> text(source, candidates, known, request.destination().trim());
@@ -132,8 +133,17 @@ public class GuideExtractionService {
                 if (part.isEmpty()) continue;
                 Set<String> places = new LinkedHashSet<>();
                 var explicit = PLACE.matcher(part);
+                var labels = new java.util.HashMap<String, Category>();
                 while (explicit.find()) {
-                    if (safeName(explicit.group(1))) places.add(explicit.group(1));
+                    if (!safeName(explicit.group(2))) continue;
+                    String label = explicit.group(2);
+                    places.add(label);
+                    switch (explicit.group(1)) {
+                        case "酒店" -> labels.put(label, Category.HOTEL);
+                        case "餐厅" -> labels.put(label, Category.RESTAURANT);
+                        case "景点" -> labels.put(label, Category.ATTRACTION);
+                        default -> { /* 通用地点依据计价单位与名称推断 */ }
+                    }
                 }
                 if (places.isEmpty()) known.stream().filter(part::contains).forEach(places::add);
                 if (places.isEmpty()) continue;
@@ -160,7 +170,9 @@ public class GuideExtractionService {
                     }
                 }
                 Slot slot = places.size() == 1 ? hours(part) : null;
-                for (String place : places) add(result, source, i + 1, j + 1, place, amount, unit, terms, slot, location, destination);
+                for (String place : places) {
+                    add(result, source, i + 1, j + 1, place, amount, unit, terms, slot, location, destination, labels.get(place));
+                }
             }
         }
         return result.size() == before ? SourceStatus.NEEDS_INPUT : SourceStatus.PARSED;
@@ -203,7 +215,7 @@ public class GuideExtractionService {
     }
 
     private static void add(List<Candidate> list, Source source, Integer line, Integer segment, String name,
-                            BigDecimal amount, Unit unit, QuoteTerms terms, Slot slot, GuidePlace place, String destination) {
+                            BigDecimal amount, Unit unit, QuoteTerms terms, Slot slot, GuidePlace place, String destination, Category category) {
         if (list.size() >= 30) throw new BusinessException("候选超过 30 条，请精简资料");
         var branch = BRANCH.matcher(name);
         String label = branch.find() ? branch.group(1) : null;
@@ -216,7 +228,7 @@ public class GuideExtractionService {
                         place.address(), place.provider(), place.poiId(), place.lat(), place.lng(), place.system());
         String id = "c" + (list.size() + 1);
         list.add(GuideResolution.single(new GuideEvidence(id, source.sourceId(), line, segment, name, location,
-                amount, unit, terms, slot, source.nature() == Nature.SEARCH)));
+                amount, unit, terms, slot, source.nature() == Nature.SEARCH, category)));
     }
 
     private static void safeField(String value) {

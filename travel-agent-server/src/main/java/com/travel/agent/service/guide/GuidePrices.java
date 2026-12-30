@@ -85,8 +85,8 @@ final class GuidePrices {
                 && (terms.date() == null || !terms.date().isBefore(today));
     }
 
-    static void checkSelection(Candidate item, PlanningInput input) {
-        if (item.amount() == null || item.manualPrice()) return;
+    static Candidate checkSelection(Candidate item, PlanningInput input) {
+        if (item.amount() == null || item.manualPrice()) return item;
         var quote = item.evidence().stream().filter(e -> item.quoteId() == null || e.id().equals(item.quoteId()))
                 .filter(e -> usable(e) && e.amount().compareTo(item.amount()) == 0 && e.unit() == item.unit()).findFirst()
                 .orElseThrow(() -> new BusinessException(409, item.name() + "报价已失效，请重新核对"));
@@ -95,5 +95,6 @@ final class GuidePrices {
                 || (item.slot() != null && !input.startDate().plusDays(item.slot().day() - 1L).equals(date)))) {
             throw new BusinessException(409, item.name() + "报价日期与行程不符，请核对或标为待核实");
         }
+        return item.toBuilder().quoteId(quote.id()).build();
     }
 }

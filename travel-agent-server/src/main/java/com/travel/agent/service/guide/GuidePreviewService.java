@@ -68,8 +68,8 @@ public class GuidePreviewService {
         if (!row.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) throw new BusinessException(409, "资料预览已过期，请重新核对");
         try {
             var preview = mapper.readValue(row.getPayload(), Preview.class);
-            if (preview.candidates().stream().anyMatch(c -> c.evidence() == null || c.evidence().isEmpty())) {
-                throw new BusinessException(409, "旧版资料缺少来源，请重新生成预览");
+            if (preview.candidates().stream().anyMatch(c -> c.category() == null || c.evidence() == null || c.evidence().isEmpty())) {
+                throw new BusinessException(409, "旧版资料缺少来源或安排类型，请重新生成预览");
             }
             return preview;
         } catch (JsonProcessingException invalid) {
@@ -109,9 +109,11 @@ public class GuidePreviewService {
         return update(row, current.destination(), current.sources(), candidates);
     }
 
-    public List<Candidate> selected(Long user, PlanningInput input) {
+    public record Reviewed(List<Candidate> candidates, List<String> excluded) {}
+
+    public Reviewed selected(Long user, PlanningInput input) {
         var selection = input.guideSelection();
-        if (selection == null) return List.of();
+        if (selection == null) return new Reviewed(List.of(), List.of());
         Preview preview = read(user, selection.previewId());
         if (selection.revision() != preview.revision() || !preview.destination().equals(input.destination().trim())
                 || !preview.conflicts().isEmpty()) {
@@ -124,13 +126,17 @@ public class GuidePreviewService {
             input.appointments().forEach(a -> slots.add(new Slot(a.day(), a.start(), a.end())));
         }
         List<Candidate> result = new ArrayList<>();
+        List<String> excluded = new ArrayList<>();
         for (Candidate item : preview.candidates()) {
             if (!ids.remove(item.candidateId())) {
+                if (!item.included()) {
+                    excluded.add(item.name());
+                    item.evidence().forEach(e -> excluded.add(e.name()));
+                }
                 if (item.required() || item.slot() != null) throw new BusinessException("不能遗漏必去或已预约的候选");
                 continue;
             }
             if (!item.included()) throw new BusinessException("请核对已排除的候选");
-            GuidePrices.checkSelection(item, input);
             Slot slot = item.slot();
             if (slot != null) {
                 if (slot.day() > input.duration() || slots.stream().anyMatch(other -> GuideResolution.overlaps(other, slot))) {
@@ -138,9 +144,9 @@ public class GuidePreviewService {
                 }
                 slots.add(slot);
             }
-            result.add(item);
+            result.add(GuidePrices.checkSelection(item, input));
         }
         if (!ids.isEmpty()) throw new BusinessException("候选不属于本次预览");
-        return List.copyOf(result);
+        return new Reviewed(List.copyOf(result), List.copyOf(excluded));
     }
 }

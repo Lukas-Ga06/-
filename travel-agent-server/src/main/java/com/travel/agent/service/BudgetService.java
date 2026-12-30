@@ -92,11 +92,19 @@ public class BudgetService {
     }
 
     public static BigDecimal lodgingCost(BigDecimal roomRate, int days, int partySize) {
-        return roomRate.multiply(BigDecimal.valueOf((long) nightsFor(days) * roomsFor(partySize)));
+        return lodgingCost(roomRate, days, partySize, null);
+    }
+
+    public static BigDecimal lodgingCost(BigDecimal roomRate, int days, int partySize, Integer rooms) {
+        return roomRate.multiply(BigDecimal.valueOf((long) nightsFor(days) * (rooms == null ? roomsFor(partySize) : rooms)));
     }
 
     public static BigDecimal roomRateLimit(BigDecimal availableBudget, int days, int partySize) {
-        long roomNights = (long) nightsFor(days) * roomsFor(partySize);
+        return roomRateLimit(availableBudget, days, partySize, null);
+    }
+
+    public static BigDecimal roomRateLimit(BigDecimal availableBudget, int days, int partySize, Integer rooms) {
+        long roomNights = (long) nightsFor(days) * (rooms == null ? roomsFor(partySize) : rooms);
         return roomNights == 0 ? BigDecimal.ZERO : availableBudget.max(BigDecimal.ZERO)
                 .multiply(BigDecimal.valueOf(0.4)).divide(BigDecimal.valueOf(roomNights), 2, RoundingMode.DOWN);
     }

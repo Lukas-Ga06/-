@@ -86,6 +86,14 @@ public class PlannerAgent {
         // 内置目录未命中：联网查询生成城市目录（新规划从消息提取城市名，行程修改用行程目的地）
         // P1：联网城市查询本质是一次 LLM 生成（可能几十秒），预算不足时直接跳过并用本地目录兜底，
         // 不能让「城市不在目录里」把端到端预算重新拖爆。
+        var constraints = ctx.getPlanningConstraints();
+        if (trip == null && IntentResult.PLAN_TRIP.equals(intent.getIntent()) && constraints != null
+                && constraints.usesCandidates() && (!constraints.candidates().isEmpty() || !constraints.appointments().isEmpty())) {
+            String destination = constraints.slots().destination();
+            if (city == null || !city.name().equals(destination)) {
+                city = new CityCatalog(destination, List.of(), List.of(), List.of());
+            }
+        }
         AgentBudget budgetGate = ctx.getBudget();
         if (city == null && IntentResult.PLAN_TRIP.equals(intent.getIntent())) {
             city = lookupOnlineCity(ctx, budgetGate, slotCity == null || slotCity.isBlank()
@@ -161,12 +169,6 @@ public class PlannerAgent {
             }
         }
 
-        // 交通对比（真实数据）：出发地与需求槽位同源（Trip.origin 由槽位落库），拿不到就不猜。
-        // 放在结构化规划之前，摘要才能作为证据进入模型提示；服务内部已按侧降级，这里再兜一层异常。
-        // 按天模式的默认排程日期不代表用户确认的出发日期。
-        TransportCompareResult transport = ctx.getPlanningConstraints() != null && ctx.getPlanningConstraints().slots().startDate() == null
-                ? null : compareTransport(slots.origin(), city.name(), startDate, partySize);
-
         TripDraft draft = TripDraft.builder()
                 .name(city.name() + days + "日游")
                 .destination(city.name())
@@ -178,6 +180,12 @@ public class PlannerAgent {
                 .preferences(preferences)
                 .build();
 
+        if (trip == null && ctx.getPlanningConstraints() != null && ctx.getPlanningConstraints().usesCandidates()) {
+            return planWithCandidates(ctx, intent, city, draft);
+        }
+        // 按天模式的默认排程日期不代表用户确认的出发日期。
+        TransportCompareResult transport = ctx.getPlanningConstraints() != null && ctx.getPlanningConstraints().slots().startDate() == null
+                ? null : compareTransport(slots.origin(), city.name(), startDate, partySize);
         List<PlanOperation> ops = new ArrayList<>();
         // LLM 结构化规划先行：模型从候选清单里选择与编排，规则引擎逐条校验，失败回落下方规则路径。
         // 之前先跑研究循环（FR-03）：让 research-agent 在只读工具上自主「决策→调用→观察→继续」，
@@ -276,6 +284,23 @@ public class PlannerAgent {
                         + (trimmed.isEmpty() ? "" : " " + extras.get("budgetAdjusted") + "。"))
                 .extras(extras)
                 .build();
+    }
+
+    private AgentPlan planWithCandidates(AgentContext ctx, IntentResult intent, CityCatalog city, TripDraft draft) {
+        var pool = PlanningCandidateSet.build(ctx.getPlanningConstraints(), city, draft);
+        var baseline = CandidateSchedule.rules(pool);
+        if (!baseline.conflicts().isEmpty() || baseline.ordered().isEmpty()) {
+            String reason = baseline.conflicts().isEmpty() ? "没有可安排的地点，请补充候选或修改日期及餐次。"
+                    : String.join("；", baseline.conflicts());
+            var blocked = emptyPlan(intent, city, null, reason);
+            blocked.putExtra("planningConflict", true);
+            return blocked;
+        }
+        CandidateSchedule model = null;
+        if (llmProperties.usable() && ctx.getBudget().allows(AgentBudget.MIN_STRUCTURED_PLAN_MS)) {
+            model = structuredPlanner.planNewTrip(ctx, pool, baseline, taskRecorder);
+        }
+        return CandidatePlan.assemble(ctx, intent, draft, pool, model == null ? baseline : model, draftsSupport, model != null);
     }
 
     /**
