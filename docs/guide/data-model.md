@@ -2,11 +2,11 @@
 
 
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-02 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/entity/、travel-agent-server/src/main/java/com/travel/agent/repository/、travel-agent-server/src/main/resources/db/migration/、sql/init.sql
 
 
 
-本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**35 个 JPA 实体对应 35 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **41 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
+本文面向**要改表结构、写查询或做数据迁移**的开发者，说明 AI 智能旅行助手（`travel-agent-server`）的持久化设计：**37 个 JPA 实体对应 37 张映射表**，另有 **6 张已代码下线的旧模块表**（数据保留、不再映射），库内共 **43 张表**，以及字段、索引、跨表约定与 Flyway 迁移策略。
 
 
 
@@ -26,7 +26,7 @@
 
 | --- | --- | --- |
 
-| 无 JPA 关联 | 全部实体只用 `Long xxxId` 扁平外键，没有 `@ManyToOne` / `@OneToMany` / `@JoinColumn` | 全部 32 张映射表（旧表不再有实体） |
+| 无 JPA 关联 | 全部实体只用 `Long xxxId` 扁平外键，没有 `@ManyToOne` / `@OneToMany` / `@JoinColumn` | 全部 37 张映射表（旧表不再有实体） |
 
 | 无数据库外键 | 引用完整性由 Service 层保证，DDL 里没有 `FOREIGN KEY` | 全部 |
 
@@ -222,6 +222,10 @@ erDiagram
 
 | `plan_outbox`（`PlanOutbox`） | Agent 事务性 Outbox | `id` |
 
+| `guide_preview`（`GuidePreview`） | 私有资料预览 | `preview_id` |
+
+| `planning_request`（`PlanningRequest`） | 规划请求去重 | `id` |
+
 | `daily_report` | **已退役：日报** | `id` |
 
 | `mail_item` | **已退役：办公邮件** | `id` |
@@ -236,7 +240,7 @@ erDiagram
 
 
 
-> 上表前 32 张由 JPA 实体映射；后 6 张**已代码下线，数据保留，退役由后续 forward-only 迁移按环境决定**。
+> 上表前 37 张由 JPA 实体映射；后 6 张**已代码下线，数据保留，退役由后续 forward-only 迁移按环境决定**。
 
 > 23 张表用 `@GeneratedValue(strategy = GenerationType.IDENTITY)` 自增；唯一例外是 `pending_plan`：
 
@@ -1403,6 +1407,15 @@ P0 之前，确认提交后的日程 / 预算快照 / 足迹同步在行程事�
 
 
 
+### 4.8 私有资料与规划请求（V43）
+
+| 表 | 用途 | 生命周期 |
+| --- | --- | --- |
+| `guide_preview` | 按 `user_id` 和 `preview_id` 查询。保存版本号、脱敏来源、候选及其原始值、用户修订、最近修订摘要和过期时间。正文、标题、原始链接不写入。 | 创建或成功修订后 2 小时失效。读取、重试不续期。按用户和到期时间分别建索引。 |
+| `planning_request` | `uk_planning_request(user_id, kind, request_id)` 隔离用户与 PREVIEW / PLAN。保存输入摘要、状态、结果引用和时间，不保存请求体。 | 首次占位后 24 小时失效，按到期时间建索引。 |
+
+两表时间以 UTC 写入。读时直接判断是否过期，清理任务每轮每表最多清 100 条，间隔 60 秒。两表均为临时状态，账号导出不包含这些记录，注销时由 `AccountDeletionService` 在同一事务删除。
+
 ## 5. 跨表一致性约束
 
 
@@ -1592,7 +1605,7 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 **schema 的唯一权威是 Flyway**，两个 profile 的 `ddl-auto` 都是 `validate`（见 6.2）：Hibernate 只校验、不改结构。
 
-共 **32 个版本 / 33 个脚本**（V13 两份、V8/V12 在 MySQL 目录、V14 在 H2 目录）：
+共 **43 个版本 / 44 个脚本**（V13 两份、V8/V12 在 MySQL 目录、V14 在 H2 目录）：
 
 
 
@@ -1682,6 +1695,7 @@ b=<budget>|s=<startDate>|e=<endDate>
 | 41 | `V41__user_profile.sql` | `db/migration` | `users` 追加两个可空列 `avatar_key` / `bio` | 头像只存对象 key（复用 PhotoStore，不计照片配额）、简介为展示资料；两列可空以兼容全部存量账号，旧代码不读不影响启动 |
 
 | 42 | `V42__trip_origin.sql` | `db/migration` | `trip` 追加可空列 `origin VARCHAR(200)` | 出发地：自由文本（城市名/机场名都合法），NULL = 未设置，空白串在 `TripService` 写入前统一转 NULL；更新语义 null=不改、空串=清空。加法 DDL，旧代码不读不影响启动 |
+| 43 | `V43__guide_preview_and_planning_request.sql` | `db/migration` | 新建 `guide_preview`、`planning_request` | 账号隔离的临时预览和请求去重，H2 与 MySQL 共用 |
 
 
 
@@ -1693,9 +1707,9 @@ b=<budget>|s=<startDate>|e=<endDate>
 
 | --- | --- | --- |
 
-| 默认（H2） | `classpath:db/migration,classpath:db/migration-h2` | V1–V11 + V13（H2 版）+ V14 + V15–V42；**没有 V12**，且缺口 V8 是预期 |
+| 默认（H2） | `classpath:db/migration,classpath:db/migration-h2` | V1–V11 + V13（H2 版）+ V14 + V15–V43；**没有 V12**，且缺口 V8 是预期 |
 
-| `mysql` | `classpath:db/migration,classpath:db/migration-mysql` | V1–V13 全链（V8 / V12 / V13 是 MySQL 版）+ V15–V42；没有 V14（H2 专属） |
+| `mysql` | `classpath:db/migration,classpath:db/migration-mysql` | V1–V13 全链（V8 / V12 / V13 是 MySQL 版）+ V15–V43；没有 V14（H2 专属） |
 
 
 
@@ -2306,19 +2320,19 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
 
 | --- | --- | --- |
 
-| `entity/` 下实体文件 | **25** | `glob entity/*.java` |
+| `entity/` 下实体 | **37** | 按 `@Entity` 计数 |
 
-| 本文收录的 `@Entity` 表 | **25** | 与实体文件一一对应 |
+| 本文收录的 `@Entity` 表 | **37** | 与实体一一对应 |
 
-| 库内实际表（含 6 张退役旧表） | **31** | `db/migration*` 的 `CREATE TABLE` 去重 |
+| 库内实际表（含 6 张退役旧表） | **43** | `db/migration*` 的 `CREATE TABLE` 去重 |
 
-| `repository/` 下 Repository 接口 | **25** | 与实体一一对应 |
+| `repository/` 下 Repository 接口 | **37** | 与实体一一对应 |
 
-| 显式 `@Index` 声明 | **40** 条，分布在 22 个实体上 | 源码 `@Index(` 计数（各表索引已在 2–4 节标题中逐条列出；`idx_pending_plan_claim` 只在 V25，不在实体注解） |
+| 显式 `@Index` 声明 | **62** 条，分布在 32 个实体上 | 仅统计实体注解，实际库内索引以迁移为准 |
 
-| `@UniqueConstraint` | **11** 条 | `users.username`（未命名）、`uk_llm_quota_user_date`、`uk_rag_document_key`、`uk_rag_version`、`uk_schedule_source_key`、`uk_conv_turn_role`、`uk_conv_meta_user_conv`、`uk_agent_run_event`、`uk_agent_run_stage`、`uk_plan_outbox_event`、`uk_plan_outbox_plan_module` |
+| `@UniqueConstraint` | **12** 条 | 按实体注解计数，含 `uk_planning_request` |
 
-| Flyway 版本 / 脚本文件 | **32 个版本 / 33 个文件**（V1–V32；V13 双方言两份，V8/V12 仅 MySQL，V14 仅 H2） | `db/migration` 28 个 + `db/migration-mysql` 3 个 + `db/migration-h2` 2 个 |
+| Flyway 版本 / 脚本文件 | **43 个版本 / 44 个文件**（V1–V43；V13 双方言两份，V8/V12 仅 MySQL，V14 仅 H2） | `db/migration` 39 个 + `db/migration-mysql` 3 个 + `db/migration-h2` 2 个 |
 
 | V1 基线内容 | **15 张表 + 14 个索引** | `V1__baseline.sql` 的 `CREATE TABLE` / `CREATE INDEX` 计数 |
 
@@ -2336,7 +2350,7 @@ P0 之后下表涉及的 6 张旧模块表（`daily_report` / `mail_item` / `mee
 
 
 
-**验收结论**：实体文件 32 个 ↔ 本文映射表 32 张，一一对应；另有 6 张已退役旧表明确标注、不再映射。
+**验收结论**：实体 37 个 ↔ 本文映射表 37 张，一一对应；另有 6 张已退役旧表明确标注、不再映射。
 
 每个表名、列名、索引名都能在 `entity/` 或 `db/migration*/` 中检索命中。
 

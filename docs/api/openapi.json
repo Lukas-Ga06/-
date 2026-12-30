@@ -1322,6 +1322,24 @@
         },
         "type" : "object"
       },
+      "ApiResponsePreview" : {
+        "properties" : {
+          "code" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Preview"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/Pagination"
+          }
+        },
+        "type" : "object"
+      },
       "ApiResponseProfileResponse" : {
         "properties" : {
           "code" : {
@@ -1695,6 +1713,98 @@
             "type" : "number"
           }
         },
+        "type" : "object"
+      },
+      "Candidate" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "candidateId" : {
+            "type" : "string"
+          },
+          "conflicts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "edited" : {
+            "type" : "boolean"
+          },
+          "evidence" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuideEvidence"
+            },
+            "type" : "array"
+          },
+          "included" : {
+            "type" : "boolean"
+          },
+          "independentSources" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "manualPrice" : {
+            "type" : "boolean"
+          },
+          "missing" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "notices" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "originalAmount" : {
+            "type" : "number"
+          },
+          "originalName" : {
+            "type" : "string"
+          },
+          "originalUnit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          },
+          "placeConfirmed" : {
+            "type" : "boolean"
+          },
+          "pricePending" : {
+            "type" : "boolean"
+          },
+          "quoteId" : {
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/Slot"
+          },
+          "sourceId" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "candidateId", "missing", "name", "originalName", "sourceId" ],
         "type" : "object"
       },
       "CategoryBudget" : {
@@ -2169,6 +2279,62 @@
         },
         "type" : "object"
       },
+      "Edit" : {
+        "properties" : {
+          "amount" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "candidateId" : {
+            "maxLength" : 12,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "clearSlot" : {
+            "type" : "boolean"
+          },
+          "confirmPlace" : {
+            "type" : "boolean"
+          },
+          "included" : {
+            "type" : "boolean"
+          },
+          "mergeWith" : {
+            "maxLength" : 12,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "pricePending" : {
+            "type" : "boolean"
+          },
+          "quoteId" : {
+            "maxLength" : 12,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/Slot"
+          },
+          "split" : {
+            "type" : "boolean"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "candidateId" ],
+        "type" : "object"
+      },
       "EventView" : {
         "properties" : {
           "id" : {
@@ -2561,6 +2727,90 @@
           "year" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GuideEvidence" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "place" : {
+            "$ref" : "#/components/schemas/GuidePlace"
+          },
+          "searchHint" : {
+            "type" : "boolean"
+          },
+          "segment" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/Slot"
+          },
+          "sourceId" : {
+            "type" : "string"
+          },
+          "terms" : {
+            "$ref" : "#/components/schemas/QuoteTerms"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name", "place", "sourceId" ],
+        "type" : "object"
+      },
+      "GuidePlace" : {
+        "properties" : {
+          "address" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "branch" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "city" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "lat" : {
+            "maximum" : 90,
+            "minimum" : -90,
+            "type" : "number"
+          },
+          "lng" : {
+            "maximum" : 180,
+            "minimum" : -180,
+            "type" : "number"
+          },
+          "poiId" : {
+            "pattern" : "[A-Za-z0-9_-]{1,48}",
+            "type" : "string"
+          },
+          "provider" : {
+            "pattern" : "[A-Za-z0-9_-]{1,20}",
+            "type" : "string"
+          },
+          "system" : {
+            "enum" : [ "GCJ02", "WGS84", "BD09", "UNKNOWN" ],
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3119,6 +3369,9 @@
             "minItems" : 0,
             "type" : "array"
           },
+          "guideSelection" : {
+            "$ref" : "#/components/schemas/Selection"
+          },
           "includeIntercity" : {
             "type" : "boolean"
           },
@@ -3172,6 +3425,68 @@
           }
         },
         "required" : [ "adults", "destination", "kids" ],
+        "type" : "object"
+      },
+      "Preview" : {
+        "properties" : {
+          "candidates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Candidate"
+            },
+            "type" : "array"
+          },
+          "conflicts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "previewId" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sources" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SourceView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "candidates", "conflicts", "destination", "expiresAt", "previewId", "sources" ],
+        "type" : "object"
+      },
+      "PreviewRequest" : {
+        "properties" : {
+          "destination" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "previewRequestId" : {
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9_-]{1,64}",
+            "type" : "string"
+          },
+          "sources" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Source"
+            },
+            "maxItems" : 3,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "destination", "previewRequestId", "sources" ],
         "type" : "object"
       },
       "PriceDTO" : {
@@ -3289,6 +3604,47 @@
         },
         "type" : "object"
       },
+      "QuoteTerms" : {
+        "properties" : {
+          "audience" : {
+            "maxLength" : 24,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "currency" : {
+            "pattern" : "[A-Z]{3}",
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "maximum" : 9999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "roomType" : {
+            "maxLength" : 32,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "scope" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "taxIncluded" : {
+            "type" : "boolean"
+          },
+          "validUntil" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RegisterRequest" : {
         "properties" : {
           "nickname" : {
@@ -3370,6 +3726,25 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "Resolution" : {
+        "properties" : {
+          "edits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Edit"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "expectedRevision" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "edits", "expectedRevision" ],
         "type" : "object"
       },
       "RetainedItem" : {
@@ -3636,6 +4011,163 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "Selection" : {
+        "properties" : {
+          "candidateIds" : {
+            "items" : {
+              "maxLength" : 12,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "previewId" : {
+            "maxLength" : 36,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "revision" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "candidateIds", "previewId", "revision" ],
+        "type" : "object"
+      },
+      "Slot" : {
+        "properties" : {
+          "day" : {
+            "format" : "int32",
+            "maximum" : 30,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "end" : {
+            "pattern" : "(?:[01]\\d|2[0-3]):[0-5]\\d",
+            "type" : "string"
+          },
+          "start" : {
+            "pattern" : "(?:[01]\\d|2[0-3]):[0-5]\\d",
+            "type" : "string"
+          }
+        },
+        "required" : [ "day", "end", "start" ],
+        "type" : "object"
+      },
+      "Source" : {
+        "properties" : {
+          "amount" : {
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "authorized" : {
+            "type" : "boolean"
+          },
+          "content" : {
+            "maxLength" : 6000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TEXT", "PLACE", "QUOTE", "LINK" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "nature" : {
+            "enum" : [ "EXPERIENCE", "PROMOTION", "PREFERENCE", "SEARCH", "OFFICIAL", "OFFER" ],
+            "type" : "string"
+          },
+          "place" : {
+            "$ref" : "#/components/schemas/GuidePlace"
+          },
+          "platform" : {
+            "enum" : [ "BLOG", "MERCHANT", "PERSONAL", "OTHER" ],
+            "type" : "string"
+          },
+          "postId" : {
+            "pattern" : "[A-Za-z0-9_-]{1,64}",
+            "type" : "string"
+          },
+          "publishedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "sourceId" : {
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9_-]{1,32}",
+            "type" : "string"
+          },
+          "terms" : {
+            "$ref" : "#/components/schemas/QuoteTerms"
+          },
+          "title" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "unit" : {
+            "enum" : [ "PERSON", "ROOM_NIGHT", "TOTAL" ],
+            "type" : "string"
+          },
+          "url" : {
+            "maxLength" : 2048,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "authorized", "kind", "sourceId" ],
+        "type" : "object"
+      },
+      "SourceView" : {
+        "properties" : {
+          "capturedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "groupId" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TEXT", "PLACE", "QUOTE", "LINK" ],
+            "type" : "string"
+          },
+          "nature" : {
+            "enum" : [ "EXPERIENCE", "PROMOTION", "PREFERENCE", "SEARCH", "OFFICIAL", "OFFER" ],
+            "type" : "string"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "platform" : {
+            "enum" : [ "BLOG", "MERCHANT", "PERSONAL", "OTHER" ],
+            "type" : "string"
+          },
+          "publishedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "similarTo" : {
+            "type" : "string"
+          },
+          "sourceId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PARSED", "LINK_ONLY", "NEEDS_INPUT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "platform", "sourceId", "status" ],
         "type" : "object"
       },
       "SpendView" : {
@@ -7273,6 +7805,96 @@
           }
         },
         "tags" : [ "footprint-controller" ]
+      }
+    },
+    "/api/travel-guides/preview" : {
+      "post" : {
+        "operationId" : "preview",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "travel-guide-controller" ]
+      }
+    },
+    "/api/travel-guides/{previewId}" : {
+      "get" : {
+        "operationId" : "read",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "previewId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "travel-guide-controller" ]
+      }
+    },
+    "/api/travel-guides/{previewId}/resolve" : {
+      "post" : {
+        "operationId" : "resolve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "previewId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Resolution"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "travel-guide-controller" ]
       }
     },
     "/api/trips" : {

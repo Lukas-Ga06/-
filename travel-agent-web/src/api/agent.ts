@@ -44,7 +44,7 @@ export interface AgentStreamHandlers {
   /** 用户主动停止，或服务端下发 cancelled：本轮已结束但没有最终结果 */
   onCancelled?: (payload?: any) => void;
   /** 终止性错误：连接中断 / HTTP 失败 / 未收到 complete 就断流 */
-  onError?: (message: string) => void;
+  onError?: (message: string, reason?: 'GUIDE_REVIEW_REQUIRED') => void;
 }
 
 /**
@@ -469,7 +469,11 @@ export async function streamAgentChatPost(
         } catch {
           // 非 JSON 响应体，保留默认提示
         }
-        finish(() => handlers.onError?.(msg));
+        if (resp.headers?.get('X-Planning-Error') === 'GUIDE_REVIEW_REQUIRED') {
+          finish(() => handlers.onError?.(msg, 'GUIDE_REVIEW_REQUIRED'));
+        } else {
+          finish(() => handlers.onError?.(msg));
+        }
         return;
       }
       const reader = resp.body.getReader();
@@ -524,7 +528,11 @@ export async function streamAgentChatPost(
         finish();
         return;
       }
-      handleBrokenStream(e?.message || '无法建立与 Agent 的连接');
+      handleBrokenStream(
+        params.planningInput && e instanceof TypeError
+          ? CONNECTION_LOST_MESSAGE
+          : e?.message || '无法建立与 Agent 的连接',
+      );
     }
   })();
 

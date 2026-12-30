@@ -94,6 +94,43 @@
   box-shadow: var(--shadow-2);
   overflow: hidden;
 }
+.guide-editor,
+.guide-editor .plan3-guide,
+.guide-candidate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.guide-editor select {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+}
+.guide-editor p,
+.guide-editor small,
+.guide-candidate {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.guide-editor p {
+  margin: 0;
+}
+.guide-editor summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.guide-candidate {
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+}
+.guide-editor [role='alert'] {
+  color: var(--danger);
+}
 
 .plan3-recorded summary {
   cursor: pointer;

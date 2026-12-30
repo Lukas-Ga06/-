@@ -139,7 +139,14 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
   const lastResultMessage = [...messages].reverse().find((m) => m.role === 'assistant' && m.result);
   const lastResult = lastResultMessage?.result ?? null;
   const lastUserText = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const pendingRequest = useAgentStore((s) => s.pendingRequest);
+  const needsGuideReview = lastResult?.failureCode === 'GUIDE_REVIEW_REQUIRED';
   const retryLast = () => {
+    if (needsGuideReview) return;
+    if (pendingRequest?.planningInput && pendingRequest.requestId) {
+      send(pendingRequest);
+      return;
+    }
     if (lastUserText) sendText(lastUserText);
   };
   const openTrip = (id: number) => navigate(`/trip/${id}`);
@@ -157,6 +164,7 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
           ? ['记一笔消费', '帮我看看还有什么没安排']
           : [];
   const retryable =
+    !needsGuideReview &&
     !streaming &&
     (lastResult?.status === 'FAILED' ||
       lastResult?.status === 'CANCELLED' ||
@@ -215,7 +223,9 @@ export default function ChatPanel({ tripId, placeholder }: Props) {
               <ResultCard
                 result={m.result}
                 warnings={m.id === lastResultMessage?.id ? warnings : []}
-                onRetry={retryLast}
+                onRetry={
+                  m.id === lastResultMessage?.id && !needsGuideReview ? retryLast : undefined
+                }
                 onCancelPlan={() => cancel()}
                 onOpenTrip={openTrip}
               />

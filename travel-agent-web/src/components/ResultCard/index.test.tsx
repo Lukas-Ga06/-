@@ -20,6 +20,19 @@ function renderCard(props: Parameters<typeof ResultCard>[0]) {
 afterEach(cleanup);
 
 describe('ResultCard · 结构化结果（阶段 C）', () => {
+  it('私有预览不可用时引导回到资料页，避免反复重试失效引用', () => {
+    renderCard({
+      result: result({
+        status: 'FAILED',
+        failureCode: 'GUIDE_REVIEW_REQUIRED',
+        message: '预览过期',
+      }),
+      onRetry: vi.fn(),
+    });
+    expect(screen.getByText('请返回核对资料后再生成方案')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /重试/ })).toBeNull();
+  });
+
   it('完成状态展示「已完成」与结果正文', () => {
     renderCard({ result: result() });
 

@@ -41,7 +41,8 @@ public record PlanningInput(
         @Size(max = 3) @JsonDeserialize(contentUsing = WholeNumber.class) List<@NotNull @Min(1) @Max(6000) Integer> guideLengths,
         @Min(1) @Max(20) @JsonDeserialize(using = WholeNumber.class) Integer rooms,
         @Valid Meals meals, Boolean includeIntercity,
-        @Size(max = 30) List<@NotNull @Valid Appointment> appointments) {
+        @Size(max = 30) List<@NotNull @Valid Appointment> appointments,
+        @Valid GuideDtos.Selection guideSelection) {
 
     private static final java.util.regex.Pattern LINK =
             java.util.regex.Pattern.compile("(?i)(?:https?://|www\\.)\\S*+");

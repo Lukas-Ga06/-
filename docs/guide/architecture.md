@@ -1,6 +1,6 @@
 # 架构与核心设计（Agent 引擎 / RAG / 工具层 / SSE）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-27 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
 
 一句话导读：本文从源码出发，讲清一条用户消息如何穿过 Controller → AgentEngine 状态机 → 四 Agent → ToolInvoker / RagService / LlmClient，并以「preview → Diff → 确认 → commit」的方式落到数据库。
 
@@ -148,6 +148,12 @@ stateDiagram-v2
 `AgentController` 校验 `planningInput`，用表单重建会话摘要。`PlanningConstraints` 在本次运行中保留原始槽位、同行特征、房间、餐次、大交通预算口径和固定预约。
 `IntentAgent` 直接返回 `PLAN_TRIP`，`RequirementSlots.fromPlanningInput` 提供六项槽位，显式留空的预算和日期不继承上次追问。
 按天规划仍使用排程默认日期，跳过依赖出发日期的跨城交通查询。
+
+**私有资料与重试**。登录用户主动授权后，`GuideExtractionService` 按行、清单和片段识别明确标签及本地目录中的地点。仅在单地点、单笔明确报价时关联金额，不访问来源页面或大模型。预览与修订均不写行程、账单、地点或待确认方案。
+`GuideSources` 按规范化正文或同平台原文编号归组，相似片段只作提示。`GuideResolution` 逐条比对地点证据，要求新记录与组内所有成员相容，防止通过第三条记录合错分店。修订在原始证据上重新计算，手动拆分不触发再次自动合并。`GuidePrices` 保留所有报价，分别处理待核实、指定证据和手填估价。
+
+`GuidePreviewService` 按当前用户读取预览，修订时锁行，按版本校验。规划前复核归属、时效、目的地、候选与固定时段，候选只随 `PlanningConstraints` 在本次运行传递，暂不影响排程或金额。
+`PlanningRequests` 先提交唯一键占位，再执行提取或规划。预览写入和完成标记同事务。规划完成后记录运行和方案引用，重放先检查待确认方案仍有效，再按原运行回放。中断、未知或失败状态均不自动重跑。已收到事件后的续传仍优先使用原运行与序号。
 
 **普通文字需求槽位短路（FR-01）**：`PLAN_TRIP` 进入 `PLAN` 之前，`AgentEngine.planAndPresent` 先合并
 「当前消息槽位 + 会话里同一追问片段的槽位 + 已有行程的槽位」（`RequirementSlots`）。缺

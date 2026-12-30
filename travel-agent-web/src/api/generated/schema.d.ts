@@ -1060,6 +1060,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/travel-guides/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/travel-guides/{previewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/travel-guides/{previewId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trips": {
         parameters: {
             query?: never;
@@ -1888,6 +1936,13 @@ export interface components {
             message?: string;
             pagination?: components["schemas"]["Pagination"];
         };
+        ApiResponsePreview: {
+            /** Format: int32 */
+            code?: number;
+            data?: components["schemas"]["Preview"];
+            message?: string;
+            pagination?: components["schemas"]["Pagination"];
+        };
         ApiResponseProfileResponse: {
             /** Format: int32 */
             code?: number;
@@ -2027,6 +2082,36 @@ export interface components {
         };
         BudgetTotalRequest: {
             budget?: number;
+        };
+        Candidate: {
+            amount?: number;
+            candidateId: string;
+            conflicts?: string[];
+            edited?: boolean;
+            evidence?: components["schemas"]["GuideEvidence"][];
+            included?: boolean;
+            /** Format: int32 */
+            independentSources?: number;
+            /** Format: int32 */
+            line?: number;
+            manualPrice?: boolean;
+            missing: string[];
+            name: string;
+            notices?: string[];
+            originalAmount?: number;
+            originalName: string;
+            /** @enum {string} */
+            originalUnit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+            placeConfirmed?: boolean;
+            pricePending?: boolean;
+            quoteId?: string;
+            required?: boolean;
+            /** Format: date-time */
+            reviewedAt?: string;
+            slot?: components["schemas"]["Slot"];
+            sourceId: string;
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
         };
         CategoryBudget: {
             actual?: number;
@@ -2204,6 +2289,22 @@ export interface components {
             title?: string;
             type?: string;
         };
+        Edit: {
+            amount?: number;
+            candidateId: string;
+            clearSlot?: boolean;
+            confirmPlace?: boolean;
+            included?: boolean;
+            mergeWith?: string;
+            name?: string;
+            pricePending?: boolean;
+            quoteId?: string;
+            required?: boolean;
+            slot?: components["schemas"]["Slot"];
+            split?: boolean;
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+        };
         EventView: {
             /** Format: int64 */
             id?: number;
@@ -2347,6 +2448,33 @@ export interface components {
             count?: number;
             /** Format: int32 */
             year?: number;
+        };
+        GuideEvidence: {
+            amount?: number;
+            id: string;
+            /** Format: int32 */
+            line?: number;
+            name: string;
+            place: components["schemas"]["GuidePlace"];
+            searchHint?: boolean;
+            /** Format: int32 */
+            segment?: number;
+            slot?: components["schemas"]["Slot"];
+            sourceId: string;
+            terms?: components["schemas"]["QuoteTerms"];
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+        };
+        GuidePlace: {
+            address?: string;
+            branch?: string;
+            city?: string;
+            lat?: number;
+            lng?: number;
+            poiId?: string;
+            provider?: string;
+            /** @enum {string} */
+            system?: "GCJ02" | "WGS84" | "BD09" | "UNKNOWN";
         };
         HistoryView: {
             at?: string;
@@ -2544,6 +2672,7 @@ export interface components {
             endDate?: string;
             focus?: string[];
             guideLengths?: number[];
+            guideSelection?: components["schemas"]["Selection"];
             includeIntercity?: boolean;
             interests?: string[];
             /** Format: int32 */
@@ -2557,6 +2686,22 @@ export interface components {
             rooms?: number;
             /** Format: date */
             startDate?: string;
+        };
+        Preview: {
+            candidates: components["schemas"]["Candidate"][];
+            conflicts: string[];
+            destination: string;
+            /** Format: date-time */
+            expiresAt: string;
+            previewId: string;
+            /** Format: int32 */
+            revision?: number;
+            sources: components["schemas"]["SourceView"][];
+        };
+        PreviewRequest: {
+            destination: string;
+            previewRequestId: string;
+            sources: components["schemas"]["Source"][];
         };
         PriceDTO: {
             amount?: number;
@@ -2598,6 +2743,19 @@ export interface components {
             footprintCount?: number;
             province?: string;
         };
+        QuoteTerms: {
+            audience?: string;
+            currency?: string;
+            /** Format: date */
+            date?: string;
+            /** Format: int32 */
+            quantity?: number;
+            roomType?: string;
+            scope?: string;
+            taxIncluded?: boolean;
+            /** Format: date */
+            validUntil?: string;
+        };
         RegisterRequest: {
             nickname?: string;
             password: string;
@@ -2626,6 +2784,11 @@ export interface components {
         };
         RenameConversationRequest: {
             title?: string;
+        };
+        Resolution: {
+            edits: components["schemas"]["Edit"][];
+            /** Format: int32 */
+            expectedRevision: number;
         };
         RetainedItem: {
             /** Format: int32 */
@@ -2735,6 +2898,58 @@ export interface components {
             id?: number;
             title?: string;
             type?: string;
+        };
+        Selection: {
+            candidateIds: string[];
+            previewId: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        Slot: {
+            /** Format: int32 */
+            day: number;
+            end: string;
+            start: string;
+        };
+        Source: {
+            amount?: number;
+            authorized: boolean;
+            content?: string;
+            /** @enum {string} */
+            kind: "TEXT" | "PLACE" | "QUOTE" | "LINK";
+            name?: string;
+            /** @enum {string} */
+            nature?: "EXPERIENCE" | "PROMOTION" | "PREFERENCE" | "SEARCH" | "OFFICIAL" | "OFFER";
+            place?: components["schemas"]["GuidePlace"];
+            /** @enum {string} */
+            platform?: "BLOG" | "MERCHANT" | "PERSONAL" | "OTHER";
+            postId?: string;
+            /** Format: date */
+            publishedOn?: string;
+            sourceId: string;
+            terms?: components["schemas"]["QuoteTerms"];
+            title?: string;
+            /** @enum {string} */
+            unit?: "PERSON" | "ROOM_NIGHT" | "TOTAL";
+            url?: string;
+        };
+        SourceView: {
+            /** Format: date-time */
+            capturedAt?: string;
+            groupId?: string;
+            /** @enum {string} */
+            kind: "TEXT" | "PLACE" | "QUOTE" | "LINK";
+            /** @enum {string} */
+            nature?: "EXPERIENCE" | "PROMOTION" | "PREFERENCE" | "SEARCH" | "OFFICIAL" | "OFFER";
+            origin?: string;
+            /** @enum {string} */
+            platform: "BLOG" | "MERCHANT" | "PERSONAL" | "OTHER";
+            /** Format: date */
+            publishedOn?: string;
+            similarTo?: string;
+            sourceId: string;
+            /** @enum {string} */
+            status: "PARSED" | "LINK_ONLY" | "NEEDS_INPUT";
         };
         SpendView: {
             /** Format: int64 */
@@ -5092,6 +5307,78 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
+                };
+            };
+        };
+    };
+    read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                previewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
+                };
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                previewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolution"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
                 };
             };
         };

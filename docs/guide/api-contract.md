@@ -1,6 +1,6 @@
 # OpenAPI 契约与前端类型
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-27 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-28 | 事实来源：`travel-agent-server/src/main/java/com/travel/agent/config/OpenApiConfig.java`、`travel-agent-server/src/test/java/com/travel/agent/contract/OpenApiSnapshotTest.java`、`docs/api/openapi.json`、`travel-agent-web/src/api/generated/schema.d.ts`、`travel-agent-web/scripts/check-openapi-types.mjs`、`travel-agent-web/src/types/api-contract.ts`
 
 本文只讲**机器契约的生成、校验与破坏性变更流程**。接口的业务语义、错误码、字段口径以本文与
 `docs/api/openapi.json` 为准（人读版 api-reference.md 已于 2026-11-28 文档精简中删除，历史版本见 git）；两者关系见第 7 节。
@@ -186,6 +186,31 @@ springdoc 直接从 Controller 签名与 DTO 类型推导 schema，**没有第�
 表单缺目的地、日期不完整或与天数不符、超出 1～30 天、成人不足 1 人或总数超过 20 人、预算超出 0.01～1,000,000 元或超过两位小数时返回 400。
 餐次留空与 0 分开，预约按从 1 开始的行程日和当天起止时间校验，不允许重叠。上述附加信息目前仅在本次请求记录。
 `guideLengths` 仅传正文长度，最多 3 项、单项 1～6,000、合计不超过 15,000。攻略正文、标题和带查询参数的链接不进入规划请求。
+
+### 私有资料预览
+
+| 接口 | 约定 |
+| --- | --- |
+| `POST /api/travel-guides/preview` | 登录后提交 `previewRequestId`、目的地和 1～3 份资料。类型为 TEXT、PLACE、QUOTE 或 LINK，逐项要求 `authorized=true`。正文每份最多 6,000 字、合计最多 15,000 字。报价的金额需标明 PERSON、ROOM_NIGHT 或 TOTAL。 |
+| `GET /api/travel-guides/{previewId}` | 仅本人可读。返回版本、到期时间、来源状态、候选、缺失字段与冲突。来源链接仅保留协议和主机，不抓取网页。 |
+| `POST /api/travel-guides/{previewId}/resolve` | 提交 `expectedRevision` 与候选修订，支持名称、价格和单位、纳入、必去和固定时段。重复提交最近一次修订返回当前版本。不同修订使用旧版本返回 409。 |
+
+**证据与核对。** 预览请求的可选字段如下。响应只保留结构化证据和引用，`postId` 不回传、不保存。
+
+| 位置 | 字段与约束 |
+| --- | --- |
+| 来源 | `platform`、站点和 `postId` 共同标识原文，`publishedOn` 是用户提供的发布日期，`nature` 区分体验、推广、个人偏好、搜索线索、报价或自称官方的资料。服务端记录 `capturedAt` 作为录入时间。 |
+| 手填地点或报价的 `place` | 城市、分店、地址、成对的 `provider/poiId` 和 `lat/lng`。仅比较相同已知坐标系 GCJ02、WGS84 或 BD09 的位置。 |
+| 商家报价的 `terms` | 适用日、有效期、适用人群、数量、币种、税费、房型和范围。过期及非人民币报价仅供参考，不换汇。搜索摘要的 `searchHint=true`，不可采用其报价。 |
+| 来源与候选响应 | `groupId` 标识同源资料，`similarTo` 只提示疑似转载。候选 `evidence` 保留每条记录的稳定编号、来源、原值、地点和报价条件，文字可通过从 1 起算的行号和片段号定位。`independentSources` 按来源组去重。 |
+| 单独提交的结构调整 | 在一条 `edits` 中指定主候选 `candidateId` 与 `mergeWith`，或提交 `split=true` 恢复全部原始候选。不能同时改价、改时段或批量重组。 |
+| 普通修订 | `quoteId` 只能引用该候选下的可用证据编号，和 `pricePending=true`、手填人民币估价三选一。`confirmPlace` 确认分店，`required` 标记必去，`slot` 固定时段，`clearSlot` 清除时段。`reviewedAt` 记录用户修订时间。 |
+
+服务端重新计算每个候选的 `conflicts` 与 `notices`。排除项不参与冲突判定。必去或预约地点未定店、时段重叠、纳入项的报价口径冲突都阻止生成。过期报价可改用用户估价。缺价可保留为待核实。缺少证据的旧预览须重新生成。
+
+规划时 `planningInput.guideSelection` 仅传 `previewId`、`revision` 和 `candidateIds`，必须同时传外层 `requestId`。预览缺失、失效或候选核对失败时，流开启前的响应头携带 `X-Planning-Error: GUIDE_REVIEW_REQUIRED`。参数错误 400，未登录 401，拒绝授权 403，不存在或跨账号 404，版本或时段冲突 409，限流 429。
+
+带编号的结构化规划及预览分别按账号和请求编号去重，保留 24 小时。同编号改参、正在处理、已失败或结果已失效返回 409。处理成功后复用同一预览或回放同一运行。预览保留至最后一次成功修订后 2 小时，待确认方案仍按原有 30 分钟租约处理。
 
 ## 9. 已知限制
 

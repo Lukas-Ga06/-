@@ -1,4 +1,5 @@
 import { Button, Checkbox, Input, InputNumber } from 'antd';
+import { lazy, Suspense } from 'react';
 import RecordedRequirements from './RecordedRequirements';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
@@ -11,6 +12,8 @@ import {
   type PlanFormState,
 } from '../planForm';
 import type { PatchPlanForm } from './types';
+
+const GuideSourceEditor = lazy(() => import('./GuideSourceEditor'));
 
 const PACE_CHIPS: { key: Pace; label: string; desc: string }[] = [
   { key: 'relaxed', label: '轻松悠闲', desc: '行程留白更多' },
@@ -45,9 +48,7 @@ export default function PlanStepPreferences({ form, patch }: Props) {
             onClick={() => patch({ mode: 'guides' })}
           >
             <b>我已经收藏了攻略</b>
-            <span>
-              最多三篇，仅在本页提取兴趣标签。正文和标题不会上传或保存，具体地点请写入特别要求。
-            </span>
+            <span>默认只在本页提取兴趣标签。也可以授权生成私有预览，核对地点和报价。</span>
           </button>
           <button
             type="button"
@@ -63,69 +64,83 @@ export default function PlanStepPreferences({ form, patch }: Props) {
 
       {form.mode === 'guides' && (
         <div className="plan3-sec">
-          <div className="plan3-sec-head">
-            <b>添加你收藏的攻略</b>
-            <span>每篇上限 6,000 字，共 15,000 字。仅有链接时请补充正文。</span>
-          </div>
-          <div className="plan3-guides">
-            {form.guides.map((g, i) => (
-              <div className="plan3-guide" key={i}>
-                <div className="plan3-guide-head">
-                  <span>参考攻略 {i + 1}</span>
-                  {form.guides.length > 1 && (
-                    <Button
-                      size="small"
-                      type="text"
-                      danger
-                      icon={<DeleteOutlined />}
-                      onClick={() => patch({ guides: form.guides.filter((_, j) => j !== i) })}
-                    >
-                      删除本篇
-                    </Button>
-                  )}
-                </div>
-                <div className="plan3-guide-title">
-                  <Input
-                    placeholder="标题或来源（选填），如：小红书｜伦敦五日景点攻略"
-                    value={g.title}
-                    maxLength={120}
-                    onChange={(e) =>
-                      patch({
-                        guides: form.guides.map((x, j) =>
-                          j === i ? { ...x, title: e.target.value } : x,
-                        ),
-                      })
-                    }
-                  />
-                </div>
-                <Input.TextArea
-                  rows={5}
-                  placeholder="粘贴攻略正文……"
-                  value={g.content}
-                  showCount={{ formatter: ({ count }) => count + '/' + GUIDE_MAX_CHARS }}
-                  onChange={(e) =>
-                    patch({
-                      guides: form.guides.map((x, j) =>
-                        j === i ? { ...x, content: e.target.value } : x,
-                      ),
-                    })
-                  }
-                />
+          <Checkbox
+            checked={!!form.privateGuides}
+            onChange={(e) => patch({ privateGuides: e.target.checked })}
+          >
+            使用私有资料预览
+          </Checkbox>
+          {form.privateGuides ? (
+            <Suspense fallback={<p role="status">正在加载资料核对工具…</p>}>
+              <GuideSourceEditor form={form} patch={patch} />
+            </Suspense>
+          ) : (
+            <>
+              <div className="plan3-sec-head">
+                <b>添加你收藏的攻略</b>
+                <span>每篇上限 6,000 字，共 15,000 字。仅有链接时请补充正文。</span>
               </div>
-            ))}
-          </div>
-          <div className="plan3-row plan3-row-between">
-            <Button
-              icon={<PlusOutlined />}
-              disabled={form.guides.length >= 3}
-              onClick={() => patch({ guides: [...form.guides, { title: '', content: '' }] })}
-            >
-              再添加一篇攻略
-            </Button>
-            <span className="plan3-counter">
-              三篇正文合计 {guidesTotal}/{GUIDES_MAX_TOTAL} 字
-            </span>
-          </div>
+              <div className="plan3-guides">
+                {form.guides.map((g, i) => (
+                  <div className="plan3-guide" key={i}>
+                    <div className="plan3-guide-head">
+                      <span>参考攻略 {i + 1}</span>
+                      {form.guides.length > 1 && (
+                        <Button
+                          size="small"
+                          type="text"
+                          danger
+                          icon={<DeleteOutlined />}
+                          onClick={() => patch({ guides: form.guides.filter((_, j) => j !== i) })}
+                        >
+                          删除本篇
+                        </Button>
+                      )}
+                    </div>
+                    <div className="plan3-guide-title">
+                      <Input
+                        placeholder="标题或来源（选填），如：小红书｜伦敦五日景点攻略"
+                        value={g.title}
+                        maxLength={120}
+                        onChange={(e) =>
+                          patch({
+                            guides: form.guides.map((x, j) =>
+                              j === i ? { ...x, title: e.target.value } : x,
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                    <Input.TextArea
+                      rows={5}
+                      placeholder="粘贴攻略正文……"
+                      value={g.content}
+                      showCount={{ formatter: ({ count }) => count + '/' + GUIDE_MAX_CHARS }}
+                      onChange={(e) =>
+                        patch({
+                          guides: form.guides.map((x, j) =>
+                            j === i ? { ...x, content: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="plan3-row plan3-row-between">
+                <Button
+                  icon={<PlusOutlined />}
+                  disabled={form.guides.length >= 3}
+                  onClick={() => patch({ guides: [...form.guides, { title: '', content: '' }] })}
+                >
+                  再添加一篇攻略
+                </Button>
+                <span className="plan3-counter">
+                  三篇正文合计 {guidesTotal}/{GUIDES_MAX_TOTAL} 字
+                </span>
+              </div>
+            </>
+          )}
           <div className="plan3-sec-head plan3-sec-sub">
             <b>你希望重点优化什么？</b>
             <span>可多选，也可以暂不选择</span>

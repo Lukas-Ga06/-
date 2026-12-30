@@ -114,6 +114,7 @@ export default function ResultCard({
     new Set([...(result.warnings ?? []), ...warnings].filter(Boolean)),
   );
   const status = effectiveStatus(result, mergedWarnings);
+  const reviewGuide = result.failureCode === 'GUIDE_REVIEW_REQUIRED';
   const meta = STATUS_META[status] ?? {
     label: status,
     tone: 'muted' as Tone,
@@ -135,7 +136,9 @@ export default function ResultCard({
           {meta.label}
         </span>
         {intentLabel && <Tag bordered={false}>{intentLabel}</Tag>}
-        {meta.hint && <span className="rc-hint">{meta.hint}</span>}
+        {meta.hint && (
+          <span className="rc-hint">{reviewGuide ? '请返回核对资料后再生成方案' : meta.hint}</span>
+        )}
       </header>
 
       <p className="rc-message">{result.message || '（无返回内容）'}</p>
@@ -183,7 +186,7 @@ export default function ResultCard({
             取消方案
           </Button>
         )}
-        {(status === 'FAILED' || status === 'CANCELLED') && onRetry && (
+        {(status === 'FAILED' || status === 'CANCELLED') && !reviewGuide && onRetry && (
           <Button size="small" icon={<ReloadOutlined />} onClick={onRetry}>
             重试
           </Button>

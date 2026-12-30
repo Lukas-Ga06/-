@@ -20,7 +20,13 @@ export function PlannerPrimaryAction({
 }: PrimaryActionProps) {
   if (step < 3) {
     return (
-      <Button type="primary" size="large" data-testid="planner-next" onClick={onNext}>
+      <Button
+        type="primary"
+        size="large"
+        data-testid="planner-next"
+        disabled={streaming}
+        onClick={onNext}
+      >
         继续
       </Button>
     );

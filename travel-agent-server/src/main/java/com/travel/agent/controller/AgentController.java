@@ -18,6 +18,8 @@ import com.travel.agent.llm.LlmProperties;
 import com.travel.agent.security.AuthAttributes;
 import com.travel.agent.service.AgentRunEventService;
 import com.travel.agent.service.AuthService;
+import com.travel.agent.service.guide.GuidePreviewService;
+import com.travel.agent.service.guide.PlanningRequests;
 import com.travel.agent.util.Paging;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,6 +75,8 @@ public class AgentController {
     private static final Pattern SCOPE_PATTERN = Pattern.compile("[A-Za-z0-9:_-]+");
 
     private final AgentEngine agentEngine;
+    private final GuidePreviewService guides;
+    private final PlanningRequests planningRequests;
     private final AuthService authService;
     private final ObjectMapper objectMapper;
     private final com.travel.agent.service.ConversationService conversationService;
@@ -140,7 +144,7 @@ public class AgentController {
                 sanitizeConversationId(conversationId),
                 sanitizeRequestId(requestId),
                 sanitizeScope(scope));
-        return doStream(user, request, ticketOnly(httpRequest), null);
+        return doStream(user, request, ticketOnly(httpRequest), null, null);
     }
 
     /**
@@ -172,13 +176,40 @@ public class AgentController {
                 input == null ? body.getMessage() : input.summary(), body.getTripId(), body.getCurrentDay(),
                 body.getSelectedElement(), body.getMapCenter(), body.getConversationId(),
                 sanitizeRequestId(body.getRequestId()), sanitizeScope(body.getScope()));
-        return doStream(user, request, ticketOnly(httpRequest), input);
+        if (input == null) return doStream(user, request, ticketOnly(httpRequest), null, null);
+        PlanningConstraints constraints;
+        try {
+            constraints = PlanningConstraints.from(input, guides.selected(user.getId(), input));
+        } catch (BusinessException invalid) {
+            httpResponse.setHeader("X-Planning-Error", "GUIDE_REVIEW_REQUIRED");
+            throw invalid;
+        }
+        // 兼容不带请求编号的老表单。带预览的新客户端必须提供可重试的标识。
+        if (request.getRequestId() == null) {
+            if (input.guideSelection() != null) throw new BusinessException("请提供规划请求编号");
+            return doStream(user, request, false, constraints, null);
+        }
+        var claim = planningRequests.begin(user.getId(), PlanningRequests.Kind.PLAN, request.getRequestId(), body);
+        if (claim.replay()) {
+            if (claim.planId() != null) {
+                try {
+                    agentEngine.pendingPreview(claim.planId(), user.getId());
+                } catch (BusinessException invalid) {
+                    if (invalid.getCode() != 404) throw invalid;
+                    throw new BusinessException(409, "原方案已失效，请重新生成");
+                }
+            }
+            if (claim.runId() == null) throw new BusinessException(409, "原运行无法回放，请核对后重新发起");
+            return resumeStream(user, claim.runId(), 0, httpResponse);
+        }
+        return doStream(user, request, false, constraints, claim);
     }
 
     /** GET/POST 两个 stream 端点共用的执行与事件推送逻辑 */
-    private SseEmitter doStream(User user, ChatDtos.ChatRequest request, boolean ticketOnly, PlanningInput input) {
+    private SseEmitter doStream(User user, ChatDtos.ChatRequest request, boolean ticketOnly,
+                                PlanningConstraints constraints, PlanningRequests.Claim claim) {
         AgentContext ctx = buildContext(user, request, ticketOnly);
-        if (input != null) ctx.setPlanningConstraints(PlanningConstraints.from(input));
+        ctx.setPlanningConstraints(constraints);
 
         // P1：SSE 的收尾超时跟着预算走。引擎会在预算内正常收尾并发出 complete 事件；
         // 这里的超时只兜底「引擎卡死」的极端情况，取 预算+30s 且不低于 60s（不能比预算短，
@@ -208,8 +239,12 @@ public class AgentController {
         try {
             CompletableFuture.runAsync(() -> {
                 try {
-                    agentEngine.handle(ctx);
+                    var result = agentEngine.handle(ctx);
+                    if (claim != null) {
+                        planningRequests.complete(claim, null, ctx.getRunId(), result.getPlanId());
+                    }
                 } catch (Exception e) {
+                    if (claim != null) planningRequests.fail(claim);
                     log.error("SSE 处理异常", e);
                     // 引擎异常不是客户端断连：先置位再收尾，避免 onError 里重复计一次断连
                     lifecycle.markFinished();
@@ -226,6 +261,7 @@ public class AgentController {
             }, agentTaskExecutor);
         } catch (RejectedExecutionException e) {
             // 线程池已满：明确告诉用户，而不是让连接一直挂着
+            if (claim != null) planningRequests.fail(claim);
             String safeUser = user.getUsername() == null ? "null"
                     : user.getUsername().replace("\r", "_").replace("\n", "_");
             log.warn("Agent 线程池已满，拒绝请求: user={}", safeUser);

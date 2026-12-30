@@ -145,6 +145,12 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
     setForm((prev) => ({
       ...prev,
       ...p,
+      ...(p.guides ||
+      p.destination !== undefined ||
+      p.privateGuides !== undefined ||
+      p.mode !== undefined
+        ? { guidePreview: undefined, selectedGuideIds: undefined, guideBusy: false }
+        : {}),
       accepted: p.notes !== undefined ? undefined : prev.accepted,
     }));
     setStepError(null);
@@ -187,6 +193,17 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
       message.warning(blockingIssue);
       return;
     }
+    if (
+      form.mode === 'guides' &&
+      form.privateGuides &&
+      form.guidePreview &&
+      Date.parse(form.guidePreview.expiresAt) <= Date.now()
+    ) {
+      setStep(2);
+      patch({ guidePreview: undefined, selectedGuideIds: undefined });
+      message.warning('资料已过期，请重新生成预览');
+      return;
+    }
     submittedRef.current = true;
     setStepError(null);
     saveDraft(createDraft(form, step, Date.now(), ownerId));
@@ -203,6 +220,7 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
     const issue = stepIssue(step, form);
     if (issue) {
       setStepError(issue);
+      if (step === 2) document.querySelector<HTMLElement>('[data-guide-blocked="true"]')?.focus();
       return;
     }
     setStepError(null);
@@ -257,7 +275,13 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
     setStepError(null);
   };
 
+  const reviewGuide =
+    messages[messages.length - 1]?.result?.failureCode === 'GUIDE_REVIEW_REQUIRED';
   const backToForm = () => {
+    if (reviewGuide) {
+      patch({ guidePreview: undefined, selectedGuideIds: undefined });
+      setStep(2);
+    }
     submittedRef.current = false;
     setStarted(false);
     // 返回修改需求意味着重新提交会创建新方案：旧会话历史一并清掉
@@ -280,7 +304,12 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
       </div>
       <div className="planner-body">
         {inWorkspace ? (
-          <WorkspacePane form={form} streaming={streaming} onBackToForm={backToForm} />
+          <WorkspacePane
+            reviewGuide={reviewGuide}
+            form={form}
+            streaming={streaming}
+            onBackToForm={backToForm}
+          />
         ) : (
           <div className="plan3-layout fade-up">
             <div className="plan3-card">
@@ -306,6 +335,9 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
                 {step === 3 && (
                   <PlanStepConfirm
                     key="step-3"
+                    onReviewGuide={
+                      form.mode === 'guides' && form.privateGuides ? goBack : undefined
+                    }
                     requirementRows={requirementRows}
                     conflicts={conflicts}
                     onResolve={(conflict, choice) => {
@@ -337,7 +369,7 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
 
               <PlannerFooter
                 step={step}
-                streaming={streaming}
+                streaming={streaming || !!form.guideBusy}
                 blockingIssue={blockingIssue}
                 onBack={goBack}
                 onSaveDraft={handleSaveDraft}

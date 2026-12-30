@@ -5,6 +5,8 @@ import {
   cleanNotes,
   planningInterests,
 } from './planningInput';
+import type { GuidePreview, GuideSource } from '../../api/travelGuides';
+import { decisionSummary } from './guideReview';
 import { spanDays } from './parsePrompt';
 
 export type PlanMode = 'guides' | 'scratch';
@@ -12,6 +14,17 @@ export type CompanionType = 'alone' | 'partner' | 'friends' | 'parents' | 'kids'
 export type Pace = 'relaxed' | 'balanced' | 'packed';
 
 export interface GuideInput {
+  kind?: GuideSource['kind'];
+  postId?: string;
+  publishedOn?: string;
+  nature?: GuideSource['nature'];
+  place?: GuideSource['place'];
+  terms?: GuideSource['terms'];
+  platform?: GuideSource['platform'];
+  url?: string;
+  name?: string;
+  amount?: number;
+  unit?: GuideSource['unit'];
   /** 标题或来源（选填），如「小红书｜伦敦五日景点攻略」 */
   title: string;
   content: string;
@@ -36,6 +49,10 @@ export interface PlanFormState {
   notes: string;
   /** 攻略整合模式专用 */
   guides: GuideInput[];
+  privateGuides?: boolean;
+  guidePreview?: GuidePreview;
+  guideBusy?: boolean;
+  selectedGuideIds?: string[];
   focus: string[];
   /** 哪些内容不能被修改（已购门票、必须去的景点等） */
   locked: string;
@@ -177,9 +194,13 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
       value:
         form.mode === 'scratch'
           ? '从零规划'
-          : usableGuides.length
-            ? `从 ${usableGuides.length} 篇攻略提取兴趣`
-            : '参考攻略（待填写）',
+          : form.privateGuides
+            ? form.guidePreview
+              ? '已核对私有资料'
+              : '私有资料（待核对）'
+            : usableGuides.length
+              ? `从 ${usableGuides.length} 篇攻略提取兴趣`
+              : '参考攻略（待填写）',
       required: false,
     },
     { key: 'locked', label: '不可修改项', value: form.locked.trim(), required: false },
@@ -194,6 +215,20 @@ export function describeRequirementRows(form: PlanFormState): RequirementRow[] {
       label: '重点优化',
       value: form.focus.join('、'),
       required: false,
+    });
+  }
+  if (form.mode === 'guides' && form.privateGuides && form.guidePreview) {
+    const selected = form.guidePreview.candidates.filter((c) =>
+      form.selectedGuideIds?.includes(c.candidateId),
+    );
+    rows.push({
+      key: 'selection',
+      label: '参考候选',
+      value: selected.length
+        ? selected.map((item) => decisionSummary(item, form.guidePreview)).join('；') +
+          '（暂不排程、计价）'
+        : '',
+      required: true,
     });
   }
   const recorded = [
@@ -219,7 +254,9 @@ export function compilePlanSummary(form: PlanFormState): string {
   const parts = [form.destination.trim() || '目的地待定'];
   parts.push(describeTime(form));
   parts.push(describeCompanions(form));
-  if (form.mode === 'guides') {
+  if (form.mode === 'guides' && form.privateGuides) {
+    parts.push('已核对 ' + (form.selectedGuideIds?.length ?? 0) + ' 个候选');
+  } else if (form.mode === 'guides') {
     const usable = form.guides.filter((g) => g.content.trim() && !guideTextIssue(g.content));
     parts.push(`从 ${usable.length} 篇攻略提取兴趣`);
   }

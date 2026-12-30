@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPlanForm, isFormSubmittable, type PlanFormState } from './planForm';
 import { buildPlanningInput, conflictsFor, resolveConflict } from './planningInput';
-import { stepIssue } from './planDraft';
+import { createDraft, stepIssue } from './planDraft';
 
 const form: PlanFormState = {
   ...emptyPlanForm(),
@@ -15,6 +15,76 @@ const form: PlanFormState = {
 };
 
 describe('结构化规划', () => {
+  it('私有资料只传已选引用，草稿不留来源、标识、报价或选择', () => {
+    const guidePreview = {
+      previewId: 'secret-preview',
+      revision: 2,
+      expiresAt: '2099-01-01T00:00:00Z',
+      destination: '杭州',
+      conflicts: [],
+      sources: [],
+      candidates: [
+        {
+          candidateId: 'picked',
+          sourceId: 's1',
+          name: '私人地点',
+          originalName: '旧名',
+          included: true,
+          amount: 1337,
+          missing: [],
+        },
+      ],
+    };
+    const f: PlanFormState = {
+      ...form,
+      mode: 'guides',
+      privateGuides: true,
+      guidePreview,
+      selectedGuideIds: ['picked'],
+    };
+    expect(isFormSubmittable(f)).toBe(true);
+    const input = buildPlanningInput(f);
+    expect(input.guideSelection).toEqual({
+      previewId: 'secret-preview',
+      revision: 2,
+      candidateIds: ['picked'],
+    });
+    expect(JSON.stringify(input)).not.toMatch(/私人地点|旧名|1337|PRIVATE_GUIDE/);
+    expect(JSON.stringify(createDraft(f, 3))).not.toMatch(
+      /secret-preview|picked|私人地点|1337|PRIVATE_GUIDE/,
+    );
+    expect(isFormSubmittable({ ...f, selectedGuideIds: ['x'] })).toBe(false);
+    expect(isFormSubmittable({ ...f, destination: '北京' })).toBe(false);
+    expect(
+      isFormSubmittable({
+        ...f,
+        guidePreview: { ...guidePreview, expiresAt: '2001-01-01T00:00:00Z' },
+      }),
+    ).toBe(false);
+    const slot = { day: 1, start: '10:00', end: '11:00' };
+    const withSlot = {
+      ...f,
+      guidePreview: { ...guidePreview, candidates: [{ ...guidePreview.candidates[0], slot }] },
+    };
+    expect(stepIssue(2, { ...withSlot, appointments: [{ ...slot, title: '预约' }] })).toContain(
+      '重叠',
+    );
+    expect(
+      stepIssue(2, {
+        ...withSlot,
+        appointments: [{ ...slot, start: '11:00', end: '12:00', title: '预约' }],
+      }),
+    ).toBeNull();
+    expect(isFormSubmittable({ ...f, guideBusy: true })).toBe(false);
+    expect(
+      isFormSubmittable({ ...f, guidePreview: { ...guidePreview, conflicts: ['报价冲突'] } }),
+    ).toBe(false);
+    const withNotes = { ...f, notes: '目的地：北京' };
+    expect(
+      resolveConflict(withNotes, conflictsFor(withNotes)[0], 'notes').guidePreview,
+    ).toBeUndefined();
+  });
+
   it('只核对本人的要求。选择表单后删除被否决值，修改字段后重新核对', () => {
     const edited = { ...form, notes: '四人同行，想少走路' };
     const [conflict] = conflictsFor(edited);
