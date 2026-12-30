@@ -201,6 +201,7 @@ key `travel:planner-draft:v2` 记录账号与可恢复字段。仅同账号提�
 
 `planningInput.ts` 负责统一校验、核对特别要求和构造请求。高置信的目的地、出发地、日期、天数、人数或总预算有出入时，
 用户逐项选择表单或备注。采用表单时移除备注中的冲突值，相关字段变更后重新核对。
+同一段同时含总预算和人均金额时，优先核对明确的总预算。仅有人均金额时，一句话规划按成人与儿童合计人数估算并提示确认，备注不据此覆盖表单总额。单人间等房型描述不作为独自出行的依据。
 `planForm.ts` 的 `compilePlanSummary` 生成聊天短摘要，`describeRequirementRows` 供确认页和侧栏复用。
 页面主体为 `index.tsx`（状态、副作用、提交门禁），
 步骤视图与页脚拆在 `Planner/components/`：`PlanStepShell`、`PlanStepBasics`、`PlanStepPreferences`、
