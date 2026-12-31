@@ -160,6 +160,79 @@ async function openTrip(page: Page, trip: Seeded): Promise<void> {
   await expect(page.locator('.m3d-marker').first()).toBeVisible({ timeout: 20_000 });
 }
 
+test.describe('窄屏时间轴', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 696 } });
+
+  test('三天日期可辨认，价格说明有足够宽度，触控与地图切换时当前日期可见', async ({ page }) => {
+    await installFakeAMap(page);
+    await page.goto('/planner');
+    await page.getByTestId('planner-destination').fill('上海');
+    await page.getByPlaceholder('几天？').fill('3');
+    await page.getByTestId('planner-next').tap();
+    await page
+      .getByPlaceholder('粘贴攻略正文……')
+      .fill('第一天外滩，第二天上海博物馆，第三天豫园。');
+    await page.getByTestId('planner-next').tap();
+    await page.getByTestId('planner-submit').tap();
+    await page.getByTestId('plan-diff-confirm').tap({ timeout: 15_000 });
+    await page.waitForURL(/\/trip\/\d+/);
+
+    const timeline = page.locator('.trip-timeline-card');
+    const days = timeline.locator('.day-tabs');
+    const labels = days.locator('.ant-segmented-item-label');
+    const price = timeline.locator('.tc-price-info').first();
+    await expect(labels).toHaveCount(3);
+    await expect(price).toBeVisible();
+    const firstRow = timeline.locator('.t-row').first();
+    const actions = firstRow.locator('.tc-actions button');
+    await expect(actions.first()).toBeVisible();
+    const firstRowId = (await firstRow.getAttribute('id')) ?? '';
+    expect(firstRowId).toMatch(/^ti-\d+$/);
+    const firstMarker = page.locator(`.m3d-marker[data-item-id="${firstRowId.slice(3)}"]`);
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 696 });
+      await expect
+        .poll(() =>
+          labels.evaluateAll((nodes) => nodes.every((n) => n.scrollWidth <= n.clientWidth + 1)),
+        )
+        .toBe(true);
+      await expect.poll(() => price.evaluate((n) => n.clientWidth)).toBeGreaterThanOrEqual(120);
+      await expect
+        .poll(() =>
+          actions.evaluateAll((nodes) =>
+            nodes.every((node) => {
+              const rect = node.getBoundingClientRect();
+              return rect.width >= 44 && rect.height >= 44;
+            }),
+          ),
+        )
+        .toBe(true);
+      await expect
+        .poll(() => labels.first().evaluate((n) => n.clientHeight))
+        .toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width);
+    }
+
+    const activeDay = () =>
+      days.evaluate((bar) => {
+        const current = bar.querySelector('input:checked')?.closest('label');
+        if (!current) return '';
+        const { left, right } = current.getBoundingClientRect();
+        const viewport = bar.getBoundingClientRect();
+        return left >= viewport.left - 1 && right <= viewport.right + 1 ? current.textContent : '';
+      });
+    await labels.last().tap();
+    await expect.poll(activeDay).toContain('Day 3');
+    await expect(firstRow).not.toHaveId(firstRowId);
+    // 替身地图用固定坐标放置标记，窄屏下首个标记与地图工具栏重叠。
+    await firstMarker.press('Enter');
+    await expect(firstRow).toHaveId(firstRowId);
+    await expect.poll(activeDay).toContain('Day 1');
+  });
+});
+
 test('点时间线 → 地图选中对应标记并平移定位，缩放不变、两侧来源标签都在', async ({ page }) => {
   const trip = await seedTrip(page);
   await stubRouteLegs(page, trip);

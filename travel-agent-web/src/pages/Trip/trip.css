@@ -823,3 +823,105 @@
   font-size: 11px;
   color: var(--text-3);
 }
+
+/* 时间和转场共用一条轨道，把桌面时间栏的宽度留给地点与报价。 */
+@media (max-width: 600px) {
+  .dash-card.trip-timeline-card {
+    padding-inline: var(--sp-2);
+  }
+
+  .trip-timeline-card .day-tabs {
+    padding: var(--sp-2) 0;
+    overflow-x: auto;
+  }
+
+  .trip-timeline-card .day-tabs .ant-segmented {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .trip-timeline-card .day-tabs .ant-segmented-item {
+    flex: 1 0 auto;
+  }
+
+  .trip-timeline-card .day-tabs .ant-segmented-item-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .trip-timeline-card .tl-scroll {
+    padding: var(--sp-1);
+  }
+
+  .trip-timeline-card .t-row,
+  .trip-timeline-card .t-leg {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+
+  .trip-timeline-card .t-rail {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    width: auto;
+    padding: 0 var(--sp-2);
+  }
+
+  .trip-timeline-card .t-rail .t-end:not(:empty)::before {
+    content: '– ';
+  }
+
+  .trip-timeline-card .t-line,
+  .trip-timeline-card .t-leg-line {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .trip-timeline-card .t-dot {
+    top: 5px;
+  }
+
+  .trip-timeline-card .t-card,
+  .trip-timeline-card .t-leg-body {
+    grid-column: 2;
+    padding-inline: var(--sp-2);
+  }
+
+  .trip-timeline-card .t-leg-rail {
+    display: none;
+  }
+
+  .trip-timeline-card .tc-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .trip-timeline-card .tc-price {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+
+  .trip-timeline-card .tc-price-source,
+  .trip-timeline-card .tc-price-disclaimer,
+  .trip-timeline-card .tc-price-link {
+    font-size: 12px;
+  }
+
+  .trip-timeline-card .tc-actions {
+    --control-h-sm: 44px;
+  }
+
+  .trip-timeline-card .tc-actions .ant-btn,
+  .trip-timeline-card .tc-price-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

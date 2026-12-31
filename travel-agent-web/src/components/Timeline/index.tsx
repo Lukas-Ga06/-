@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Button, Empty, Segmented } from 'antd';
 import { CarOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -69,11 +69,32 @@ export default function Timeline({
   const setSelectedDay = useUIStore((s) => s.setSelectedDay);
   const selectedElement = useUIStore((s) => s.selectedElement);
   const setSelectedElement = useUIStore((s) => s.setSelectedElement);
+  const dayTabs = useRef<HTMLDivElement>(null);
 
   const days = useMemo(() => {
     const set = new Set(items.map((i) => i.dayIndex));
     return Array.from(set).sort((a, b) => a - b);
   }, [items]);
+
+  useLayoutEffect(() => {
+    const bar = dayTabs.current;
+    if (!bar) return;
+    // 地图定位和横竖屏切换也会改变当前日期的位置，只横移日期栏，避免抢走行程的纵向滚动。
+    const revealDay = () => {
+      if (bar.scrollWidth <= bar.clientWidth) return;
+      const label = bar.querySelector('input:checked')?.closest('label');
+      if (!label) return;
+      const day = label.getBoundingClientRect();
+      const bounds = bar.getBoundingClientRect();
+      if (day.left < bounds.left) bar.scrollLeft += day.left - bounds.left;
+      else if (day.right > bounds.right) bar.scrollLeft += day.right - bounds.right;
+    };
+    revealDay();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(revealDay);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [selectedDay, days, trip?.startDate]);
 
   const dayItems = useMemo(
     () =>
@@ -180,7 +201,7 @@ export default function Timeline({
           )}
         </div>
       )}
-      <div className="day-tabs">
+      <div className="day-tabs" ref={dayTabs}>
         <Segmented
           block
           value={String(selectedDay)}

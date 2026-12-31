@@ -1,6 +1,6 @@
 # 前端结构与页面说明（travel-agent-web）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-29 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-31 | 事实来源：travel-agent-web/src/、travel-agent-web/vite.config.ts、travel-agent-web/package.json
 
 > 面向**要改界面的前端开发者**（路由、组件、两大链路）与**参与评审的产品/设计同学**（页面清单、交互约定）。
 > 内容基于 `travel-agent-web/` 当前 HEAD 的真实源码，路径均可直接打开。
@@ -211,6 +211,8 @@ key `travel:planner-draft:v2` 记录账号与可恢复字段。仅同账号提�
 ### 4.4 Trip（`/trip/:id`）
 
 行程详情主战场 —— 时间轴主栏 + 地图/AI 侧栏（右侧面板用 `sideView` 切换，地图保持 keep-alive）。
+
+在 600 CSS 像素及以下，`src/pages/Trip/trip.css` 把时间放到安排卡片上方，给地点和价格来源留出宽度。日期栏可单独横向滚动，日期和卡片操作按钮的触控高度至少为 44 CSS 像素。`Timeline` 在选中日期或容器宽度改变时只横移日期栏，确保当前日期可见。回归用例见 `e2e/timeline-map-linkage.spec.ts`。
 「更多」菜单提供「全部日程」抽屉与「城市与地点」抽屉：城市可增删排序、地点可搜索/手工添加并作为地图独立标记；
 行程项与照片通过可空 `tripPlaceId` 关联地点。
 顶部按阶段收敛一级动作（行中=记账，行前=预算分析），其余进「更多」菜单。
