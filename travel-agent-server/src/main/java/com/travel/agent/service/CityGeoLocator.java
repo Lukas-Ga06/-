@@ -82,7 +82,7 @@ public class CityGeoLocator {
                 }
             }
         } catch (Exception e) {
-            log.info("Nominatim 定位不可达（已跳过）: {}", name);
+            log.info("Nominatim 定位不可达（已跳过），异常类型={}", e.getClass().getSimpleName());
         }
         return null;
     }

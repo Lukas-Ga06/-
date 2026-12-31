@@ -1,6 +1,6 @@
 # 架构与核心设计（Agent 引擎 / RAG / 工具层 / SSE）
 
-> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-29 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
+> 状态：当前事实 | 适用版本：0.1.0（Spring Boot 3.5.16 / Node 20） | 最后验证：2026-12-30 | 事实来源：travel-agent-server/src/main/java/com/travel/agent/、travel-agent-server/src/main/resources/db/migration/、travel-agent-web/src/
 
 一句话导读：本文从源码出发，讲清一条用户消息如何穿过 Controller → AgentEngine 状态机 → 四 Agent → ToolInvoker / RagService / LlmClient，并以「preview → Diff → 确认 → commit」的方式落到数据库。
 
@@ -641,14 +641,18 @@ sequenceDiagram
 
 ### 8.4 票据鉴权
 
+登录凭证使用 Auth0 `java-jwt` 签发和校验。服务端按照 `JWT_SECRET` 解码后的字节数固定算法，32～47 字节用 HS256，48～63 字节用 HS384，64 字节及以上用 HS512。密钥不变时，原服务签发且符合下列约束的有效会话可继续使用。
+
+登录入口只接受不超过 4,096 个字符的未压缩签名 JWT，拒绝加密令牌及含 `zip` 或 `crit` 头的令牌。凭证必须有有效期、非空用户名、正整数 `uid` 及非负整数 `ver`。`JwtAuthenticationFilter` 还会核对数据库里的用户身份与令牌版本。
+
 `EventSource` 与 `<img>` 无法带自定义请求头，凭证只能进查询串；放登录 JWT 会进浏览器历史与访问日志，所以改为短期只读票据：
 
 | 属性 | 值 |
 | --- | --- |
 | 签发入口 | `POST /api/access-ticket`（`AccessTicketController.java:29`） |
-| 内容 / 签名 | `media-read\|<expiresAt>\|<username>`；HMAC-SHA256，密钥由 `JwtService.deriveKey("media-read")` 派生 |
+| 内容 / 签名 | `v2\|<purpose>\|<expiresAt>\|<username>`，使用 HMAC-SHA256，密钥由 `JwtService.deriveKey("media-read")` 派生 |
 | 有效期 | `travel.jwt.ticket-ttl-seconds`（`TICKET_TTL_SECONDS`），默认 **300 秒**；不落库 |
-| 用途隔离 | scope 写进票据并参与校验，防挪用到其它场景 |
+| 用途隔离 | `media-read` 与 `agent-stream` 分别校验，旧格式票据仅可用于事件流 |
 
 `JwtAuthenticationFilter.resolveIdentity`（`:59-72`）按 **Authorization 头 → httpOnly Cookie → 查询参数 `ticket`** 取凭证，第三种**只接受票据**。前端 `api/ticket.ts` 缓存票据并提前 30 秒续期，合并并发请求。
 
