@@ -3,6 +3,8 @@ package com.travel.agent.migration;
 import com.travel.agent.service.AbstractAccountDeletionResidueTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.context.annotation.Import;
+import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -36,6 +38,8 @@ import java.util.Set;
  */
 @EnabledIfEnvironmentVariable(named = "MYSQL_IT", matches = "true")
 @ActiveProfiles("mysql")
+// Spring 会缓存测试上下文，避免后台轮询在 @AfterAll 删库后继续访问临时库。
+@Import(NoOpTaskScheduler.class)
 @TestPropertySource(properties = {
         // mysql profile 不覆盖 application.yml 的开发默认值，还会读到 .env.local（可能带真实 Key）；
         // 本测试只调 AccountDeletionService，显式关掉一切可能触网的组件，照片落测试目录

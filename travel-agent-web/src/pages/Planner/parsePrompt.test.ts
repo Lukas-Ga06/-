@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   applyParsedToForm,
   describeParsed,
@@ -57,12 +57,26 @@ describe('parsePlanPrompt · 一句话需求解析（P1-02）', () => {
     expect(parsePlanPrompt('从两人出发去杭州').origin).toBeNull();
   });
 
-  it('日期范围与天数一致时不报冲突', () => {
+  it.each([2026, 2027])('省略年份时按当前年份 %i 解析，日期范围与天数一致时不报冲突', (year) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date(year, 0, 1, 12));
     const parsed = parsePlanPrompt('上海三日游，11月21日-11月23日');
 
     expect(parsed.days).toBe(3);
-    expect(parsed.startDate).toBe('2026-11-21');
-    expect(parsed.endDate).toBe('2026-11-23');
+    expect(parsed.startDate).toBe(`${year}-11-21`);
+    expect(parsed.endDate).toBe(`${year}-11-23`);
+    expect(parsed.conflicts).toEqual([]);
+  });
+
+  it('跨年日期保留两端明确指定的年份，按含首尾的三天核对', () => {
+    const parsed = parsePlanPrompt('上海三日游，2026年12月31日-2027年1月2日');
+
+    expect(parsed.days).toBe(3);
+    expect(parsed.startDate).toBe('2026-12-31');
+    expect(parsed.endDate).toBe('2027-01-02');
     expect(parsed.conflicts).toEqual([]);
   });
 

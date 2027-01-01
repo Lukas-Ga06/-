@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -39,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @EnabledIfEnvironmentVariable(named = "MYSQL_IT", matches = "true")
 @ActiveProfiles("mysql")
+// 活跃连接数是全池快照，隔离定时轮询，避免后台任务在压测归还连接时借走连接。
+@Import(NoOpTaskScheduler.class)
 @SpringBootTest(properties = {
     "travel.llm.enabled=false",
     "travel.llm.model-probe-enabled=false",

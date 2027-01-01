@@ -1,8 +1,8 @@
 # 质量门禁（后端发布前必须通过）
 
-> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-11-30 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
+> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2027-01-01 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
 
-一句话导读：`mvn -B verify` 是后端唯一的发布门禁——单元/集成测试 + JaCoCo 覆盖率门槛 + Checkstyle + SpotBugs，任一不过即 BUILD FAILURE；真实 MySQL 迁移规则见 [data-model.md](data-model.md)，前端门禁命令见 AGENTS.md §3，CI 编排见 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)。
+后端通过 `mvn -B verify` 执行单元与集成测试、覆盖率检查、Checkstyle 和 SpotBugs。CI 还会单独运行 P0 可靠性验收和 MySQL 迁移验证。真实 MySQL 迁移规则见 [data-model.md](data-model.md)，前端命令见 AGENTS.md §3，任务定义见 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)。
 
 ## 1. 门禁清单与本地命令
 
@@ -10,14 +10,15 @@
 | --- | --- | --- | --- |
 | 单元/集成测试（H2） | test | `mvn -B test` | **以 CI / `mvn -B verify` 输出为准**（本文不维护静态用例数） |
 | 发布验收（P0 可靠链路） | CI 独立命名步骤（`mvn verify` 之后） | `mvn -B -Dtest=ReleaseAcceptanceTest -DfailIfNoTests=false test` | `ReleaseAcceptanceTest`（`@Tag("release-acceptance")`）：证明双确认只提交一次、旧方案必失败、提交后崩溃 Outbox 可补投、断线停止无意义调用、LLM 不可用仍产出可审核方案；结果以 CI 步骤 `Release acceptance (P0 reliability)` 为准 |
-| JaCoCo INSTRUCTION | verify（check） | `mvn -B verify` | 实测 **79.73%**（38038/47707），阈值 **≥ 0.76** |
-| JaCoCo BRANCH | verify（check） | `mvn -B verify` | 实测 **60.81%**（3105/5106），阈值 **≥ 0.57** |
-| JaCoCo LINE | verify（check） | `mvn -B verify` | 实测 **79.15%**（7252/9162），阈值 **≥ 0.76** |
-| Checkstyle | verify（check） | `mvn -B checkstyle:check` | **0 violations**（只查 `src/main/java`，228 个文件；存量豁免见第 3 节） |
-| SpotBugs | verify（check） | `mvn -B spotbugs:check` | effort=**Max** / threshold=**High**，421 个类，**0 findings，0 errors** |
+| JaCoCo INSTRUCTION | verify（check） | `mvn -B verify` | 指令覆盖率 ≥ 0.76 |
+| JaCoCo BRANCH | verify（check） | `mvn -B verify` | 分支覆盖率 ≥ 0.57 |
+| JaCoCo LINE | verify（check） | `mvn -B verify` | 行覆盖率 ≥ 0.76 |
+| Checkstyle | verify（check） | `mvn -B checkstyle:check` | 主代码 0 违规，存量豁免见第 3 节 |
+| SpotBugs | verify（check） | `mvn -B spotbugs:check` | effort=**Max** / threshold=**High**，0 告警、0 分析错误 |
 | UTF-8（JVM + 日志） | 全程 | `mvn -B test`（见第 5 节证据） | 测试 JVM、控制台日志、surefire 输出统一 UTF-8 |
 
-- 真实 MySQL 用例默认跳过。`scripts/mysql-it.ps1` 和 CI 的 `mysql-migration` job 显式开启迁移校验、5000 行足迹往返、账号导出与注销逐表覆盖，以及连接池嵌套事务、饱和与恢复测试。
+- 真实 MySQL 用例由 `MYSQL_IT=true` 启用，未设置时默认跳过。本地 `scripts/mysql-it.ps1` 可连接独立的 MySQL 实例，CI 的 `mysql-migration` 任务使用 MySQL 8.4 服务容器。两者都覆盖迁移校验、5000 行足迹往返、账号注销和连接池压力测试。
+- 足迹往返、账号注销和连接池压测在结束时删除各自的临时库。这三个测试类使用 `NoOpTaskScheduler`，防止后台轮询影响活跃连接数或在删库后继续查询。该设置仅限这三个测试上下文。
 - **P0 发布验收独立成命名步骤**：`ReleaseAcceptanceTest`（`@Tag("release-acceptance")`）已包含在 `mvn verify` 里，
   CI 仍在 verify 之后单独跑一次，失败时直接指向「哪条可靠性承诺被打破」，而不是淹没在整轮用例里。
   该套件**不替代**完整 verify，也不以通过条数当发布结论；结果以 CI 日志为准。
@@ -27,9 +28,9 @@
 ## 2. JaCoCo 覆盖率门槛与 ratchet 规则
 
 - 阈值写在 `pom.xml` 的 `jacoco-maven-plugin` `check` execution（`BUNDLE` 级三个 `limit`），绑定 `verify`。
-- **阈值 = 基线向下取整 3 个百分点**：INSTRUCTION 79.73% → 0.76；BRANCH 60.81% → 0.57；LINE 79.15% → 0.76。
-  留 3 个点的余量是为了不把门禁变成「每次小改都要救覆盖率」的噪声源。基线每次全量测试会有 ±0.05 个点的正常抖动（并行测试计时不同），门槛按整数百分比定，不受抖动影响。
-- **只允许 ratchet 上调，不得下调**。要下调阈值必须在评审里写清原因、涉及哪些包/类，并同步改本表；不允许「为了过构建」调低。
+- 2026-11-19 设置门槛时的基线见提交 `77b2aa4` 的 `pom.xml` 注释。INSTRUCTION 为 79.73%，BRANCH 为 60.66%，LINE 为 79.20%。当前门槛见第 1 节，最新实测值以对应提交的 JaCoCo 报告为准。
+  初始门槛预留了约 3 到 4 个百分点，减少轻微波动引起的误报。
+- 覆盖率阈值只允许上调。出现回退时，先定位覆盖缺口并补充测试，不得降低阈值。
 - 上调时机：基线稳定高于阈值 3 个点以上时，把 `minimum` 提到「当前基线 − 2 个点」。
 - 优先给高风险路径补测试：确认提交/撤销、撤销后可重提交、权限隔离、迁移、外部依赖降级、限流与幂等。不追求全仓统一高数字（大量 getter/setter/DTO 只会虚高分母）。
 
@@ -71,7 +72,7 @@
 | 位置 | 内容 |
 | --- | --- |
 | `travel-agent-server/.mvn/jvm.config` | `-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8`（Maven 自身 JVM） |
-| `pom.xml` → surefire `<argLine>` | `@{argLine} -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8` |
+| `pom.xml` → surefire `<argLine>` | `@{argLine} -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8` |
 | `application.yml` → `logging.charset` | `console: UTF-8`、`file: UTF-8`（注入 Boot 默认 Console/FileAppender 的 encoder） |
 
 关于 `@{argLine}`：它是 JaCoCo `prepare-agent` 在运行期写入的延迟绑定占位符。`pom.xml` 的 `<properties><argLine></argLine></properties>` 只是防御性定义——万一有人绕过 `initialize` 直接跑 `surefire:test`，传给 JVM 的是空串而不是字面量 `@{argLine}`。**不要改成 `${argLine}`**：那样会错过插件运行期设置的值，覆盖率会静默变成 0（JaCoCo check 随后失败）。
@@ -98,4 +99,4 @@
 - SpotBugs threshold 从 High ratchet 到 Medium：按包分批消化 `EI_EXPOSE_REP*`（第 4 节）。
 - Checkstyle suppressions 里的 star import / LineLength 条目随重构逐条删除，只减不增。
 - JaCoCo 阈值随基线稳定后上调（每次上调 ≥ 2 个点，且必须同一次提交里更新第 1 节表格）。
-- 本机无 Docker 时 MySQL 集成测试（Flyway 全量迁移 + 5000 行导入导出往返）固定 skip；CI 的 `mysql-migration` job 负责这条链路，不要在本地门禁里假装覆盖。
+- 没有可用的隔离 MySQL 实例时，应记录本机未验证的范围，并核对同一提交的 CI `mysql-migration` 结果。
