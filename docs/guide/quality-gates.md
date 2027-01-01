@@ -1,6 +1,6 @@
 # 质量门禁（后端发布前必须通过）
 
-> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2026-12-31 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
+> 状态：当前事实 | 适用版本：0.1.0 / Spring Boot 3.5.16（Java 17） | 最后验证：2027-01-01 | 事实来源：`travel-agent-server/pom.xml`、`travel-agent-server/config/`（`checkstyle/checkstyle.xml`、`checkstyle/suppressions.xml`、`spotbugs-exclude.xml`）、`travel-agent-server/.mvn/jvm.config`、`travel-agent-server/src/main/resources/application.yml`、`.github/workflows/ci.yml`
 
 后端通过 `mvn -B verify` 执行单元与集成测试、覆盖率检查、Checkstyle 和 SpotBugs。CI 还会单独运行 P0 可靠性验收和 MySQL 迁移验证。真实 MySQL 迁移规则见 [data-model.md](data-model.md)，前端命令见 AGENTS.md §3，任务定义见 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)。
 
@@ -17,7 +17,8 @@
 | SpotBugs | verify（check） | `mvn -B spotbugs:check` | effort=**Max** / threshold=**High**，0 告警、0 分析错误 |
 | UTF-8（JVM + 日志） | 全程 | `mvn -B test`（见第 5 节证据） | 测试 JVM、控制台日志、surefire 输出统一 UTF-8 |
 
-- 真实 MySQL 用例默认跳过。`scripts/mysql-it.ps1` 和 CI 的 `mysql-migration` job 显式开启迁移校验、5000 行足迹往返、账号导出与注销逐表覆盖，以及连接池嵌套事务、饱和与恢复测试。
+- 真实 MySQL 用例由 `MYSQL_IT=true` 启用，未设置时默认跳过。本地 `scripts/mysql-it.ps1` 可连接独立的 MySQL 实例，CI 的 `mysql-migration` 任务使用 MySQL 8.4 服务容器。两者都覆盖迁移校验、5000 行足迹往返、账号注销和连接池压力测试。
+- 足迹往返、账号注销和连接池压测在结束时删除各自的临时库。这三个测试类使用 `NoOpTaskScheduler`，防止后台轮询影响活跃连接数或在删库后继续查询。该设置仅限这三个测试上下文。
 - **P0 发布验收独立成命名步骤**：`ReleaseAcceptanceTest`（`@Tag("release-acceptance")`）已包含在 `mvn verify` 里，
   CI 仍在 verify 之后单独跑一次，失败时直接指向「哪条可靠性承诺被打破」，而不是淹没在整轮用例里。
   该套件**不替代**完整 verify，也不以通过条数当发布结论；结果以 CI 日志为准。
@@ -27,8 +28,8 @@
 ## 2. JaCoCo 覆盖率门槛与 ratchet 规则
 
 - 阈值写在 `pom.xml` 的 `jacoco-maven-plugin` `check` execution（`BUNDLE` 级三个 `limit`），绑定 `verify`。
-- **最初设定阈值时使用的历史基线**：INSTRUCTION 79.73% → 0.76；BRANCH 60.81% → 0.57；LINE 79.15% → 0.76。
-  留 3 个点的余量是为了不把门禁变成「每次小改都要救覆盖率」的噪声源。基线每次全量测试会有 ±0.05 个点的正常抖动（并行测试计时不同），门槛按整数百分比定，不受抖动影响。
+- 2026-11-19 设置门槛时的基线见提交 `77b2aa4` 的 `pom.xml` 注释。INSTRUCTION 为 79.73%，BRANCH 为 60.66%，LINE 为 79.20%。当前门槛见第 1 节，最新实测值以对应提交的 JaCoCo 报告为准。
+  初始门槛预留了约 3 到 4 个百分点，减少轻微波动引起的误报。
 - 覆盖率阈值只允许上调。出现回退时，先定位覆盖缺口并补充测试，不得降低阈值。
 - 上调时机：基线稳定高于阈值 3 个点以上时，把 `minimum` 提到「当前基线 − 2 个点」。
 - 优先给高风险路径补测试：确认提交/撤销、撤销后可重提交、权限隔离、迁移、外部依赖降级、限流与幂等。不追求全仓统一高数字（大量 getter/setter/DTO 只会虚高分母）。
@@ -98,4 +99,4 @@
 - SpotBugs threshold 从 High ratchet 到 Medium：按包分批消化 `EI_EXPOSE_REP*`（第 4 节）。
 - Checkstyle suppressions 里的 star import / LineLength 条目随重构逐条删除，只减不增。
 - JaCoCo 阈值随基线稳定后上调（每次上调 ≥ 2 个点，且必须同一次提交里更新第 1 节表格）。
-- 本机无 Docker 时 MySQL 集成测试（Flyway 全量迁移 + 5000 行导入导出往返）固定 skip；CI 的 `mysql-migration` job 负责这条链路，不要在本地门禁里假装覆盖。
+- 没有可用的隔离 MySQL 实例时，应记录本机未验证的范围，并核对同一提交的 CI `mysql-migration` 结果。
