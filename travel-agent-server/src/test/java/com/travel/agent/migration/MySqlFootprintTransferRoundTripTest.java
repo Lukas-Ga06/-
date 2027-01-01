@@ -11,8 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -64,6 +66,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfEnvironmentVariable(named = "MYSQL_IT", matches = "true")
 @SpringBootTest
 @ActiveProfiles("mysql")
+// Spring 会缓存测试上下文，避免后台轮询在 @AfterAll 删库后继续访问临时库。
+@Import(NoOpTaskScheduler.class)
 class MySqlFootprintTransferRoundTripTest {
 
     /** 单次导入上限 5000 行：正好压在边界上。 */
