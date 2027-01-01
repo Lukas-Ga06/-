@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, type Page } from '@playwright/test';
+import { test, type Locator, type Page } from '@playwright/test';
 import { expect, expectOk } from './support';
 import { installFakeAMap, readFakeAMap } from './support-amap';
 
@@ -55,18 +55,13 @@ function ok(data: unknown) {
   return { status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, data }) };
 }
 
-/**
- * 造一趟两天、11 个点的行程。
- * Day 1 有 10 条：时间线容器（62vh）装不下，最后一条一开始不在可视区，
- * 「点了标记之后真的滚过去」才有可观察的差异。
- */
-async function seedTrip(page: Page): Promise<Seeded> {
+async function createTrip(page: Page, endDate: string) {
   const created = await page.request.post('/api/trips', {
     data: {
       name: `e2e-linkage-${Date.now()}`,
       destination: '上海',
       startDate: '2026-12-01',
-      endDate: '2026-12-02',
+      endDate,
       budget: 5000,
     },
   });
@@ -79,6 +74,12 @@ async function seedTrip(page: Page): Promise<Seeded> {
     return (await response.json()).data.id as number;
   };
 
+  return { tripId, addItem };
+}
+
+// 首日 10 条超出 62vh 的时间线容器，才能验证地图定位会把最后一条滚进可视区。
+async function seedTrip(page: Page): Promise<Seeded> {
+  const { tripId, addItem } = await createTrip(page, '2026-12-02');
   const day1: Seeded['day1'] = [];
   for (const [index, spot] of DAY1_SPOTS.entries()) {
     const startHour = 8 + index;
@@ -159,6 +160,130 @@ async function openTrip(page: Page, trip: Seeded): Promise<void> {
   await expect(page.locator('[data-map-ready="ok"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.m3d-marker').first()).toBeVisible({ timeout: 20_000 });
 }
+
+function visibleSelectedDay(days: Locator) {
+  return days.evaluate((bar) => {
+    const current = bar.querySelector('input:checked')?.closest('label');
+    if (!current) return '';
+    const { left, right } = current.getBoundingClientRect();
+    const viewport = bar.getBoundingClientRect();
+    return left >= viewport.left - 1 && right <= viewport.right + 1 ? current.textContent : '';
+  });
+}
+
+test.describe('窄屏时间轴', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 696 } });
+
+  test('七日行程横竖屏切换后仍可读到选中日期，下一项按钮保留触控范围', async ({ page }) => {
+    await installFakeAMap(page);
+    const { tripId, addItem } = await createTrip(page, '2026-12-07');
+    for (const [index, spot] of DAY1_SPOTS.slice(0, 7).entries()) {
+      await addItem({
+        dayIndex: index + 1,
+        itemType: 'attraction',
+        title: spot.title,
+        startTime: '10:00',
+        endTime: '11:00',
+        latitude: spot.lat,
+        longitude: spot.lng,
+      });
+    }
+    await page.goto(`/trip/${tripId}`);
+    const bar = page.locator('.trip-timeline-card .day-tabs');
+    const labels = bar.locator('.ant-segmented-item-label');
+    await expect(labels).toHaveCount(7);
+    await labels.last().tap();
+    await expect.poll(() => visibleSelectedDay(bar)).toContain('Day 7');
+    const next = page.getByTestId('next-up').getByRole('button', { name: /^开\s*始$/ });
+    for (const [width, height] of [
+      [792, 360],
+      [601, 696],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() =>
+          labels.evaluateAll(
+            (nodes) => nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).length,
+          ),
+        )
+        .toBe(0);
+      await expect.poll(() => visibleSelectedDay(bar)).toContain('Day 7');
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width);
+      await expect
+        .poll(() =>
+          next.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            return Math.min(rect.width, rect.height);
+          }),
+        )
+        .toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('三天日期可辨认，价格说明有足够宽度，触控与地图切换时当前日期可见', async ({ page }) => {
+    await installFakeAMap(page);
+    await page.goto('/planner');
+    await page.getByTestId('planner-destination').fill('上海');
+    await page.getByPlaceholder('几天？').fill('3');
+    await page.getByTestId('planner-next').tap();
+    await page
+      .getByPlaceholder('粘贴攻略正文……')
+      .fill('第一天外滩，第二天上海博物馆，第三天豫园。');
+    await page.getByTestId('planner-next').tap();
+    await page.getByTestId('planner-submit').tap();
+    await page.getByTestId('plan-diff-confirm').tap({ timeout: 15_000 });
+    await page.waitForURL(/\/trip\/\d+/);
+
+    const timeline = page.locator('.trip-timeline-card');
+    const days = timeline.locator('.day-tabs');
+    const labels = days.locator('.ant-segmented-item-label');
+    const price = timeline.locator('.tc-price-info').first();
+    await expect(labels).toHaveCount(3);
+    await expect(price).toBeVisible();
+    const firstRow = timeline.locator('.t-row').first();
+    const actions = firstRow.locator('.tc-actions button');
+    await expect(actions.first()).toBeVisible();
+    const firstRowId = (await firstRow.getAttribute('id')) ?? '';
+    expect(firstRowId).toMatch(/^ti-\d+$/);
+    const firstMarker = page.locator(`.m3d-marker[data-item-id="${firstRowId.slice(3)}"]`);
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 696 });
+      await expect
+        .poll(() =>
+          labels.evaluateAll((nodes) => nodes.every((n) => n.scrollWidth <= n.clientWidth + 1)),
+        )
+        .toBe(true);
+      await expect.poll(() => price.evaluate((n) => n.clientWidth)).toBeGreaterThanOrEqual(120);
+      await expect
+        .poll(() =>
+          actions.evaluateAll((nodes) =>
+            nodes.every((node) => {
+              const rect = node.getBoundingClientRect();
+              return rect.width >= 44 && rect.height >= 44;
+            }),
+          ),
+        )
+        .toBe(true);
+      await expect
+        .poll(() => labels.first().evaluate((n) => n.clientHeight))
+        .toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width);
+    }
+
+    await labels.last().tap();
+    await expect.poll(() => visibleSelectedDay(days)).toContain('Day 3');
+    await expect(firstRow).not.toHaveId(firstRowId);
+    // 替身地图用固定坐标放置标记，窄屏下首个标记与地图工具栏重叠。
+    await firstMarker.press('Enter');
+    await expect(firstRow).toHaveId(firstRowId);
+    await expect.poll(() => visibleSelectedDay(days)).toContain('Day 1');
+  });
+});
 
 test('点时间线 → 地图选中对应标记并平移定位，缩放不变、两侧来源标签都在', async ({ page }) => {
   const trip = await seedTrip(page);
