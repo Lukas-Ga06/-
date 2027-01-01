@@ -52,6 +52,7 @@ const api = vi.hoisted(() => ({
   listTrips: vi.fn(),
 }));
 vi.mock('../../api/trip', () => api);
+vi.mock('../../api/place', () => ({ listTripPlaces: vi.fn().mockResolvedValue([]) }));
 vi.mock('../../api/agent', () => ({ undoTrip: vi.fn() }));
 
 function trip(patch: Partial<Trip> = {}): Trip {
