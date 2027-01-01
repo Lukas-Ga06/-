@@ -245,6 +245,20 @@
   padding: 12px 18px 6px;
 }
 
+/* 横屏或桌面分栏同样可能放不下多日行程，只滚动日期栏。 */
+.trip-timeline-card .day-tabs {
+  overflow-x: auto;
+}
+
+.trip-timeline-card .day-tabs .ant-segmented {
+  width: max-content;
+  min-width: 100%;
+}
+
+.trip-timeline-card .day-tabs .ant-segmented-item {
+  flex: 1 0 auto;
+}
+
 .t-row {
   display: flex;
   gap: 12px;
@@ -832,23 +846,6 @@
 
   .trip-timeline-card .day-tabs {
     padding: var(--sp-2) 0;
-    overflow-x: auto;
-  }
-
-  .trip-timeline-card .day-tabs .ant-segmented {
-    width: max-content;
-    min-width: 100%;
-  }
-
-  .trip-timeline-card .day-tabs .ant-segmented-item {
-    flex: 1 0 auto;
-  }
-
-  .trip-timeline-card .day-tabs .ant-segmented-item-label {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
   }
 
   .trip-timeline-card .tl-scroll {
@@ -911,11 +908,16 @@
   .trip-timeline-card .tc-price-link {
     font-size: 12px;
   }
+}
 
+@media (max-width: 600px), (pointer: coarse) {
+  .trip-timeline-card .next-up,
   .trip-timeline-card .tc-actions {
     --control-h-sm: 44px;
   }
 
+  .trip-timeline-card .day-tabs .ant-segmented-item-label,
+  .trip-timeline-card .next-up .ant-btn,
   .trip-timeline-card .tc-actions .ant-btn,
   .trip-timeline-card .tc-price-link {
     display: inline-flex;
