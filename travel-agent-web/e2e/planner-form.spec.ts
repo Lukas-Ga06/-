@@ -182,6 +182,10 @@ test('授权后私有预览只提交选中引用，过期返回核对，网络�
   const review = page.getByTestId('guide-review');
   await expect(review).toContainText('西湖');
   await expect(review).toContainText('湖畔酒店');
+  await expect(review.locator('.guide-fact').filter({ hasText: '西湖' }).first()).toContainText(
+    '无报价',
+  );
+  await expect(review).toContainText('报价和营业时间待核实');
   await expect(review).toContainText('300');
   await review.getByText('修订地点与报价').last().click();
   await review.getByLabel('修订报价').last().fill('260');
