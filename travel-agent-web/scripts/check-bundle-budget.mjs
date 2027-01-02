@@ -414,13 +414,17 @@ function main() {
       const missing = [];
       for (const url of precacheUrls) {
         const file = join(DIST, url);
-        if (existsSync(file)) {
-          total += statSync(file).size;
-          if (url.endsWith('.css') && readFileSync(file, 'utf8').includes('.maplibregl-map{')) {
-            fail('地图基础样式不进 precache', url, '通过 maplibreLoader 按需加载版本化样式');
-          }
-        } else {
+        let content;
+        try {
+          content = readFileSync(file);
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
           missing.push(url);
+          continue;
+        }
+        total += content.length;
+        if (url.endsWith('.css') && content.includes('.maplibregl-map{')) {
+          fail('地图基础样式不进 precache', url, '通过 maplibreLoader 按需加载版本化样式');
         }
       }
       if (missing.length > 0) {
