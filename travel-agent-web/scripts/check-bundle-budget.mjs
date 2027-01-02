@@ -416,6 +416,9 @@ function main() {
         const file = join(DIST, url);
         if (existsSync(file)) {
           total += statSync(file).size;
+          if (url.endsWith('.css') && readFileSync(file, 'utf8').includes('.maplibregl-map{')) {
+            fail('地图基础样式不进 precache', url, '通过 maplibreLoader 按需加载版本化样式');
+          }
         } else {
           missing.push(url);
         }

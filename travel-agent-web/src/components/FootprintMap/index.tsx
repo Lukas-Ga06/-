@@ -10,7 +10,6 @@ import {
   ReloadOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import type { GeoJSONSource, Map, Marker, Popup } from 'maplibre-gl';
 import { loadMaplibre, type MapLibre } from './maplibreLoader';
 import type { TripMapPoint } from '../../types/trip';

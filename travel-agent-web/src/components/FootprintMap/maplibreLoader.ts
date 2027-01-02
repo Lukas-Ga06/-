@@ -69,13 +69,24 @@ export function loadMaplibre(): Promise<MapLibre> {
     return pending;
   }
   const url = buildMaplibreUrl(import.meta.env.BASE_URL);
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = url.replace(/\.mjs$/, '.css');
+  const styles = new Promise<void>((resolve, reject) => {
+    link.onload = () => resolve();
+    link.onerror = () => reject(new Error(`地图样式加载失败：${link.href}`));
+    document.head.append(link);
+  });
 
   // const 而非 let：`attempt` 只在初始化时赋值一次；catch 里的自引用发生在 Promise 结算之后，
   // 那时常量早已完成绑定，因此既满足 prefer-const，也能正确判断「失败的还是不是当前这次尝试」。
-  const attempt: Promise<MapLibre> = Promise.resolve()
-    .then(() => importer(url))
-    .then((module) => assertMaplibreModule(module))
+  const attempt: Promise<MapLibre> = Promise.all([
+    Promise.resolve().then(() => importer(url)),
+    styles,
+  ])
+    .then(([module]) => assertMaplibreModule(module))
     .catch((error: unknown) => {
+      link.remove();
       // 只有「当前这次尝试」才允许清缓存：重试期间旧 Promise 的失败不能误伤新 Promise
       if (pending === attempt) {
         pending = null;
