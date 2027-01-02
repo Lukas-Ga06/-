@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertMaplibreModule,
   buildMaplibreUrl,
@@ -16,7 +17,12 @@ const validExports = {
   AttributionControl: class {},
 };
 
-afterEach(() => resetMaplibreLoaderForTest());
+const selector = 'link[href$="/maplibre-gl.css"]';
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.head.querySelectorAll(selector).forEach((link) => link.remove());
+  resetMaplibreLoaderForTest();
+});
 
 describe('buildMaplibreUrl', () => {
   it('根路径部署拼出带版本目录的 vendor URL', () => {
@@ -44,6 +50,35 @@ describe('assertMaplibreModule', () => {
 });
 
 describe('loadMaplibre', () => {
+  let styleEvent: 'load' | 'error';
+  beforeEach(() => {
+    styleEvent = 'load';
+    const append = document.head.append.bind(document.head);
+    vi.spyOn(document.head, 'append').mockImplementation((...nodes) => {
+      for (const node of nodes) {
+        if (node instanceof HTMLLinkElement) {
+          expect(node.rel).toBe('stylesheet');
+          node.rel = 'test-only';
+          append(node);
+          node.dispatchEvent(new Event(styleEvent));
+        }
+      }
+    });
+  });
+
+  it('样式失败时移除失效链接，并发重试只加载一份同版本样式', async () => {
+    setMaplibreModuleImporterForTest(async () => validExports);
+    styleEvent = 'error';
+    await expect(loadMaplibre()).rejects.toThrow(/maplibre-gl.css/);
+    expect(document.head.querySelector(selector)).toBeNull();
+    styleEvent = 'load';
+    await Promise.all([loadMaplibre(), loadMaplibre()]);
+    expect(document.head.querySelectorAll(selector)).toHaveLength(1);
+    expect(document.head.querySelector(selector)?.getAttribute('href')).toBe(
+      buildMaplibreUrl('/').replace('.mjs', '.css'),
+    );
+  });
+
   it('并发调用共享同一个 Promise，成功后缓存单例', async () => {
     let calls = 0;
     let release: (value: unknown) => void = () => {};

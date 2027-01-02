@@ -771,20 +771,20 @@ return undefined;
 
 `npm run build:check` = `vite build` + `node scripts/check-bundle-budget.mjs`，读 `dist/` 卡下面几项（阈值在脚本 `BUDGET` 里）：
 
-| 项 | 阈值 | 2026-11-30 实测 | 余量 |
+| 项 | 阈值 | 2027-01-03 实测 | 余量 |
 | --- | --- | --- | --- |
-| 首屏 JS（index.html 直接加载 + modulepreload） | 600,000 B | 536,996 B | 63,004 B（10.5%，目标 ≥5%） |
+| 首屏 JS（index.html 直接加载 + modulepreload） | 600,000 B | 568,403 B | 31,597 B（5.3%，目标 ≥5%） |
 | 单文件 assets JS | 800,000 B | 579,755 B（echarts） | 220,245 B |
-| 首屏 CSS | 65,536 B | 57,348 B | 8,188 B |
+| 首屏 CSS | 65,536 B | 63,756 B | 1,780 B |
 | echarts / echarts-map chunk | 600,000 B | 579,755 B / 61,494 B | 20,245 B / 538,506 B |
 | maplibre 主模块 gzip9 | 315,000 B | 299,604 B | 15,396 B（5.1%） |
 | maplibre worker gzip9 | 160,000 B | 158,020 B | 1,980 B |
-| PWA precache | 2.30 MiB | 2.26 MiB（108 项） | 约 40 KiB |
+| PWA precache | 2.30 MiB | 2,335,957 B（107 项） | 75,767 B |
 
 **首屏余量策略**：目标余量 ≥5%，即首屏 JS 常态留在 **≤570,000 B**；阈值仍是 600,000 B——
 余量是给正常迭代的缓冲，不是可以提前花掉的配额，也不因为「反正还有 6 万字节」就放松拆包纪律。
 
-本轮真实削减 **62,631 B（599,627 → 536,996，-10.4%）**，全部是结构改动，没有动压缩配置：
+2026-11-30 首屏 JS 削减 **62,631 B（599,627 → 536,996，-10.4%）**，全部是结构改动，没有动压缩配置：
 
 1. 旧 `/assistant` 路由入口（`getPendingPlan` + `agentStore`）改为路由级懒加载组件
    （`src/components/AssistantEntry/`），会话层不再为一条兼容旧链接的路由进首屏；
@@ -815,7 +815,7 @@ return undefined;
   真实瘦身不可行；原阈值只剩 396 B，等于任何补丁升级都会红。这 5% 是给补丁升级的缓冲：
   升级 maplibre 时必须重跑 `npm run build:check` 重测，并同步本节与脚本注释，不混在功能提交里。
   其余项（echarts / precache / 单文件 assets / 首屏 CSS / worker）阈值未动。
-- precache 的排除项（见 11.3）与首屏预算是一体的：把页面加回 precache 会直接吃掉这 40 KiB 余量。
+- precache 的排除项（见 11.3）与首屏预算是一体的：把页面加回 precache 会直接吃掉现有余量。
 
 ### 9.3 单元测试（vitest）
 
@@ -965,13 +965,13 @@ const ITINERARY_API_PATTERN =
 
 **写操作不缓存**：`dist/sw.js` 里搜不到 `POST` / `PUT` / `DELETE`（发布前可自查），SSE 的 `/api/agent` 更不进任何缓存。
 
-#### precache 范围（2026-11-30 复核）
+#### precache 范围（2027-01-03 复核）
 
 `workbox.globIgnores` 把以下资源移出 precache（配置见 `vite.config.ts`）：
 
 | 排除项 | 原因 |
 | --- | --- |
-| `**/vendor/maplibre/**` | 约 1.6 MB 的按需地图引擎，预缓存等于让所有用户白下载 |
+| `**/vendor/maplibre/**` | 地图模块、worker 和基础样式同目录托管。足迹地图并行加载模块与样式，两者就绪后才渲染，失败时移除样式链接并允许重试。构建检查会阻止地图基础样式重新混入预缓存 CSS |
 | `RecordsPage` / `ProfilePage` / `StatsPage` / `WishlistPage` / `KnowledgePage` 的 js+css | 按需路由；离线本来就没有这些页的 API 缓存（runtimeCaching 只有 3 条行程 GET），precache 只省一个外壳 |
 | `echarts-map-*.js` | 统计页地图专用图表块，只在打开地图时下载 |
 | `bundle-stats.html` | analyze 模式的产物，不属于 app shell |
