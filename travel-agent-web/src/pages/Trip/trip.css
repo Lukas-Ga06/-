@@ -927,3 +927,10 @@
     min-height: 44px;
   }
 }
+
+/* 横屏时在下一项右侧留出悬浮助手及其右边距，滚动前也能点到开始。 */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 480px) and (max-width: 1080px) {
+  .trip-timeline-card .next-up {
+    margin-right: 88px;
+  }
+}

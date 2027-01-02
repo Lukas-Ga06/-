@@ -182,6 +182,10 @@ test('授权后私有预览只提交选中引用，过期返回核对，网络�
   const review = page.getByTestId('guide-review');
   await expect(review).toContainText('西湖');
   await expect(review).toContainText('湖畔酒店');
+  await expect(review.locator('.guide-fact').filter({ hasText: '西湖' }).first()).toContainText(
+    '无报价',
+  );
+  await expect(review).toContainText('报价和营业时间待核实');
   await expect(review).toContainText('300');
   await review.getByText('修订地点与报价').last().click();
   await review.getByLabel('修订报价').last().fill('260');
@@ -383,4 +387,42 @@ test('必去住宿无法排进单日游时可返回原预览继续修改', async
   await page.getByRole('button', { name: '返回核对资料' }).click();
   await expect(item.getByLabel('必去')).toBeChecked();
   await expect(item).toContainText('星湖客栈');
+});
+
+test('房间数保持焦点时横竖屏切换后仍在可视区', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 696 });
+  await page.goto('/planner?prompt=' + encodeURIComponent('上海三日游'));
+  await page.getByTestId('planner-next').click();
+  await page.getByText('房间、餐次与预约').click();
+  const room = page.getByLabel('房间数');
+  await room.fill('2');
+  await room.evaluate((input) => input.scrollIntoView({ block: 'center' }));
+  for (const [width, height] of [
+    [752, 264],
+    [360, 696],
+  ]) {
+    await page.setViewportSize({ width, height });
+    if (width > height) {
+      // 重放 Android 旋转重排后的滚动位置：聚焦字段在可视区下方 46px。
+      await room.evaluate((input) => {
+        window.scrollBy({
+          top: input.getBoundingClientRect().top - innerHeight - 46,
+          behavior: 'instant',
+        });
+        window.visualViewport?.dispatchEvent(new Event('resize'));
+      });
+    }
+    await expect
+      .poll(() =>
+        room.evaluate((input) => {
+          const rect = input.getBoundingClientRect();
+          const viewport = window.visualViewport;
+          const top = viewport?.offsetTop ?? 0;
+          return rect.top >= top && rect.bottom <= top + (viewport?.height ?? innerHeight);
+        }),
+      )
+      .toBe(true);
+    await expect(room).toBeFocused();
+    await expect(room).toHaveValue('2');
+  }
 });

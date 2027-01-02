@@ -101,6 +101,34 @@ function PlannerForm({ ownerId }: { ownerId: number | null }) {
   const submittedRef = useRef(false);
 
   useEffect(() => {
+    // 旋转和键盘收起可能分两次重排，等可视区稳定后再校正仍在编辑的字段。
+    const viewport = window.visualViewport;
+    let timer: number;
+    const revealField = () => {
+      window.clearTimeout(timer);
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement) || !field.matches('.plan3-scroll :is(input, textarea)'))
+        return;
+      timer = window.setTimeout(() => {
+        if (document.activeElement !== field) return;
+        const rect = field.getBoundingClientRect();
+        const top = viewport?.offsetTop ?? 0;
+        const bottom = top + (viewport?.height ?? window.innerHeight);
+        if (rect.top < top || rect.bottom > bottom) {
+          field.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        }
+      }, 180);
+    };
+    window.addEventListener('resize', revealField);
+    viewport?.addEventListener('resize', revealField);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', revealField);
+      viewport?.removeEventListener('resize', revealField);
+    };
+  }, []);
+
+  useEffect(() => {
     if (committedTripId) {
       const id = committedTripId;
       clearCommitted();

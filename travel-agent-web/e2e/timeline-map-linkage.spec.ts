@@ -196,11 +196,32 @@ test.describe('窄屏时间轴', () => {
     await expect.poll(() => visibleSelectedDay(bar)).toContain('Day 7');
     const next = page.getByTestId('next-up').getByRole('button', { name: /^开\s*始$/ });
     for (const [width, height] of [
+      [752, 264],
       [792, 360],
       [601, 696],
       [320, 568],
     ]) {
       await page.setViewportSize({ width, height });
+      if (width > height) {
+        // 把按钮放在悬浮入口所在高度，避免自动居中掩盖遮挡。
+        await next.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          window.scrollBy({
+            top: rect.top + rect.height / 2 - (innerHeight - 54),
+            behavior: 'instant',
+          });
+        });
+        await expect
+          .poll(() =>
+            next.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              return el.contains(
+                document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+              );
+            }),
+          )
+          .toBe(true);
+      }
       await expect
         .poll(() =>
           labels.evaluateAll(
