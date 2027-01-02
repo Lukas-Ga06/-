@@ -38,7 +38,7 @@ jobs:
       run:
         working-directory: travel-agent-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch || github.ref }}
 
@@ -59,7 +59,7 @@ jobs:
         run: ls -la e2e/visual/pages.spec.ts-snapshots/
 
       - name: Upload Linux baselines
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-linux-baselines
           path: travel-agent-web/e2e/visual/pages.spec.ts-snapshots/*-chromium-linux.png
